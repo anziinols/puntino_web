@@ -25,4 +25,15 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
 // Admins only
 $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Controllers\Admin'], static function ($routes) {
     $routes->resource('users', ['controller' => 'Users', 'only' => ['index', 'new', 'create', 'edit', 'update', 'delete'], 'placeholder' => '(:ulid)']);
+
+    // System: database migrations and backups
+    $routes->get('migrations', 'Migrations::index');
+    $routes->get('migrations/view/(:segment)', 'Migrations::show/$1');
+    $routes->get('migrations/backups/(:segment)', 'Migrations::download/$1');
+    $routes->post('migrations/migrate', 'Migrations::migrate');
+    $routes->post('migrations/migrate-single', 'Migrations::migrateSingle');
+    $routes->post('migrations/rollback', 'Migrations::rollback');
+    $routes->post('migrations/rollback-single', 'Migrations::rollbackSingle');
+    $routes->post('migrations/refresh', 'Migrations::refresh');
+    $routes->post('migrations/backup', 'Migrations::backup');
 });

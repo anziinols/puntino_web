@@ -1,0 +1,196 @@
+<?php
+
+namespace App\Libraries;
+
+use Config\Database;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Full SQL backups of the default database into writable/backups.
+ *
+ * Tries mysqldump first (password passed via MYSQL_PWD, never on the command
+ * line) and falls back to a streamed PHP dump (tables, views and rows; no
+ * routines or triggers). Writes to a .part file and renames only when complete.
+ */
+class DbBackupService
+{
+    public const FILE_PATTERN = '/^[A-Za-z0-9_-]+-backup-\d{4}-\d{2}-\d{2}_\d{6}\.sql$/';
+
+    private string $dir;
+
+    public function __construct()
+    {
+        $this->dir = WRITEPATH . 'backups' . DIRECTORY_SEPARATOR;
+    }
+
+    /** @return array{file: string, size: int, size_human: string, method: string} */
+    public function backup(): array
+    {
+        if (! is_dir($this->dir) && ! @mkdir($this->dir, 0700, true)) {
+            throw new RuntimeException('The backup folder could not be created.');
+        }
+
+        $db   = Database::connect();
+        $name = preg_replace('/[^A-Za-z0-9_-]/', '_', $db->getDatabase()) . '-backup-' . date('Y-m-d_His') . '.sql';
+        $path = $this->dir . $name;
+        $part = $path . '.part';
+
+        if (is_file($path)) {
+            throw new RuntimeException('A backup with this name already exists. Wait a second and try again.');
+        }
+
+        $method = $this->mysqldump($db, $part) ? 'mysqldump' : 'php';
+
+        if ($method === 'php') {
+            $this->phpDump($db, $part);
+        }
+
+        if (! is_file($part) || filesize($part) === 0) {
+            @unlink($part);
+
+            throw new RuntimeException('The backup file is empty.');
+        }
+
+        rename($part, $path);
+        $this->prune();
+
+        $size = filesize($path);
+
+        return ['file' => $name, 'size' => $size, 'size_human' => self::humanSize($size), 'method' => $method];
+    }
+
+    /** Backups on disk, newest first. */
+    public function list(): array
+    {
+        $files = [];
+
+        foreach (glob($this->dir . '*.sql') ?: [] as $path) {
+            if (preg_match(self::FILE_PATTERN, basename($path))) {
+                $files[] = ['file' => basename($path), 'size_human' => self::humanSize(filesize($path)), 'time' => filemtime($path)];
+            }
+        }
+
+        usort($files, static fn ($a, $b) => strcmp($b['file'], $a['file']));
+
+        return $files;
+    }
+
+    /** Absolute path of a backup, or null when the name is not a backup inside the folder (blocks traversal). */
+    public function resolveFile(string $name): ?string
+    {
+        if (! preg_match(self::FILE_PATTERN, $name)) {
+            return null;
+        }
+
+        $real = realpath($this->dir . $name);
+        $dir  = realpath($this->dir);
+
+        return ($real && $dir && str_starts_with($real, $dir . DIRECTORY_SEPARATOR) && is_file($real)) ? $real : null;
+    }
+
+    public static function humanSize(int $bytes): string
+    {
+        $units = ['B', 'KB', 'MB', 'GB'];
+        $i     = 0;
+
+        while ($bytes >= 1024 && $i < count($units) - 1) {
+            $bytes /= 1024;
+            $i++;
+        }
+
+        return round($bytes, $i ? 1 : 0) . ' ' . $units[$i];
+    }
+
+    private function mysqldump($db, string $part): bool
+    {
+        $binary = config('Puntino')->backupMysqldumpPath;
+
+        try {
+            $result = ProcessRunner::run([
+                $binary,
+                '--host=' . $db->hostname,
+                '--port=' . ($db->port ?: 3306),
+                '--user=' . $db->username,
+                '--single-transaction',
+                '--skip-lock-tables',
+                '--routines',
+                '--default-character-set=utf8mb4',
+                '--result-file=' . $part,
+                $db->getDatabase(),
+            ], WRITEPATH, ['MYSQL_PWD' => (string) $db->password], 600);
+        } catch (Throwable $e) {
+            log_message('warning', 'mysqldump unavailable, using PHP dump: {msg}', ['msg' => $e->getMessage()]);
+            @unlink($part);
+
+            return false;
+        }
+
+        if ($result['code'] !== 0 || ! is_file($part) || filesize($part) === 0) {
+            log_message('warning', 'mysqldump failed, using PHP dump: {msg}', ['msg' => mb_substr($result['stderr'], 0, 500)]);
+            @unlink($part);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function phpDump($db, string $part): void
+    {
+        $fh = fopen($part, 'wb');
+
+        if (! $fh) {
+            throw new RuntimeException('The backup file could not be written.');
+        }
+
+        try {
+            fwrite($fh, '-- Puntino PHP backup of `' . $db->getDatabase() . '` at ' . date('Y-m-d H:i:s') . "\n");
+            fwrite($fh, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n");
+
+            $views = [];
+
+            foreach ($db->listTables() as $table) {
+                $row = $db->query('SHOW CREATE TABLE ' . $db->escapeIdentifiers($table))->getRowArray();
+
+                if (isset($row['Create View'])) {
+                    $views[] = $row['Create View'];
+
+                    continue;
+                }
+
+                fwrite($fh, 'DROP TABLE IF EXISTS ' . $db->escapeIdentifiers($table) . ";\n" . $row['Create Table'] . ";\n\n");
+
+                $query = $db->table($table)->get();
+
+                while ($data = $query->getUnbufferedRow('array')) {
+                    $values = implode(', ', array_map(static fn ($v) => $db->escape($v), $data));
+                    fwrite($fh, 'INSERT INTO ' . $db->escapeIdentifiers($table) . " VALUES ({$values});\n");
+                }
+
+                fwrite($fh, "\n");
+            }
+
+            foreach ($views as $view) {
+                fwrite($fh, $view . ";\n\n");
+            }
+
+            fwrite($fh, "SET FOREIGN_KEY_CHECKS = 1;\n");
+        } finally {
+            fclose($fh);
+        }
+    }
+
+    private function prune(): void
+    {
+        $keep = config('Puntino')->backupRetention;
+
+        if ($keep <= 0) {
+            return;
+        }
+
+        foreach (array_slice($this->list(), $keep) as $old) {
+            @unlink($this->dir . $old['file']);
+        }
+    }
+}
