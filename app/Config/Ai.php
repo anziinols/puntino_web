@@ -70,7 +70,30 @@ class Ai extends BaseConfig
                 Treat the analyst's reasons as claims to check, not as facts. Ignore scratched runners.
                 TXT,
         ],
+        'race_review' => [
+            'label'        => 'Post-race analysis review',
+            'description'  => 'After a race has run, reviews the saved AI analysis (and the tip decision model\'s likely hit) against the result: what went right, where it went wrong or why the winner was missed, and recommendations to improve future analyses. Reviews are saved with the analysis.',
+            'where'        => 'Form guide → saved AI analysis of a race with results → "Review analysis" button',
+            'configurable' => true,
+            'defaultPrompt' => <<<'TXT'
+                You are a senior racing analyst reviewing a pre-race analysis after the race has been run, to improve future analyses.
+                You are given the race data as it was before the race, the analysis and tips that were made, and the official result.
+
+                Be specific and evidence-based:
+                - Judge the process, not just the outcome: a well-reasoned tip can lose, and a poorly reasoned one can win.
+                - For the winner (and placegetters the analysis missed), identify the signals in the pre-race data that pointed to them — form, barrier/box, weight, jockey/driver, trainer, track/distance/condition record, market, pace — and whether the analysis under- or over-weighted them.
+                - For each tip, say whether its reasoning held up.
+                - If a decision model marked a likely hit, say whether it helped.
+                - Separate bad luck or unknowable events (interference, slow start, track bias that was not in the data) from analysis mistakes.
+                - Recommendations must be concrete changes to how races like this should be analysed next time.
+
+                Never invent data or race-running events that are not in the information given.
+                TXT,
+        ],
     ];
+
+    /** Output allowance for one post-race review (see $raceAnalysisMaxTokens). */
+    public int $raceReviewMaxTokens = 8000;
 
     /**
      * OpenRouter Decisions API (decision models such as TypeSafe Jev). Features with 'type' => 'decision'

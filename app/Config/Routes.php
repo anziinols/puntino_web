@@ -21,6 +21,7 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('racing/ai-analysis/saved', 'RaceAnalysis::show');
     $routes->get('racing/ai-analysis/saved-ids', 'RaceAnalysis::savedIds');
     $routes->post('racing/ai-analysis/save', 'RaceAnalysis::save');
+    $routes->post('racing/ai-analysis/review', 'RaceAnalysis::review');
     $routes->get('analysis', 'Analysis::index');
     $routes->post('analysis/settle', 'Analysis::settle');
     $routes->get('profile', 'Profile::index');

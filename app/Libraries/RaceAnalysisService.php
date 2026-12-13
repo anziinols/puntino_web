@@ -186,8 +186,8 @@ class RaceAnalysisService
         return $options;
     }
 
-    /** The race as the model sees it: everything on the page except results, silks and ids. */
-    private function raceContext(array $race): array
+    /** The race as the model sees it: everything on the page except results, silks and ids. Also used by the post-race review. */
+    public function raceContext(array $race): array
     {
         $runners = [];
 

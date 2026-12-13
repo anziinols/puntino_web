@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\RaceAnalysisService;
+use App\Libraries\RaceReviewService;
 use App\Models\AuditLogModel;
 use App\Models\RaceAnalysisModel;
 use InvalidArgumentException;
@@ -76,6 +77,51 @@ class RaceAnalysis extends BaseController
             'savedAt'     => date('c', strtotime($row['updated_at'] ?? $row['created_at'])),
             'cached'      => false,
             'saved'       => true,
+            'review'      => $row['reviewed_at'] === null ? null : [
+                'review'     => json_decode((string) $row['review'], true),
+                'model'      => (string) $row['review_model'],
+                'reviewedAt' => date('c', strtotime($row['reviewed_at'])),
+            ],
+        ]]);
+    }
+
+    /**
+     * POST racing/ai-analysis/review  (JSON: source, race)
+     * AI review of the user's saved analysis against the race result; saved on the analysis row.
+     */
+    public function review()
+    {
+        if ($this->throttled('ai-review', 5)) {
+            return $this->reply(429, ['error' => 'Too many reviews in a minute. Wait a moment and try again.']);
+        }
+
+        $userId = (string) session()->get('user_id');
+        session()->close(); // the model can take a while: keep the rest of the page responsive
+
+        $in     = $this->request->getJSON(true) ?? [];
+        $source = (string) ($in['source'] ?? '');
+        $race   = (string) ($in['race'] ?? '');
+        $audit  = new AuditLogModel();
+
+        try {
+            $result = (new RaceReviewService())->review($userId, $source, $race);
+        } catch (InvalidArgumentException $e) {
+            return $this->reply(422, ['error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            $message = $e instanceof RuntimeException ? $e->getMessage() : 'The review failed. Details are in the application log.';
+            log_message('error', 'AI race review failed: {msg}', ['msg' => $e->getMessage()]);
+            $audit->record('ai_review', false, "Analysis review failed ({$source} {$race}): {$message}", $race);
+
+            return $this->reply(502, ['error' => $message]);
+        }
+
+        $audit->record('ai_review', true, "Analysis review: {$result['race']} · " . strtoupper($result['review']['verdict'])
+            . " · {$result['model']}, {$result['tokens']} tokens" . ($result['cost'] !== null ? ', $' . $result['cost'] : '') . '.', $race);
+
+        return $this->reply(200, ['review' => [
+            'review'     => $result['review'],
+            'model'      => $result['model'],
+            'reviewedAt' => $result['reviewedAt'],
         ]]);
     }
 
@@ -96,9 +142,12 @@ class RaceAnalysis extends BaseController
             $date = date('Y-m-d');
         }
 
-        $ids = (new RaceAnalysisModel())->savedRaceIds((string) session()->get('user_id'), $source, $date);
+        $races = (new RaceAnalysisModel())->savedRaces((string) session()->get('user_id'), $source, $date);
 
-        return $this->reply(200, ['ids' => $ids]);
+        return $this->reply(200, [
+            'ids'      => array_map('strval', array_keys($races)),
+            'reviewed' => array_map('strval', array_keys(array_filter($races))), // races whose analysis has a post-race review
+        ]);
     }
 
     /**

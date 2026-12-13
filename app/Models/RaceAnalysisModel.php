@@ -17,7 +17,8 @@ class RaceAnalysisModel extends Model
     protected $primaryKey    = 'id';
     protected $returnType    = 'array';
     protected $allowedFields = ['id', 'user_id', 'source', 'race_id', 'race_date', 'race_title', 'discipline', 'meeting', 'model',
-        'analysis', 'tokens', 'cost', 'generated_at', 'outcome', 'settled_at', 'checked_at'];
+        'analysis', 'tokens', 'cost', 'generated_at', 'outcome', 'settled_at', 'checked_at',
+        'review', 'review_model', 'review_tokens', 'review_cost', 'reviewed_at'];
     protected $useTimestamps = true;
 
     /** How long to wait before asking the feed again about a race that had no result yet. */
@@ -89,14 +90,45 @@ class RaceAnalysisModel extends Model
      */
     public function savedRaceIds(string $userId, string $source, string $date): array
     {
+        return array_keys($this->savedRaces($userId, $source, $date));
+    }
+
+    /**
+     * Same races as savedRaceIds(), as race id => true when the saved analysis has a post-race review.
+     *
+     * @return array<string, bool>
+     */
+    public function savedRaces(string $userId, string $source, string $date): array
+    {
         $day  = strtotime($date);
-        $rows = $this->select('race_id')
+        $rows = $this->select('race_id, reviewed_at')
             ->where(['user_id' => $userId, 'source' => $source])
             ->where('race_date >=', date('Y-m-d', strtotime('-1 day', $day)))
             ->where('race_date <=', date('Y-m-d', strtotime('+1 day', $day)))
             ->findAll();
 
-        return array_values(array_unique(array_map('strval', array_column($rows, 'race_id'))));
+        $races = [];
+        foreach ($rows as $row) {
+            $races[(string) $row['race_id']] = ($races[(string) $row['race_id']] ?? false) || $row['reviewed_at'] !== null;
+        }
+
+        return $races;
+    }
+
+    /**
+     * Stores the post-race review on the saved analysis.
+     *
+     * @param array{review: array, model: string, tokens: int, cost: ?float} $result
+     */
+    public function saveReview(string $id, array $result): void
+    {
+        $this->update($id, [
+            'review'        => json_encode($result['review'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'review_model'  => mb_substr($result['model'], 0, 120),
+            'review_tokens' => $result['tokens'],
+            'review_cost'   => $result['cost'],
+            'reviewed_at'   => date('Y-m-d H:i:s'),
+        ]);
     }
 
     /**
@@ -117,6 +149,12 @@ class RaceAnalysisModel extends Model
             'tokens'       => $result['tokens'],
             'cost'         => $result['cost'],
             'generated_at' => date('Y-m-d H:i:s', strtotime($result['generatedAt'])),
+            // a review belongs to the analysis it reviewed: a new analysis starts without one
+            'review'        => null,
+            'review_model'  => null,
+            'review_tokens' => 0,
+            'review_cost'   => null,
+            'reviewed_at'   => null,
         ];
 
         $existing = $this->findFor($userId, $source, $raceId);

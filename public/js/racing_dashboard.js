@@ -327,6 +327,7 @@
             if (!res.ok || payload.error) throw new Error(payload.error || `HTTP ${res.status}`);
             if (ai.source !== source) return; // the user switched source meanwhile
             ai.ids = new Set((payload.ids || []).map(String));
+            ai.reviewed = new Set((payload.reviewed || []).map(String));
         } catch (err) {
             console.warn('[Saved AI analyses]', err);
         }
@@ -343,10 +344,13 @@
                     ? '<span class="rc-ai rc-ai-on" title="You have a saved AI analysis for this race">'
                         + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>AI saved</span>'
                     : '<span class="rc-ai rc-ai-off" title="No saved AI analysis for this race">No AI</span>';
+            const reviewed = id && ai.reviewed?.has(id)
+                ? '<span class="rc-ai rc-ai-reviewed" title="A post-race AI review of your analysis is available">✓ Reviewed</span>'
+                : '';
             const more = others
                 ? `<span class="rc-ai-more" title="${others} other race${others > 1 ? 's' : ''} at this meeting ${others > 1 ? 'have' : 'has'} a saved AI analysis">+${others}</span>`
                 : '';
-            td.innerHTML = main + more;
+            td.innerHTML = main + reviewed + more;
         });
     }
 

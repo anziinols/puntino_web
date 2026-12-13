@@ -14,6 +14,8 @@
     const SAVE_URL  = root.dataset.aiSaveUrl;
     const SAVED_URL = root.dataset.aiSavedUrl;
     const AI_REASON = root.dataset.aiReason || ''; // empty = AI analysis available
+    const REVIEW_URL    = root.dataset.aiReviewUrl;
+    const REVIEW_REASON = root.dataset.aiReviewReason || ''; // empty = post-race review available
     const RAS_BASE  = 'https://www.racingandsports.com.au';
     const MAX_RACES = 12; // RAS feed has no race count, so offer R1..R12
 
@@ -384,7 +386,11 @@
             Puntino.busy(e.currentTarget, true);
             runAnalysis(area, r, isResulted, true);
         });
-        box.querySelector('[data-ai-save]')?.addEventListener('click', e => saveAnalysis(e.currentTarget, race));
+        box.querySelector('[data-ai-save]')?.addEventListener('click', async e => {
+            const ok = await saveAnalysis(e.currentTarget, race);
+            if (ok && isResulted) showSavedAnalysis(area, r, isResulted); // saved after the race: offer the review
+        });
+        box.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r));
     }
 
     // The user's saved analysis is always shown, whatever the race status, in place of the
@@ -416,10 +422,12 @@
             await postJson(SAVE_URL, race);
             Puntino.busy(btn, false);
             markSaved(btn);
+            return true;
         } catch (err) {
             console.error('[Form guide AI Error]', err);
             Puntino.busy(btn, false);
             Puntino.showError(`Could not save the analysis: ${err.message}`);
+            return false;
         }
     }
 
@@ -462,18 +470,26 @@
             ? new Date(d.generatedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
             : new Date(d.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+        // Post-race review: only for a saved analysis of a race that has run
+        const reviewable = savedView && isResulted;
+        const reviewSlot = !reviewable ? ''
+            : `<div class="ai-review-slot">${d.review ? reviewHtml(d.review)
+                : REVIEW_REASON ? `<p class="ai-note">${esc(REVIEW_REASON)}</p>`
+                : `<div class="ai-review-cta"><p>Results are in. Review this analysis against the result to see where it went right or wrong, and get recommendations.</p>
+                    <button type="button" class="btn-gold btn-inline" data-ai-review>${AI_ICON} Review analysis</button></div>`}</div>`;
+
         return `
             <div class="ai-panel">
                 <div class="ai-head">
                     <h3>${AI_ICON} AI analysis &amp; tips</h3>
-                    <span class="muted-cell">${savedView ? '<span class="badge ai-saved-badge">Saved</span> ' : ''}${esc(d.model)} · ${when}${d.cached ? ' · cached result' : ''}</span>
+                    <span class="muted-cell">${savedView ? '<span class="badge ai-saved-badge">Saved</span> ' : ''}${d.review ? '<span class="badge ai-reviewed-badge" title="A post-race review of this analysis is available below">✓ Reviewed</span> ' : ''}${esc(d.model)} · ${when}${d.cached ? ' · cached result' : ''}</span>
                     ${actions ? `<span class="ai-actions">
                         <button type="button" class="btn-gold btn-inline ai-save" data-ai-save
                             ${d.saved ? 'disabled title="This analysis is saved">✓ Saved' : 'title="Keep this analysis">Save'}</button>
                         ${AI_REASON ? '' : '<button type="button" class="btn-ghost ai-rerun" data-ai-rerun>Re-run</button>'}
                     </span>` : ''}
                 </div>
-                ${isResulted ? '<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result above.</p>' : ''}
+                ${isResulted ? `<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result above.${savedView ? '' : ' Save the analysis to get an AI review of it against the result.'}</p>` : ''}
                 ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
                 ${decision}
                 <ol class="ai-picks">${picks}</ol>
@@ -487,7 +503,66 @@
                     ${list('Watch out for', a.warnings.map(esc), 'ai-warn')}
                 </div>
                 <p class="ai-disclaimer">AI tips are an opinion based on the form shown here, not a guarantee. Bet responsibly.</p>
+                ${reviewSlot}
             </div>`;
+    }
+
+    // ================= AI analysis review (feature: race_review) =================
+    function reviewHtml(d) {
+        const rv = d.review || {};
+        const hit = rv.verdict === 'hit';
+        const ul = (title, items, cls) => items?.length ? `<div class="ai-list ${cls}"><h4>${title}</h4><ul>${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>` : '';
+        const place = p => p ? ({ 1: '1st', 2: '2nd', 3: '3rd' }[p] || `${p}th`) : 'unplaced';
+        const tips = (rv.tips || []).map(t => `
+            <li><span class="badge ai-rv-${esc(t.verdict || 'none')}">${esc(t.verdict || '—')}</span>
+                <b>#${esc(t.number)} ${esc(t.name)}</b> <span class="muted-cell">finished ${place(rv.positions?.[t.number])}</span>
+                <p>${esc(t.comment)}</p></li>`).join('');
+        const winner = rv.winner ? `#${esc(rv.winner.number)} ${esc(rv.winner.name)}` : 'the winner';
+        const when = new Date(d.reviewedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+        return `
+            <div class="ai-review">
+                <div class="ai-head">
+                    <h3>${AI_ICON} Analysis review</h3>
+                    <span class="muted-cell">${esc(d.model)} · ${when}</span>
+                    ${REVIEW_REASON ? '' : '<span class="ai-actions"><button type="button" class="btn-ghost" data-ai-review>Review again</button></span>'}
+                </div>
+                <p class="ai-verdict ${hit ? 'ai-verdict-hit' : 'ai-verdict-miss'}">
+                    <b>${hit ? 'HIT' : 'MISS'}</b> — ${winner} won${hit ? ` (tipped as ${esc(rv.caughtBy)})` : ', not tipped'}.
+                    ${rv.likelyWon === true ? ' The green-dot likely hit won.' : rv.likelyWon === false ? ' The green-dot likely hit did not win.' : ''}
+                </p>
+                ${rv.summary ? `<p class="ai-summary">${esc(rv.summary)}</p>` : ''}
+                ${rv.winner_missed ? `<div class="ai-special"><span class="fg-label">${hit ? 'Why the winner won' : 'Why we missed the winner'}</span><p>${esc(rv.winner_missed)}</p></div>` : ''}
+                ${tips ? `<div class="ai-list"><h4>Tips, one by one</h4><ul class="ai-rv-tips">${tips}</ul></div>` : ''}
+                <div class="ai-lists">
+                    ${ul('What went right', rv.went_right, 'ai-bets')}
+                    ${ul('Where it went wrong', rv.went_wrong, 'ai-avoid')}
+                    ${rv.luck ? ul('Luck / unknowable', [rv.luck], 'ai-warn') : ''}
+                </div>
+                <div class="ai-lists">
+                    ${ul('Recommendations', rv.recommendations, 'ai-rv-recs')}
+                    ${ul('Lessons for next time', rv.lessons, 'ai-rv-lessons')}
+                </div>
+            </div>`;
+    }
+
+    async function runReview(btn, box, r) {
+        const slot = box.querySelector('.ai-review-slot');
+        Puntino.busy(btn, true);
+        try {
+            const data = await postJson(REVIEW_URL, { source: sourceSel.value, race: r.id });
+            if (!document.body.contains(slot)) return;
+            slot.innerHTML = reviewHtml(data.review);
+            slot.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r));
+            const meta = box.querySelector('.ai-head .muted-cell');
+            if (meta && !meta.querySelector('.ai-reviewed-badge')) {
+                meta.insertAdjacentHTML('afterbegin', '<span class="badge ai-reviewed-badge" title="A post-race review of this analysis is available below">✓ Reviewed</span> ');
+            }
+        } catch (err) {
+            console.error('[Form guide AI review Error]', err);
+            Puntino.busy(btn, false);
+            Puntino.showError(`The analysis review failed: ${err.message}`);
+        }
     }
 
     // ================= Racing and Sports (links + PDF) =================
