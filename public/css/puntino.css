@@ -443,6 +443,54 @@ h1 {
     border-top: 1px solid #E4E6DD;
 }
 
+/* ---------- Profile ---------- */
+.user-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 10px 4px 4px;
+    border-radius: 999px;
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: none;
+    transition: background .15s;
+}
+
+.user-link:hover, .user-link.active { background: rgba(233, 185, 73, .1); color: var(--gold); }
+
+.avatar {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, var(--gold-light), var(--gold-dark));
+    color: var(--green-night);
+    font-family: 'Outfit', system-ui, sans-serif;
+    font-weight: 700;
+    font-size: .9rem;
+}
+
+.avatar-lg { width: 56px; height: 56px; font-size: 1.4rem; flex-shrink: 0; }
+
+.profile-summary {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 28px;
+}
+
+.profile-summary strong { margin-right: 8px; font-size: 1.15rem; color: #fff; }
+.profile-summary p { margin: 6px 0 0; font-size: .9rem; }
+
+.form-stack { margin-bottom: 24px; }
+
+.form-title {
+    margin: 0 0 20px;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
 @media (max-width: 640px) {
     .topbar { flex-wrap: wrap; }
     .mainnav { order: 3; width: 100%; }

@@ -23,7 +23,10 @@
             <?= renderMainMenu() ?>
             <form action="<?= site_url('logout') ?>" method="post" class="topbar-user">
                 <?= csrf_field() ?>
-                <span><?= esc(session()->get('name')) ?></span>
+                <a href="<?= site_url('profile') ?>" class="user-link<?= uri_string() === 'profile' ? ' active' : '' ?>" title="My profile">
+                    <span class="avatar"><?= esc(mb_strtoupper(mb_substr((string) session()->get('name'), 0, 1))) ?></span>
+                    <?= esc(session()->get('name')) ?>
+                </a>
                 <button type="submit" class="btn-ghost">Sign out</button>
             </form>
         <?php endif; ?>
