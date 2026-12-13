@@ -430,16 +430,6 @@ h1 {
 
 .panel-head .h-page { margin: 0; }
 
-.back {
-    display: inline-block;
-    margin-bottom: 12px;
-    color: var(--text-muted);
-    font-size: .9rem;
-    text-decoration: none;
-}
-
-.back:hover { color: var(--gold); }
-
 .btn-inline { width: auto; margin-top: 0; padding: 11px 20px; text-decoration: none; display: inline-block; }
 
 /* ---------- Table ---------- */
@@ -1192,6 +1182,46 @@ h1 {
 @media (max-width: 760px) {
     .hide-sm { display: none; }
     .fg-meeting { min-width: 0; width: 100%; }
+}
+
+/* Big back button (form guide → dashboard, admin forms → their list) */
+.btn-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    align-self: flex-start;
+    min-height: 48px;
+    margin-bottom: 20px;
+    padding: 10px 22px 10px 14px;
+    border: 1px solid rgba(233, 185, 73, .55);
+    border-radius: 999px;
+    background: rgba(233, 185, 73, .12);
+    color: var(--gold-light);
+    font-family: 'Outfit', system-ui, sans-serif;
+    font-size: 1.02rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background .15s, border-color .15s, transform .15s;
+}
+.btn-back svg {
+    width: 26px;
+    height: 26px;
+    padding: 4px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, var(--gold-light), var(--gold) 60%, var(--gold-dark));
+    fill: none;
+    stroke: var(--green-night);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform .15s;
+}
+.btn-back:hover { background: rgba(233, 185, 73, .2); border-color: var(--gold); }
+.btn-back:hover svg { transform: translateX(-3px); }
+.btn-back:active { transform: translateY(1px); }
+.btn-back:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 3px; }
+@media (max-width: 700px) {
+    .btn-back { display: flex; justify-content: center; width: 100%; margin-bottom: 18px; }
 }
 
 /* Form guide: desktop polish */

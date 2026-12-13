@@ -4,7 +4,10 @@
 
 <?= $this->section('content') ?>
 <section class="panel">
-    <a href="<?= site_url('admin/migrations') ?>" class="back">&larr; Migrations</a>
+    <a href="<?= site_url('admin/migrations') ?>" class="btn-back">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        <span>Back to migrations</span>
+    </a>
     <h1 class="h-page"><?= esc($migration['class']) ?></h1>
 
     <div class="sys-grid">

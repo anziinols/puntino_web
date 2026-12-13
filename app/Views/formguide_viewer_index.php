@@ -11,7 +11,10 @@
          data-ai-saved-url="<?= esc(site_url('racing/ai-analysis/saved'), 'attr') ?>"
          data-ai-reason="<?= esc($aiReason ?? '', 'attr') ?>">
 
-    <a href="<?= site_url('dashboard') ?>" class="back">&larr; Today's racing</a>
+    <a href="<?= site_url('dashboard') ?>" class="btn-back">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        <span>Back to today's racing</span>
+    </a>
     <div class="panel-head fg-head">
         <div>
             <p class="eyebrow">Form guide</p>

@@ -4,7 +4,10 @@
 
 <?= $this->section('content') ?>
 <section class="panel">
-    <a href="<?= site_url('admin/ai') ?>" class="back">&larr; AI management</a>
+    <a href="<?= site_url('admin/ai') ?>" class="btn-back">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        <span>Back to AI management</span>
+    </a>
     <div class="panel-head">
         <div>
             <p class="eyebrow">AI feature</p>

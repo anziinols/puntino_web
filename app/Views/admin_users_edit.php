@@ -5,7 +5,10 @@
 <?= $this->section('content') ?>
 <?php $errors = session()->getFlashdata('errors') ?? []; ?>
 <section class="panel panel-narrow">
-    <a href="<?= site_url('admin/users') ?>" class="back">&larr; Users</a>
+    <a href="<?= site_url('admin/users') ?>" class="btn-back">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        <span>Back to users</span>
+    </a>
     <h1 class="h-page">Edit user</h1>
 
     <form action="<?= site_url('admin/users/' . $user['id']) ?>" method="post" class="form-card" novalidate>
