@@ -29,7 +29,7 @@
                 <tr>
                     <td class="actions">
                         <a href="<?= site_url('admin/users/' . $user['id'] . '/edit') ?>" class="link">Edit</a>
-                        <?php if ((int) $user['id'] !== $currentUserId): ?>
+                        <?php if ($user['id'] !== $currentUserId): ?>
                             <form action="<?= site_url('admin/users/' . $user['id']) ?>" method="post"
                                   onsubmit="return confirm('Delete user <?= esc($user['username'], 'js') ?>?');">
                                 <?= csrf_field() ?>
@@ -38,7 +38,7 @@
                             </form>
                         <?php endif; ?>
                     </td>
-                    <td><?= esc($user['name']) ?><?= (int) $user['id'] === $currentUserId ? ' <span class="you">you</span>' : '' ?></td>
+                    <td><?= esc($user['name']) ?><?= $user['id'] === $currentUserId ? ' <span class="you">you</span>' : '' ?></td>
                     <td><?= esc($user['username']) ?></td>
                     <td><span class="badge badge-<?= esc($user['role'], 'attr') ?>"><?= esc($roles[$user['role']] ?? $user['role']) ?></span></td>
                     <td><span class="status <?= $user['is_active'] ? 'is-on' : 'is-off' ?>"><?= $user['is_active'] ? 'Active' : 'Inactive' ?></span></td>

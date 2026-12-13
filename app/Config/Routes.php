@@ -3,6 +3,10 @@
 use CodeIgniter\Router\RouteCollection;
 
 /** @var RouteCollection $routes */
+
+// Primary keys are ULIDs: 26 chars of Crockford base32
+$routes->addPlaceholder('ulid', '[0-9A-HJKMNP-TV-Z]{26}');
+
 $routes->get('/', 'Home::index');
 $routes->post('login', 'Auth::login');
 $routes->post('logout', 'Auth::logout');
@@ -20,5 +24,5 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
 
 // Admins only
 $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Controllers\Admin'], static function ($routes) {
-    $routes->resource('users', ['controller' => 'Users', 'only' => ['index', 'new', 'create', 'edit', 'update', 'delete'], 'placeholder' => '(:num)']);
+    $routes->resource('users', ['controller' => 'Users', 'only' => ['index', 'new', 'create', 'edit', 'update', 'delete'], 'placeholder' => '(:ulid)']);
 });

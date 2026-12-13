@@ -83,8 +83,8 @@ class Profile extends BaseController
         return redirect()->to(site_url('profile'))->with('success', 'Password changed.');
     }
 
-    private function userId(): int
+    private function userId(): string
     {
-        return (int) session()->get('user_id');
+        return (string) session()->get('user_id');
     }
 }

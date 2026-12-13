@@ -24,7 +24,7 @@ class Users extends BaseController
         return view('admin_users_list', [
             'users'         => $this->model->orderBy('username')->findAll(),
             'roles'         => UserModel::ROLES,
-            'currentUserId' => (int) session()->get('user_id'),
+            'currentUserId' => (string) session()->get('user_id'),
         ]);
     }
 
@@ -53,20 +53,20 @@ class Users extends BaseController
     }
 
     // GET admin/users/{id}/edit
-    public function edit(int $id)
+    public function edit(string $id)
     {
         return view('admin_users_edit', [
             'user'   => $this->findOr404($id),
             'roles'  => UserModel::ROLES,
-            'isSelf' => $id === (int) session()->get('user_id'),
+            'isSelf' => $id === (string) session()->get('user_id'),
         ]);
     }
 
     // PUT admin/users/{id}
-    public function update(int $id)
+    public function update(string $id)
     {
         $this->findOr404($id);
-        $isSelf = $id === (int) session()->get('user_id');
+        $isSelf = $id === (string) session()->get('user_id');
 
         if (! $this->validate($this->rules($id))) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
@@ -94,11 +94,11 @@ class Users extends BaseController
     }
 
     // DELETE admin/users/{id}
-    public function delete(int $id)
+    public function delete(string $id)
     {
         $user = $this->findOr404($id);
 
-        if ($id === (int) session()->get('user_id')) {
+        if ($id === (string) session()->get('user_id')) {
             return redirect()->to(site_url('admin/users'))->with('error', 'You cannot delete your own account.');
         }
 
@@ -107,7 +107,7 @@ class Users extends BaseController
         return redirect()->to(site_url('admin/users'))->with('success', 'User "' . $user['username'] . '" deleted.');
     }
 
-    private function findOr404(int $id): array
+    private function findOr404(string $id): array
     {
         return $this->model->find($id) ?? throw PageNotFoundException::forPageNotFound();
     }
@@ -116,7 +116,7 @@ class Users extends BaseController
      * Validation rules. On update, $id excludes the current record from the unique check
      * and the password becomes optional.
      */
-    private function rules(?int $id = null): array
+    private function rules(?string $id = null): array
     {
         $unique = $id === null ? 'is_unique[users.username]' : "is_unique[users.username,id,{$id}]";
 

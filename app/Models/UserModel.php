@@ -2,17 +2,20 @@
 
 namespace App\Models;
 
+use App\Shared\Traits\HasUlid;
 use CodeIgniter\Model;
 
 class UserModel extends Model
 {
+    use HasUlid; // CHAR(26) ULID primary key
+
     public const ROLES = ['admin' => 'Admin', 'user' => 'User'];
 
     protected $table          = 'users';
     protected $primaryKey     = 'id';
     protected $returnType     = 'array';
     protected $useSoftDeletes = true;
-    protected $allowedFields  = ['username', 'password_hash', 'name', 'role', 'is_active', 'last_login_at'];
+    protected $allowedFields  = ['id', 'username', 'password_hash', 'name', 'role', 'is_active', 'last_login_at'];
 
     protected $useTimestamps = true;
     protected $createdField  = 'created_at';
