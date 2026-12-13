@@ -46,4 +46,13 @@ abstract class BaseController extends Controller
         // Preload any models, libraries, etc, here.
         // $this->session = service('session');
     }
+
+    /**
+     * Per-account rate limit (token bucket). Keyed by the signed-in user, not the IP,
+     * so admins behind one office NAT do not share a bucket.
+     */
+    protected function throttled(string $bucket, int $perMinute): bool
+    {
+        return ! service('throttler')->check($bucket . '-' . session()->get('user_id'), $perMinute, MINUTE);
+    }
 }

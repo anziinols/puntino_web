@@ -29,4 +29,24 @@ class Services extends BaseService
      *     return new \CodeIgniter\Example();
      * }
      */
+
+    /** OpenRouter API key store (writable/credentials/openrouter-key). */
+    public static function openRouterKey(bool $getShared = true): \App\Libraries\OpenRouterKeyService
+    {
+        return $getShared ? static::getSharedInstance('openRouterKey') : new \App\Libraries\OpenRouterKeyService();
+    }
+
+    /** AI model catalogue and feature assignments (writable/ai-settings.json). */
+    public static function aiSettings(bool $getShared = true): \App\Libraries\AiSettingsService
+    {
+        return $getShared ? static::getSharedInstance('aiSettings') : new \App\Libraries\AiSettingsService();
+    }
+
+    /** OpenRouter client: service('openRouter')->chat('feature_key', $messages). */
+    public static function openRouter(bool $getShared = true): \App\Libraries\OpenRouterService
+    {
+        return $getShared
+            ? static::getSharedInstance('openRouter')
+            : new \App\Libraries\OpenRouterService(static::openRouterKey(), static::aiSettings());
+    }
 }

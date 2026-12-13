@@ -36,4 +36,17 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->post('migrations/rollback-single', 'Migrations::rollbackSingle');
     $routes->post('migrations/refresh', 'Migrations::refresh');
     $routes->post('migrations/backup', 'Migrations::backup');
+
+    // System: AI (OpenRouter)
+    $routes->get('ai', 'Ai::index');
+    $routes->post('ai/key', 'Ai::saveKey');
+    $routes->post('ai/key/check', 'Ai::checkKey');
+    $routes->post('ai/key/delete', 'Ai::forgetKey');
+    $routes->post('ai/models', 'Ai::loadModels');
+    $routes->post('ai/assignments', 'Ai::saveAssignments');
+    $routes->post('ai/test', 'Ai::test');
+    $routes->get('ai/features/(:segment)', 'Ai::feature/$1');
+    $routes->post('ai/features/(:segment)', 'Ai::saveFeature/$1');
+    $routes->post('ai/features/(:segment)/files', 'Ai::uploadContext/$1');
+    $routes->post('ai/features/(:segment)/files/delete', 'Ai::deleteContext/$1');
 });
