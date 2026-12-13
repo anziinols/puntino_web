@@ -1,0 +1,18 @@
+# Route every request into public/ so the app is served at /puntino/
+# and app/, vendor/, writable/, .env etc. are never directly reachable.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /puntino/
+
+    # Already addressed to public/ (e.g. base_url('public/css/app.css')): let public/.htaccess handle it
+    RewriteRule ^public/ - [L]
+
+    # Everything else goes into public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>
+
+Options -Indexes
