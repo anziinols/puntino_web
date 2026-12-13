@@ -77,7 +77,7 @@
     <div class="sys-grid">
         <div class="sys-card sys-danger">
             <h2>Roll back</h2>
-            <p class="note">A backup is taken automatically first. Rolling back the users table removes every account; restore with <span class="mono">php spark migrate</span> and <span class="mono">php spark db:seed UserSeeder</span>.</p>
+            <p class="note">A backup is taken automatically first. Rolling back the users table removes every account; running <span class="mono">php spark migrate</span> again re-creates the default admin account.</p>
             <form action="<?= site_url('admin/migrations/rollback') ?>" method="post" class="sys-form">
                 <?= csrf_field() ?>
                 <label>Keep batches up to
