@@ -7,6 +7,12 @@ $routes->get('/', 'Home::index');
 $routes->post('login', 'Auth::login');
 $routes->post('logout', 'Auth::logout');
 
+// Signed-in users
 $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('dashboard', 'Dashboard::index');
+});
+
+// Admins only
+$routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Controllers\Admin'], static function ($routes) {
+    $routes->resource('users', ['controller' => 'Users', 'only' => ['index', 'new', 'create', 'edit', 'update', 'delete'], 'placeholder' => '(:num)']);
 });

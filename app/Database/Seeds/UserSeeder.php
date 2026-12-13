@@ -12,7 +12,11 @@ class UserSeeder extends Seeder
         $model = new UserModel();
 
         // Idempotent: safe to run more than once
-        if ($model->withDeleted()->where('username', 'ngande')->first() !== null) {
+        $existing = $model->withDeleted()->where('username', 'ngande')->first();
+
+        if ($existing !== null) {
+            $model->update($existing['id'], ['role' => 'admin']);
+
             return;
         }
 
@@ -20,6 +24,7 @@ class UserSeeder extends Seeder
             'username'      => 'ngande',
             'password_hash' => password_hash('dakoii', PASSWORD_DEFAULT),
             'name'          => 'Ngande',
+            'role'          => 'admin',
             'is_active'     => 1,
         ]);
     }

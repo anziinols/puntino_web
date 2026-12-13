@@ -1,3 +1,4 @@
+<?php helper('main_menu'); ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -19,6 +20,7 @@
         </a>
 
         <?php if (session()->get('user_id')): ?>
+            <?= renderMainMenu() ?>
             <form action="<?= site_url('logout') ?>" method="post" class="topbar-user">
                 <?= csrf_field() ?>
                 <span><?= esc(session()->get('name')) ?></span>
@@ -28,6 +30,13 @@
     </header>
 
     <main class="page">
+        <?php if (session()->get('user_id')): // landing page shows its own errors inside the sign-in card ?>
+            <?php foreach (['success', 'error'] as $type): ?>
+                <?php if ($msg = session()->getFlashdata($type)): ?>
+                    <div class="flash flash-<?= $type ?>" role="status"><?= esc($msg) ?></div>
+                <?php endif; ?>
+            <?php endforeach; ?>
+        <?php endif; ?>
         <?= $this->renderSection('content') ?>
     </main>
 
