@@ -58,7 +58,37 @@
 
         if (url && url !== location.href) history.pushState({ ajax: true }, '', url);
         window.scrollTo(0, 0);
+        showInstall(); // e.g. signing out swaps the landing page (with its install button) back in
     }
+
+    // ---------- Installable app (PWA) ----------
+    // The worker (public/sw.js, served from the app root) caches nothing; it only makes the app installable.
+    const manifest = document.querySelector('link[rel="manifest"]');
+    if ('serviceWorker' in navigator && manifest) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register(new URL('sw.js', manifest.href)).catch(err => console.error('[Puntino Error] service worker', err));
+        });
+    }
+
+    let installPrompt = null;
+    const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    function showInstall() {
+        document.querySelectorAll('[data-install]').forEach(b => { b.hidden = !installPrompt; });
+        // iOS has no install prompt: show the Add to Home Screen hint in Safari instead
+        document.querySelectorAll('[data-ios-install]').forEach(p => { p.hidden = !(isIos && !standalone()); });
+    }
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; showInstall(); });
+    window.addEventListener('appinstalled', () => { installPrompt = null; showInstall(); });
+    document.addEventListener('DOMContentLoaded', showInstall);
+    document.addEventListener('click', async e => {
+        const btn = e.target.closest('[data-install]');
+        if (!btn || !installPrompt) return;
+        installPrompt.prompt();
+        await installPrompt.userChoice;
+        installPrompt = null;
+        showInstall();
+    });
 
     // The URL changed under a swapped page: let the browser load the real one
     window.addEventListener('popstate', e => { if (e.state?.ajax || document.body.dataset.ajaxed) location.reload(); });

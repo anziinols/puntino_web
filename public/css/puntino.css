@@ -141,6 +141,12 @@ h1 {
     box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .55), 0 0 0 1px rgba(233, 185, 73, .25);
 }
 
+/* Install the app (PWA): only shown when the browser can install it */
+.install-app:has(> :not([hidden])) { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(11, 31, 20, .12); }
+.install-app .btn-ghost { width: 100%; padding: 11px 14px; border-color: rgba(10, 107, 55, .45); color: var(--green); }
+.install-app .btn-ghost:hover { background: rgba(10, 107, 55, .08); }
+.install-hint { margin: 0; color: #5E7266; font-size: .88rem; line-height: 1.5; text-align: center; }
+
 .login-logo {
     display: block;
     margin-bottom: 20px;

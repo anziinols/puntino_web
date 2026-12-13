@@ -11,6 +11,15 @@ $signedIn = (bool) session()->get('user_id');
     <meta name="<?= csrf_header() ?>" content="<?= csrf_hash() ?>">
     <title><?= $this->renderSection('title') ?> · Puntino</title>
     <link rel="icon" type="image/jpeg" href="<?= base_url('public/images/puntino_logo.jpg') ?>">
+    <?php /* Installable app (PWA). The manifest and service worker sit at the app root, not under public/,
+             so the worker's scope covers every page; public/sw.js caches nothing. */ ?>
+    <link rel="manifest" href="<?= base_url('manifest.json') ?>">
+    <meta name="theme-color" content="#063D22">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Puntino">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="<?= base_url('public/images/icons/apple-touch-icon.png') ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">

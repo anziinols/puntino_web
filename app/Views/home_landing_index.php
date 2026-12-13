@@ -41,6 +41,12 @@
 
             <button type="submit" class="btn-gold">Sign in</button>
         </form>
+
+        <?php /* Shown by public/js/app.js only when the browser can install the app */ ?>
+        <div class="install-app">
+            <button type="button" class="btn-ghost" data-install hidden>Install the Puntino app</button>
+            <p class="install-hint" data-ios-install hidden>On iPhone or iPad: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>
+        </div>
     </div>
 </section>
 <?= $this->endSection() ?>
