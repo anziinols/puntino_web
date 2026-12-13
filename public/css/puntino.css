@@ -1554,6 +1554,14 @@ button.is-busy::before {
 .ai-conf-medium { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
 .ai-conf-low    { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
 .ai-chance { color: var(--text-muted); font-size: .85rem; }
+/* Tip decision model: green dot = tip most likely to be a hit */
+.ai-likely-dot { display: inline-block; flex: none; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; vertical-align: middle;
+    background: #22C55E; box-shadow: 0 0 0 3px rgba(34, 197, 94, .25), 0 0 8px rgba(34, 197, 94, .7); }
+.ai-pick-head .ai-likely-dot { margin-right: -2px; }
+.ai-hit-prob { color: #86EFAC; font-size: .85rem; font-weight: 600; }
+.ai-decision { display: flex; align-items: flex-start; gap: 4px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(34, 197, 94, .08); border: 1px solid rgba(34, 197, 94, .3); font-size: .92rem; line-height: 1.5; }
+.ai-decision .ai-likely-dot { margin-top: 5px; }
 
 .ai-specials { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .ai-specials:empty { display: none; }

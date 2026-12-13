@@ -31,11 +31,20 @@
         </div>
         <div class="sys-card">
             <h2>How it works</h2>
-            <p class="note">
-                Each request sends your prompt as the model's instructions, then the race data from the page,
-                then every context file below. Puntino adds a fixed reply format after your prompt so the tips can be displayed;
-                you don't need to describe the output.
-            </p>
+            <?php if (($feature['type'] ?? '') === 'decision'): ?>
+                <p class="note">
+                    This feature uses a <strong>decision model</strong> (such as TypeSafe Jev) through OpenRouter's Decisions API.
+                    Your prompt is the question's instructions; the race data, the analyst's tips and any text context files are sent as the state.
+                    The model returns a probability for each tipped runner (plus "an untipped runner wins"), never text,
+                    so you don't need to describe the output. PDFs and images are not sent.
+                </p>
+            <?php else: ?>
+                <p class="note">
+                    Each request sends your prompt as the model's instructions, then the race data from the page,
+                    then every context file below. Puntino adds a fixed reply format after your prompt so the tips can be displayed;
+                    you don't need to describe the output.
+                </p>
+            <?php endif; ?>
         </div>
     </div>
 

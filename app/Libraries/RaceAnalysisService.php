@@ -97,9 +97,10 @@ class RaceAnalysisService
             throw new RuntimeException('The race has no runners to analyse.');
         }
 
+        $context   = $this->raceContext($race);
         $userParts = [
             ['type' => 'text', 'text' => "Race data (" . ($source === 'ladbrokes' ? 'Ladbrokes' : 'PMU France') . "), as shown on the form guide:\n"
-                . json_encode($this->raceContext($race), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)],
+                . json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)],
             ...$this->features->contextParts(self::FEATURE),
             ['type' => 'text', 'text' => 'Analyse this race and give your tips in the JSON format described.'],
         ];
@@ -118,6 +119,8 @@ class RaceAnalysisService
             'race'        => (string) ($race['title'] ?? ''),
         ];
 
+        $result = $this->withDecision($result, $context);
+
         cache()->save($cacheKey, $result, self::CACHE_TTL);
 
         return ['cached' => false] + $result;
@@ -134,11 +137,41 @@ class RaceAnalysisService
         return is_array($hit) ? $hit : null;
     }
 
+    /**
+     * Adds the tip decision model's verdict (analysis.decision) when that feature is on.
+     * It is optional: if it fails, the analysis is still shown, just without the green dot.
+     */
+    private function withDecision(array $result, array $context): array
+    {
+        $decider = new TipDecisionService($this->ai, $this->features);
+
+        if (! $decider->ready()) {
+            return $result;
+        }
+
+        try {
+            $d = $decider->decide($context, $result['analysis']);
+        } catch (\Throwable $e) {
+            log_message('error', 'AI tip decision failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return $result;
+        }
+
+        $result['analysis']['decision'] = $d['decision'];
+        $result['tokens'] += $d['tokens'];
+        if ($d['cost'] !== null) {
+            $result['cost'] = ($result['cost'] ?? 0) + $d['cost'];
+        }
+
+        return $result;
+    }
+
     private function cacheKey(string $source, string $raceId, string $date): string
     {
-        $model = service('aiSettings')->modelFor(self::FEATURE) ?? '';
+        $model    = service('aiSettings')->modelFor(self::FEATURE) ?? '';
+        $decision = (service('aiSettings')->modelFor(TipDecisionService::FEATURE) ?? '') . $this->features->fingerprint(TipDecisionService::FEATURE);
 
-        return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE)]));
+        return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $decision]));
     }
 
     private function options(): array

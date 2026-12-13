@@ -18,6 +18,8 @@ use CodeIgniter\Config\BaseConfig;
  *   where                where in the app the feature is used (omit for 'default')
  *   configurable         true = admins can edit its prompt and upload context files
  *   defaultPrompt        instructions used until an admin saves their own
+ *   type                 'decision' = uses a decision model via service('openRouter')->decide()
+ *                        (omit for chat models via chat())
  */
 class Ai extends BaseConfig
 {
@@ -56,7 +58,25 @@ class Ai extends BaseConfig
                 Be honest about uncertainty. Never invent statistics that are not in the data. Ignore scratched runners.
                 TXT,
         ],
+        'tip_decision' => [
+            'label'        => 'Tip decision model',
+            'description'  => 'Runs after the race analysis. A decision model (e.g. TypeSafe Jev) reads the race and the analysis tips (picks, value and roughie), returns the probability that each tip is the hit (wins the race), and the most likely hit gets a green dot. Needs a decision model, not a chat model. Text context files are sent as reference; PDFs and images are not.',
+            'where'        => 'Form guide → AI analysis panel (green dot on the likely hit)',
+            'configurable' => true,
+            'type'         => 'decision',
+            'defaultPrompt' => <<<'TXT'
+                Which runner wins this race? The state holds the race data from the form guide and the runners an analyst tipped.
+                Start from the market odds, then weigh recent form, barrier or box against the distance and track, weight, jockey or driver, trainer, track/distance/condition record and likely pace.
+                Treat the analyst's reasons as claims to check, not as facts. Ignore scratched runners.
+                TXT,
+        ],
     ];
+
+    /**
+     * OpenRouter Decisions API (decision models such as TypeSafe Jev). Features with 'type' => 'decision'
+     * call it instead of chat completions and need a model from the decision model list.
+     */
+    public string $decisionsUrl = 'https://openrouter.ai/api/alpha/decisions';
 
     /**
      * Output allowance for one race analysis. Reasoning ("thinking") models spend part of it
