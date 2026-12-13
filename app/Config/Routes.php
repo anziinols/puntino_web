@@ -49,4 +49,13 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->post('ai/features/(:segment)', 'Ai::saveFeature/$1');
     $routes->post('ai/features/(:segment)/files', 'Ai::uploadContext/$1');
     $routes->post('ai/features/(:segment)/files/delete', 'Ai::deleteContext/$1');
+
+    // System: self-update from Git
+    $routes->get('updates', 'Updates::index');
+    $routes->post('updates/check', 'Updates::check');
+    $routes->post('updates/apply', 'Updates::apply');
+    $routes->post('updates/credential', 'Updates::saveCredential');
+    $routes->post('updates/credential/delete', 'Updates::forgetCredential');
+    $routes->post('updates/branch', 'Updates::saveBranch');
+    $routes->post('updates/branches', 'Updates::loadBranches');
 });

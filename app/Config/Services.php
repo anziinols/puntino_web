@@ -49,4 +49,16 @@ class Services extends BaseService
             ? static::getSharedInstance('openRouter')
             : new \App\Libraries\OpenRouterService(static::openRouterKey(), static::aiSettings());
     }
+
+    /** Git HTTPS credential used by the Updates page (writable/credentials/git-https). */
+    public static function gitCredentials(bool $getShared = true): \App\Libraries\GitCredentialService
+    {
+        return $getShared ? static::getSharedInstance('gitCredentials') : new \App\Libraries\GitCredentialService();
+    }
+
+    /** Branch followed by updates and the last loaded branch list (writable/update-settings.json). */
+    public static function updateSettings(bool $getShared = true): \App\Libraries\UpdateSettingsService
+    {
+        return $getShared ? static::getSharedInstance('updateSettings') : new \App\Libraries\UpdateSettingsService();
+    }
 }
