@@ -280,7 +280,8 @@
                 disc: m.disc,
                 country,
                 course: m.name,
-                race: `R${esc(r.number)}${r.name ? ` <span class="muted-cell">${esc(r.name)}</span>` : ''}`,
+                // Race number only; the full race name stays available on hover
+                race: r.name ? `<span title="${esc(r.name)}">R${esc(r.number)}</span>` : `R${esc(r.number)}`,
                 timeMs: r.start ? Date.parse(r.start) : NaN,
                 badge: resultBadge(r.status),
                 href: formHref(r.id),
