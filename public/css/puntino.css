@@ -1,0 +1,260 @@
+/* Puntino theme — colours taken from the logo: racing green, gold, checkered flag */
+:root {
+    --green-bright: #0FA552;
+    --green:        #0A6B37;
+    --green-deep:   #063D22;
+    --green-night:  #03200F;
+    --gold:         #E9B949;
+    --gold-light:   #F7D774;
+    --gold-dark:    #B8862B;
+    --cream:        #FBF7EC;
+    --ink:          #0B1F14;
+    --text:         #E8F1EA;
+    --text-muted:   #A9C2B1;
+    --radius:       16px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; min-height: 100%; }
+
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    font-family: 'Manrope', system-ui, sans-serif;
+    color: var(--text);
+    background:
+        radial-gradient(1100px 600px at 15% -10%, rgba(15, 165, 82, .45), transparent 60%),
+        linear-gradient(180deg, var(--green-deep) 0%, var(--green-night) 100%);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, .brand, .eyebrow { font-family: 'Outfit', system-ui, sans-serif; }
+
+.gold {
+    background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, var(--gold-dark));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+/* ---------- Top bar ---------- */
+.topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px clamp(20px, 5vw, 64px);
+}
+
+.brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    text-decoration: none;
+    color: var(--gold);
+    font-weight: 800;
+    font-size: 1.15rem;
+    letter-spacing: .14em;
+}
+
+.brand img { border-radius: 9px; }
+
+.topbar-user {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: .95rem;
+}
+
+/* ---------- Page ---------- */
+.page {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 32px clamp(20px, 5vw, 64px) 64px;
+}
+
+.eyebrow {
+    margin: 0 0 14px;
+    color: var(--gold);
+    font-size: .8rem;
+    font-weight: 600;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+}
+
+h1 {
+    margin: 0 0 20px;
+    font-size: clamp(2.4rem, 5vw, 3.8rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -.02em;
+    color: #fff;
+}
+
+.lead {
+    max-width: 34rem;
+    margin: 0 0 36px;
+    font-size: 1.08rem;
+    line-height: 1.65;
+    color: var(--text-muted);
+}
+
+/* ---------- Landing ---------- */
+.landing {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: clamp(40px, 7vw, 96px);
+    align-items: center;
+    width: 100%;
+}
+
+.features {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 32px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.features li {
+    padding-left: 16px;
+    border-left: 2px solid var(--gold);
+    font-size: .93rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+.features strong {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--text);
+    font-weight: 600;
+}
+
+/* ---------- Login card ---------- */
+.login-card {
+    padding: 40px 36px 36px;
+    border-radius: var(--radius);
+    background: var(--cream);
+    color: var(--ink);
+    box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .55), 0 0 0 1px rgba(233, 185, 73, .25);
+}
+
+.login-logo {
+    display: block;
+    margin-bottom: 20px;
+    border-radius: 16px;
+}
+
+.login-card h2 {
+    margin: 0 0 4px;
+    font-size: 1.6rem;
+    font-weight: 700;
+}
+
+.muted { margin: 0 0 24px; color: #5E7266; font-size: .95rem; }
+
+.login-card label {
+    display: block;
+    margin: 0 0 6px;
+    font-size: .85rem;
+    font-weight: 600;
+    color: #2D4236;
+}
+
+.login-card input {
+    display: block;
+    width: 100%;
+    margin-bottom: 18px;
+    padding: 12px 14px;
+    border: 1px solid #D6DCD3;
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.login-card input:focus {
+    outline: none;
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px rgba(10, 107, 55, .18);
+}
+
+.alert {
+    margin-bottom: 18px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #FBE9E7;
+    color: #8A2A1B;
+    font-size: .9rem;
+}
+
+/* ---------- Buttons ---------- */
+.btn-gold {
+    width: 100%;
+    margin-top: 6px;
+    padding: 13px 18px;
+    border: 0;
+    border-radius: 10px;
+    background: linear-gradient(180deg, var(--gold-light), var(--gold) 60%, var(--gold-dark));
+    color: var(--green-night);
+    font-family: 'Outfit', system-ui, sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    cursor: pointer;
+    transition: filter .15s, transform .15s;
+}
+
+.btn-gold:hover { filter: brightness(1.05); }
+.btn-gold:active { transform: translateY(1px); }
+.btn-gold:focus-visible, .btn-ghost:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px; }
+
+.btn-ghost {
+    padding: 8px 14px;
+    border: 1px solid rgba(233, 185, 73, .5);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--gold);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-ghost:hover { background: rgba(233, 185, 73, .1); }
+
+/* ---------- Checkered flag strip + footer ---------- */
+.checker {
+    height: 14px;
+    background: repeating-conic-gradient(#111 0 25%, #fff 0 50%) 0 0 / 14px 14px;
+    opacity: .9;
+}
+
+.footer {
+    padding: 18px;
+    text-align: center;
+    font-size: .82rem;
+    color: var(--text-muted);
+    background: var(--green-night);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 880px) {
+    .landing { grid-template-columns: 1fr; }
+    .login-card { max-width: 440px; width: 100%; }
+}
+
+@media (max-width: 520px) {
+    .features { grid-template-columns: 1fr; }
+    .login-card { padding: 32px 24px 28px; }
+}
