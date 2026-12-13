@@ -294,8 +294,8 @@
                     ${(r.info || []).map(i => `<span class="fg-chip">${esc(i)}</span>`).join('')}
                 </div>
             </div>
-            <div id="aiArea" aria-live="polite"></div>
             ${resultBlock(r, runners)}
+            <div id="aiArea" aria-live="polite"></div>
             ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
             <p class="fg-hint">${isResulted ? 'Runners in finishing order. ' : ''}Click a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
             <div class="table-wrap"><table class="table">
@@ -438,7 +438,7 @@
                         <button type="button" class="btn-ghost ai-rerun" data-ai-rerun>Re-run</button>
                     </span>`}
                 </div>
-                ${isResulted ? '<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result below.</p>' : ''}
+                ${isResulted ? '<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result above.</p>' : ''}
                 ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
                 <ol class="ai-picks">${picks}</ol>
                 <div class="ai-specials">
