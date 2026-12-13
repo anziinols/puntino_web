@@ -1574,3 +1574,144 @@ button.is-busy::before {
 /* Dashboard Results: time since the race (counted from the off), with the off time underneath */
 .ago { display: block; font-weight: 600; white-space: nowrap; }
 .rc-off { display: block; font-size: .78rem; color: var(--text-muted); white-space: nowrap; }
+
+/* ---------- Analysis page (AI hits / misses) ----------
+   Hit / miss mark colours validated against the dark surface (dataviz validate_palette:
+   lightness, chroma, CVD ΔE 25, contrast all pass). Used for marks only; text stays in text inks. */
+.analysis { --hit: #C08B1E; --miss: #4596E0; }
+.analysis [hidden] { display: none !important; }
+
+.an-filters { align-items: flex-end; background: linear-gradient(180deg, rgba(233, 185, 73, .06), rgba(255, 255, 255, .02)); }
+.an-field { display: flex; flex-direction: column; gap: 6px; }
+.an-field select, .an-field .rc-input { min-width: 150px; }
+.an-field-wide select { min-width: 220px; }
+.an-label {
+    color: var(--gold);
+    font-family: 'Outfit', system-ui, sans-serif;
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+}
+.an-hit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.an-hit .an-label { flex-basis: 100%; }
+.an-hit label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 4px;
+    padding: 9px 14px;
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: .9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.an-hit input { accent-color: var(--gold); margin: 0; }
+.an-hit label:has(input:checked) { background: rgba(233, 185, 73, .14); border-color: rgba(233, 185, 73, .6); color: var(--gold-light); }
+.an-rule { margin: -6px 0 18px; color: var(--text-muted); font-size: .88rem; line-height: 1.55; }
+.an-rule strong { color: var(--text); }
+.an-caught th[scope="row"] { white-space: nowrap; }
+.an-caught td:last-child { width: 55%; }
+.an-row-miss th, .an-row-miss td { border-top: 1px solid rgba(255, 255, 255, .14); }
+.an-reset { margin-left: auto; padding: 10px 4px; color: var(--text-muted); font-size: .9rem; text-decoration: none; }
+.an-reset:hover { color: var(--gold); }
+
+.an-settle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: rgba(233, 185, 73, .08);
+    border: 1px solid rgba(233, 185, 73, .3);
+    color: var(--text);
+    font-size: .92rem;
+}
+.an-empty { padding: 36px 20px; border: 1px dashed rgba(255, 255, 255, .18); border-radius: var(--radius); color: var(--text-muted); text-align: center; line-height: 1.6; }
+.an-empty strong { color: var(--text); }
+
+/* Headline tiles */
+.an-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 22px; }
+.an-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 18px;
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, .03);
+    border: 1px solid rgba(233, 185, 73, .18);
+}
+.an-tile-label { display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: .82rem; font-weight: 600; }
+.an-tile-value { color: #fff; font-family: 'Outfit', system-ui, sans-serif; font-size: 2rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.an-tile-note { color: var(--text-muted); font-size: .78rem; }
+.an-tile-rate { border-color: rgba(233, 185, 73, .5); background: rgba(233, 185, 73, .08); }
+.an-tile-rate .an-tile-value { color: var(--gold-light); }
+
+/* Legend key: a small square in the mark colour, always beside a text label */
+.an-key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: 0; flex: none; }
+.an-key-hit  { background: var(--hit); }
+.an-key-miss { background: var(--miss); }
+
+.an-card { margin-bottom: 24px; }
+.an-h { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; color: #fff; font-size: 1.2rem; font-weight: 700; }
+.an-sub { margin: 0 0 12px; color: var(--text-muted); font-size: .86rem; line-height: 1.5; }
+.an-card .table th[scope="row"] { color: var(--text); font-family: 'Manrope', system-ui, sans-serif; font-size: .92rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
+
+/* Tally: one sequential hue (gold); --s is the cell's share of that pick's runs */
+.an-tally .an-cell { background: rgba(233, 185, 73, calc(var(--s, 0) * .55)); font-weight: 700; }
+
+/* Inline bar: thin track, rounded fill, value beside it */
+.an-bar { display: inline-flex; align-items: center; gap: 10px; min-width: 150px; }
+.an-bar-track { position: relative; flex: 1; min-width: 70px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.an-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--hit); }
+.an-bar-miss .an-bar-fill { background: var(--miss); }
+.an-bar-val { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.an-tabs { margin-bottom: 14px; flex-wrap: wrap; }
+.an-compare td { min-width: 180px; }
+.an-names { margin: 0; padding: 0; list-style: none; line-height: 1.6; }
+
+/* Type / model names: keep whole words (break long model ids only at "/" or "-") */
+.an-name { min-width: 130px; max-width: 260px; white-space: normal !important; overflow-wrap: break-word; }
+.an-group .an-bar { min-width: 110px; }
+.an-group th, .an-group td { padding-left: 12px; padding-right: 12px; }
+.an-race { white-space: normal !important; min-width: 200px; }
+.an-model { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.an-b-hit  { background: rgba(192, 139, 30, .22); color: var(--gold-light); box-shadow: inset 0 0 0 1px var(--hit); }
+.an-b-miss { background: rgba(69, 150, 224, .16); color: #CFE4F8; box-shadow: inset 0 0 0 1px var(--miss); }
+.an-picked { color: var(--gold); font-weight: 700; }
+
+@media (max-width: 700px) {
+    .an-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 14px; }
+    .an-filters > * { min-width: 0; }
+    .an-hit, .an-field-wide { grid-column: 1 / -1; }
+    .an-field select, .an-field .rc-input { min-width: 0; width: 100%; min-height: 44px; font-size: 1rem; }
+    .an-reset { grid-column: 1 / -1; margin: 0; text-align: center; }
+    .an-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .an-tile { padding: 12px 14px; }
+    .an-tile-value { font-size: 1.6rem; }
+    .an-tile:first-child { grid-column: 1 / -1; }
+    .an-card .table th, .an-card .table td { padding: 10px 10px; }
+    .an-bar { min-width: 120px; }
+    /* Hits vs misses fits the screen: cells wrap, bars shrink to what is left */
+    .an-compare { table-layout: fixed; }
+    .an-compare th:first-child { width: 38%; }
+    .an-compare th, .an-compare td { white-space: normal !important; min-width: 0; padding: 9px 8px; font-size: .84rem; }
+    .an-compare thead th { font-size: .66rem; letter-spacing: .08em; }
+    .an-compare .an-bar { min-width: 0; width: 100%; gap: 6px; }
+    .an-compare .an-bar-track { min-width: 18px; height: 6px; }
+    .an-compare .an-bar-val { min-width: 34px; font-size: .8rem; }
+    .an-names { font-size: .8rem; overflow-wrap: anywhere; }
+    .an-caught { table-layout: fixed; }
+    .an-caught th, .an-caught td { padding: 9px 8px; font-size: .84rem; white-space: normal !important; }
+    .an-caught thead th:first-child { width: 42%; }
+    .an-caught thead th:nth-child(2) { width: 18%; }
+    .an-caught td:last-child { width: auto; }
+    .an-caught .an-bar { min-width: 0; width: 100%; gap: 6px; }
+    .an-caught .an-bar-track { min-width: 18px; }
+    .an-tabs { display: flex; width: 100%; }
+    .an-tabs button { flex: 1 1 auto; justify-content: center; }
+}

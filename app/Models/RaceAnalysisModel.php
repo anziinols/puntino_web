@@ -16,9 +16,65 @@ class RaceAnalysisModel extends Model
     protected $table         = 'race_analyses';
     protected $primaryKey    = 'id';
     protected $returnType    = 'array';
-    protected $allowedFields = ['id', 'user_id', 'source', 'race_id', 'race_date', 'race_title', 'model',
-        'analysis', 'tokens', 'cost', 'generated_at'];
+    protected $allowedFields = ['id', 'user_id', 'source', 'race_id', 'race_date', 'race_title', 'discipline', 'meeting', 'model',
+        'analysis', 'tokens', 'cost', 'generated_at', 'outcome', 'settled_at', 'checked_at'];
     protected $useTimestamps = true;
+
+    /** How long to wait before asking the feed again about a race that had no result yet. */
+    public const RECHECK_MINUTES = 10;
+
+    /**
+     * The user's saved analyses still waiting for a result that are due a check: race day has
+     * come, and the race was not checked in the last few minutes. Oldest race first.
+     */
+    public function pendingFor(string $userId, int $limit = 0): array
+    {
+        return $this->pendingQuery($userId)->orderBy('race_date', 'ASC')->findAll($limit);
+    }
+
+    public function countPendingFor(string $userId): int
+    {
+        return $this->pendingQuery($userId)->countAllResults();
+    }
+
+    private function pendingQuery(string $userId): self
+    {
+        return $this->where('user_id', $userId)
+            ->where('settled_at', null)
+            ->where('race_date <=', date('Y-m-d'))
+            ->groupStart()
+                ->where('checked_at', null)
+                ->orWhere('checked_at <', date('Y-m-d H:i:s', time() - self::RECHECK_MINUTES * 60))
+            ->groupEnd();
+    }
+
+    /**
+     * Settled analyses for the Analysis page, newest race first.
+     *
+     * @param array{from?: string, to?: string, source?: string, discipline?: string, model?: string} $f
+     */
+    public function settledFor(string $userId, array $f = []): array
+    {
+        $q = $this->select('id, source, race_id, race_date, race_title, discipline, meeting, model, analysis, outcome')
+            ->where('user_id', $userId)
+            ->where('settled_at IS NOT NULL');
+
+        foreach (['from' => 'race_date >=', 'to' => 'race_date <=', 'source' => 'source', 'discipline' => 'discipline', 'model' => 'model'] as $key => $column) {
+            if (($f[$key] ?? '') !== '') {
+                $q->where($column, $f[$key]);
+            }
+        }
+
+        return $q->orderBy('race_date', 'DESC')->orderBy('generated_at', 'DESC')->findAll();
+    }
+
+    /** @return list<string> AI models the user has saved analyses from */
+    public function modelsFor(string $userId): array
+    {
+        $rows = $this->select('model')->distinct()->where('user_id', $userId)->orderBy('model')->findAll();
+
+        return array_column($rows, 'model');
+    }
 
     public function findFor(string $userId, string $source, string $raceId): ?array
     {

@@ -1,0 +1,301 @@
+<?php
+
+use App\Libraries\AnalysisStats;
+
+/** @var array $filters @var array $models @var array $stats @var int $pending */
+
+// Display helpers (formatting only)
+$pct  = static fn ($v, int $dp = 0) => $v === null ? '—' : number_format((float) $v, $dp) . '%';
+$num  = static fn ($v, int $dp = 1) => $v === null ? '—' : number_format((float) $v, $dp);
+$rate = static fn (int $part, int $total) => $total > 0 ? 100 * $part / $total : null;
+$disc = static fn (string $d) => AnalysisStats::DISCIPLINES[$d] ?? 'Unknown';
+
+$hasData     = $stats['races'] > 0;
+$excluded    = $stats['abandoned'] + $stats['unavailable'];
+$profileKeys = array_values(array_filter(['all', 'T', 'G', 'H', '?'], static fn ($k) => isset($stats['profiles'][$k])));
+
+// One bar cell: a thin track with a fill, the number beside it (text keeps the text colour)
+$bar = static function (?float $value, string $kind = 'hit') use ($pct) {
+    if ($value === null) {
+        return '<span class="muted-cell">—</span>';
+    }
+    $w = max(0, min(100, $value));
+
+    return '<span class="an-bar an-bar-' . $kind . '"><span class="an-bar-track"><span class="an-bar-fill" style="width:' . number_format($w, 1, '.', '') . '%"></span></span>'
+        . '<span class="an-bar-val">' . $pct($value) . '</span></span>';
+};
+?>
+<?= $this->extend('templates/main_template') ?>
+
+<?= $this->section('title') ?>Analysis<?= $this->endSection() ?>
+
+<?= $this->section('content') ?>
+<section class="panel analysis" id="analysis" data-settle-url="<?= esc(site_url('analysis/settle'), 'attr') ?>" data-pending="<?= (int) $pending ?>">
+    <div class="panel-head db-head">
+        <div>
+            <p class="eyebrow">AI performance</p>
+            <h1 class="h-page">Analysis</h1>
+        </div>
+    </div>
+
+    <?php /* Filters: plain GET form; analysis.js submits it when a field changes */ ?>
+    <form method="get" action="<?= site_url('analysis') ?>" class="rc-controls an-filters" id="anFilters" data-no-ajax>
+        <label class="an-field"><span class="an-label">Type</span>
+            <select name="discipline">
+                <option value="">All types</option>
+                <?php foreach (AnalysisStats::DISCIPLINES as $k => $label): ?>
+                    <option value="<?= $k ?>" <?= $filters['discipline'] === $k ? 'selected' : '' ?>><?= esc($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <label class="an-field"><span class="an-label">Source</span>
+            <select name="source">
+                <option value="">All sources</option>
+                <option value="ladbrokes" <?= $filters['source'] === 'ladbrokes' ? 'selected' : '' ?>>Ladbrokes</option>
+                <option value="pmu" <?= $filters['source'] === 'pmu' ? 'selected' : '' ?>>PMU</option>
+            </select>
+        </label>
+        <label class="an-field an-field-wide"><span class="an-label">AI model</span>
+            <select name="model">
+                <option value="">All models</option>
+                <?php foreach ($models as $m): ?>
+                    <option value="<?= esc($m, 'attr') ?>" <?= $filters['model'] === $m ? 'selected' : '' ?>><?= esc($m) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <label class="an-field"><span class="an-label">From</span>
+            <input type="date" name="from" class="rc-input" value="<?= esc($filters['from'], 'attr') ?>">
+        </label>
+        <label class="an-field"><span class="an-label">To</span>
+            <input type="date" name="to" class="rc-input" value="<?= esc($filters['to'], 'attr') ?>">
+        </label>
+        <noscript><button type="submit" class="btn-gold btn-inline">Apply</button></noscript>
+        <a href="<?= site_url('analysis') ?>" class="an-reset">Reset</a>
+    </form>
+
+    <p class="an-rule"><strong>Hit</strong> = the AI named the race winner (one of its picks, its value or its roughie).
+        <strong>Miss</strong> = the winner was not in the AI analysis.</p>
+
+    <div id="settleBox" class="an-settle" role="status" <?= $pending ? '' : 'hidden' ?>>
+        <span class="ai-spinner" aria-hidden="true"></span>
+        <span id="settleText">Checking <?= (int) $pending ?> saved race<?= $pending === 1 ? '' : 's' ?> for results…</span>
+    </div>
+
+    <?php if (! $hasData): ?>
+        <div class="an-empty">
+            <p><strong>No finished races to analyse yet.</strong></p>
+            <p>Save an AI analysis on the <a class="link" href="<?= site_url('form-guide') ?>">form guide</a>. Once the race has run, its result is checked here automatically and counted as a hit or a miss.</p>
+            <?php if ($excluded): ?>
+                <p class="muted-cell"><?= $stats['abandoned'] ?> abandoned, <?= $stats['unavailable'] ?> with no result available (not counted).</p>
+            <?php endif; ?>
+        </div>
+    <?php else: ?>
+
+    <?php /* ---------- Headline ---------- */ ?>
+    <div class="an-tiles">
+        <div class="an-tile">
+            <span class="an-tile-label">Analyses</span>
+            <span class="an-tile-value"><?= number_format($stats['races']) ?></span>
+            <span class="an-tile-note"><?= $excluded ? $excluded . ' abandoned / no result, not counted' : 'races with a result' ?></span>
+        </div>
+        <div class="an-tile">
+            <span class="an-tile-label"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</span>
+            <span class="an-tile-value"><?= number_format($stats['hits']) ?></span>
+            <span class="an-tile-note">AI named the winner</span>
+        </div>
+        <div class="an-tile">
+            <span class="an-tile-label"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</span>
+            <span class="an-tile-value"><?= number_format($stats['misses']) ?></span>
+            <span class="an-tile-note">winner not in the analysis</span>
+        </div>
+        <div class="an-tile an-tile-rate">
+            <span class="an-tile-label">Hit rate</span>
+            <span class="an-tile-value"><?= $pct($rate($stats['hits'], $stats['races'])) ?></span>
+            <span class="an-tile-note"><?= $stats['hits'] ?> of <?= $stats['races'] ?> analyses</span>
+        </div>
+        <div class="an-tile">
+            <span class="an-tile-label">Top pick won</span>
+            <span class="an-tile-value"><?= $pct($rate($stats['topWon'], $stats['races'])) ?></span>
+            <span class="an-tile-note"><?= $stats['topWon'] ?> of <?= $stats['races'] ?> races</span>
+        </div>
+    </div>
+
+    <?php /* ---------- Which call named the winner ---------- */ ?>
+    <section class="an-card">
+        <h2 class="an-h">Which AI call named the winner</h2>
+        <p class="an-sub">For each analysis, the first call that named the winner. "Not named" are the misses.</p>
+        <div class="table-wrap"><table class="table an-caught">
+            <thead><tr><th>Call</th><th class="num">Races</th><th>Share</th></tr></thead>
+            <tbody>
+            <?php foreach (AnalysisStats::ROLES as $role => $label): ?>
+                <tr>
+                    <th scope="row"><i class="an-key an-key-hit" aria-hidden="true"></i><?= esc($label) ?></th>
+                    <td class="num"><?= $stats['caughtBy'][$role] ?></td>
+                    <td><?= $bar($rate($stats['caughtBy'][$role], $stats['races'])) ?></td>
+                </tr>
+            <?php endforeach; ?>
+                <tr class="an-row-miss">
+                    <th scope="row"><i class="an-key an-key-miss" aria-hidden="true"></i>Not named (miss)</th>
+                    <td class="num"><?= $stats['misses'] ?></td>
+                    <td><?= $bar($rate($stats['misses'], $stats['races']), 'miss') ?></td>
+                </tr>
+            </tbody>
+        </table></div>
+    </section>
+
+    <?php /* ---------- Tally: each call × finishing position ---------- */ ?>
+    <section class="an-card">
+        <h2 class="an-h">Where the AI's calls finished</h2>
+        <p class="an-sub">How many times each call finished in each position. Shading shows the share of that call's runs.</p>
+        <div class="table-wrap"><table class="table an-tally">
+            <thead><tr>
+                <th>Call</th>
+                <?php foreach (AnalysisStats::BUCKETS as $label): ?><th class="num"><?= esc($label) ?></th><?php endforeach; ?>
+                <th class="num">Runs</th><th class="num">Won</th><th class="num">Top 3</th>
+            </tr></thead>
+            <tbody>
+            <?php foreach (AnalysisStats::ROLES as $role => $label):
+                $row = $stats['tally'][$role];
+                if (array_sum($row) === 0) { continue; }
+                $runs = array_sum($row) - $row['scr']; ?>
+                <tr>
+                    <th scope="row"><?= esc($label) ?></th>
+                    <?php foreach (AnalysisStats::BUCKETS as $b => $bLabel):
+                        $share = $runs > 0 && $b !== 'scr' ? $row[$b] / $runs : 0; ?>
+                        <td class="num an-cell" style="--s:<?= number_format($share, 3, '.', '') ?>" title="<?= esc($label) ?>: <?= $row[$b] ?> × <?= esc($bLabel) ?><?= $b !== 'scr' && $runs ? ' (' . round(100 * $share) . '% of runs)' : '' ?>"><?= $row[$b] ?: '<span class="muted-cell">0</span>' ?></td>
+                    <?php endforeach; ?>
+                    <td class="num"><?= $runs ?></td>
+                    <td class="num"><?= $pct($rate($row['1'], $runs)) ?></td>
+                    <td class="num"><?= $pct($rate($row['1'] + $row['2'] + $row['3'], $runs)) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+    </section>
+
+    <?php /* ---------- By type and by model ---------- */ ?>
+    <?php foreach (['byDiscipline' => ['By race type', 'Type'], 'byModel' => ['By AI model', 'Model']] as $group => [$title, $col]): ?>
+    <section class="an-card">
+        <h2 class="an-h"><?= $title ?></h2>
+        <div class="table-wrap"><table class="table an-group">
+            <thead><tr>
+                <th><?= $col ?></th><th class="num">Analyses</th>
+                <th class="num"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</th>
+                <th class="num"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</th>
+                <th>Hit rate</th><th class="num">Top pick won</th><th class="num" title="Median odds of the race winners">Winner odds</th>
+            </tr></thead>
+            <tbody>
+            <?php foreach ($stats[$group] as $key => $g): ?>
+                <tr>
+                    <th scope="row" class="an-name"><?= esc($group === 'byDiscipline' ? $disc((string) $key) : (string) $key) ?></th>
+                    <td class="num"><?= $g['races'] ?></td>
+                    <td class="num"><?= $g['hits'] ?></td>
+                    <td class="num"><?= $g['misses'] ?></td>
+                    <td><?= $bar($rate($g['hits'], $g['races'])) ?></td>
+                    <td class="num"><?= $pct($rate($g['topWon'], $g['races'])) ?></td>
+                    <td class="num"><?= $num($g['odds'], 2) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+    </section>
+    <?php endforeach; ?>
+
+    <?php /* ---------- Profiles: winners the AI caught vs missed ---------- */ ?>
+    <section class="an-card" id="profiles">
+        <h2 class="an-h">Winners the AI caught vs missed</h2>
+        <p class="an-sub">The race winner in each analysis: the ones the AI named (hits) against the ones it did not (misses). Big differences show the kinds of winners the AI overlooks.</p>
+        <div class="rc-tabs an-tabs" role="tablist" aria-label="Race type">
+            <?php foreach ($profileKeys as $i => $k):
+                $p = $stats['profiles'][$k]; ?>
+                <button type="button" role="tab" data-profile="<?= $k ?>" aria-selected="<?= $i === 0 ? 'true' : 'false' ?>"><?= $k === 'all' ? 'All types' : esc($disc($k)) ?>
+                    <span class="n"><?= ($p['hit']['n'] ?? 0) + ($p['miss']['n'] ?? 0) ?></span></button>
+            <?php endforeach; ?>
+        </div>
+
+        <?php foreach ($profileKeys as $i => $k):
+            $h = $stats['profiles'][$k]['hit'];
+            $m = $stats['profiles'][$k]['miss'];
+            $isDog = $k === 'G';
+            $rows = [
+                ['Winners', (string) ($h['n'] ?? 0), (string) ($m['n'] ?? 0), null],
+                ['Odds (median)', $num($h['odds'] ?? null, 2), $num($m['odds'] ?? null, 2), null],
+                ['Market favourite', $h['favourite'] ?? null, $m['favourite'] ?? null, 'pct'],
+                ['Market rank (avg)', $num($h['rank'] ?? null), $num($m['rank'] ?? null), null],
+                ['Won last start', $h['lastWon'] ?? null, $m['lastWon'] ?? null, 'pct'],
+                ['Top 3 last start', $h['lastPlaced'] ?? null, $m['lastPlaced'] ?? null, 'pct'],
+                ['Wins in last 5 (avg)', $num($h['wins5'] ?? null), $num($m['wins5'] ?? null), null],
+                [$isDog ? 'Box 1–3' : 'Barrier 1–3', $h['barInside'] ?? null, $m['barInside'] ?? null, 'pct'],
+                [$isDog ? 'Box 4–6' : 'Barrier 4–6', $h['barMiddle'] ?? null, $m['barMiddle'] ?? null, 'pct'],
+                [$isDog ? 'Box 7+' : 'Barrier 7+', $h['barWide'] ?? null, $m['barWide'] ?? null, 'pct'],
+                ['AI confidence: high', $h['confHigh'] ?? null, null, 'pct'],
+                ['AI confidence: medium', $h['confMedium'] ?? null, null, 'pct'],
+                ['AI confidence: low', $h['confLow'] ?? null, null, 'pct'],
+                ['Age (avg)', $num($h['age'] ?? null), $num($m['age'] ?? null), null],
+                ['Weight (avg kg)', $num($h['weight'] ?? null), $num($m['weight'] ?? null), null],
+                ['Field size (avg)', $num($h['fieldSize'] ?? null), $num($m['fieldSize'] ?? null), null],
+                ['Distance (avg m)', $num($h['distance'] ?? null, 0), $num($m['distance'] ?? null, 0), null],
+            ];
+            $names = static fn (array $list) => $list ? implode('', array_map(static fn ($x) => '<li>' . esc($x['name']) . ' <span class="muted-cell">×' . $x['count'] . '</span></li>', $list)) : '<li class="muted-cell">—</li>';
+            ?>
+            <div class="an-profile" data-profile-panel="<?= $k ?>" <?= $i === 0 ? '' : 'hidden' ?>>
+                <div class="table-wrap"><table class="table an-compare">
+                    <thead><tr>
+                        <th>Winner's profile</th>
+                        <th><i class="an-key an-key-hit" aria-hidden="true"></i>Caught (hits)</th>
+                        <th><i class="an-key an-key-miss" aria-hidden="true"></i>Missed (misses)</th>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($rows as [$label, $hv, $mv, $type]): ?>
+                        <tr>
+                            <th scope="row"><?= esc($label) ?></th>
+                            <td><?= $type === 'pct' ? $bar($hv, 'hit') : $hv ?></td>
+                            <td><?= $type === 'pct' ? ($mv === null && str_starts_with($label, 'AI') ? '<span class="muted-cell">not named</span>' : $bar($mv, 'miss')) : $mv ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    <?php if (! $isDog): ?>
+                    <tr>
+                        <th scope="row"><?= $k === 'H' ? 'Drivers' : 'Jockeys / drivers' ?> (most often)</th>
+                        <td><ul class="an-names"><?= $names($h['jockeys'] ?? []) ?></ul></td>
+                        <td><ul class="an-names"><?= $names($m['jockeys'] ?? []) ?></ul></td>
+                    </tr>
+                    <?php endif; ?>
+                    <tr>
+                        <th scope="row">Trainers (most often)</th>
+                        <td><ul class="an-names"><?= $names($h['trainers'] ?? []) ?></ul></td>
+                        <td><ul class="an-names"><?= $names($m['trainers'] ?? []) ?></ul></td>
+                    </tr>
+                    </tbody>
+                </table></div>
+            </div>
+        <?php endforeach; ?>
+    </section>
+
+    <?php /* ---------- Race by race ---------- */ ?>
+    <section class="an-card">
+        <h2 class="an-h">Race by race <span class="rc-count"><?= count($stats['recent']) ?> analyses</span></h2>
+        <div class="table-wrap"><table class="table an-races">
+            <thead><tr>
+                <th>Result</th><th>Date</th><th>Race</th><th>Type</th><th>Winner</th><th>Named as</th><th>Top pick finished</th><th>Model</th>
+            </tr></thead>
+            <tbody>
+            <?php foreach ($stats['recent'] as $r): ?>
+                <tr>
+                    <td><?= $r['hit'] ? '<span class="badge an-b-hit">Hit</span>' : '<span class="badge an-b-miss">Miss</span>' ?></td>
+                    <td class="muted-cell"><?= esc(date('j M', strtotime($r['date']))) ?></td>
+                    <td class="an-race"><?= esc($r['meeting'] ? $r['meeting'] . ' · ' : '') ?><?= esc($r['race']) ?></td>
+                    <td><span class="rc-type rc-type-<?= esc($r['discipline']) ?>"><?= esc($disc($r['discipline'])) ?></span></td>
+                    <td>#<?= esc($r['winner']['number']) ?> <?= esc($r['winner']['name']) ?><?= $r['winner']['odds'] !== null ? ' <span class="muted-cell">' . $num($r['winner']['odds'], 2) . '</span>' : '' ?></td>
+                    <td><?= $r['caughtBy'] ? esc(AnalysisStats::ROLES[$r['caughtBy']]) : '<span class="muted-cell">Not named</span>' ?></td>
+                    <td><?= $r['top'] ? '#' . esc($r['top']['number']) . ' ' . esc($r['top']['name']) . ' <span class="muted-cell">· ' . esc(AnalysisStats::BUCKETS[$r['topPos']] ?? '—') . '</span>' : '—' ?></td>
+                    <td class="muted-cell an-model"><?= esc($r['model']) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+    </section>
+    <?php endif; ?>
+</section>
+
+<script src="<?= asset_url('public/js/analysis.js') ?>"></script>
+<?= $this->endSection() ?>

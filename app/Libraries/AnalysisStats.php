@@ -1,0 +1,267 @@
+<?php
+
+namespace App\Libraries;
+
+/**
+ * Hit / miss statistics for the Analysis page, worked out from settled saved analyses
+ * (RaceAnalysisModel::settledFor). Pure: no database or feed access.
+ *
+ * One verdict per analysis: a HIT when the race winner was one of the runners the AI named
+ * (picks 1–4, value or roughie), a MISS when the AI did not name the winner at all.
+ * Profiles compare the winners the AI caught with the winners it missed.
+ */
+class AnalysisStats
+{
+    public const DISCIPLINES = ['T' => 'Thoroughbred', 'G' => 'Greyhound', 'H' => 'Harness'];
+    public const ROLES       = ['p1' => 'Pick 1', 'p2' => 'Pick 2', 'p3' => 'Pick 3', 'p4' => 'Pick 4', 'value' => 'Value', 'roughie' => 'Roughie'];
+    public const BUCKETS     = ['1' => '1st', '2' => '2nd', '3' => '3rd', '4' => '4th', 'out' => 'Unplaced', 'scr' => 'Scratched'];
+
+    public function build(array $rows): array
+    {
+        $out = [
+            'races' => 0, 'hits' => 0, 'misses' => 0, 'abandoned' => 0, 'unavailable' => 0,
+            'topWon' => 0,
+            'caughtBy' => array_fill_keys(array_keys(self::ROLES), 0),               // which call named the winner
+            'tally'    => array_fill_keys(array_keys(self::ROLES), array_fill_keys(array_keys(self::BUCKETS), 0)),
+            'byModel' => [], 'byDiscipline' => [],
+            'profiles' => ['all' => ['hit' => [], 'miss' => []]],
+            'recent' => [],
+        ];
+
+        foreach ($rows as $row) {
+            $outcome = json_decode((string) $row['outcome'], true) ?: [];
+            $field   = $this->field($outcome['runners'] ?? []);
+            $winner  = $this->winner($field);
+
+            if (($outcome['status'] ?? '') !== 'resulted' || $winner === null) {
+                $out[($outcome['status'] ?? '') === 'abandoned' ? 'abandoned' : 'unavailable']++;
+                continue;
+            }
+
+            $analysis = json_decode((string) $row['analysis'], true) ?: [];
+            $disc     = $row['discipline'] ?: '?';
+            $roles    = $this->roles($analysis);
+
+            // Where every call finished
+            foreach ($roles as $role => $p) {
+                $out['tally'][$role][$this->bucket($field[(string) $p['number']] ?? null)]++;
+            }
+
+            // The verdict: which call (if any) named the winner. Picks first, then value, then roughie.
+            $caughtBy = null;
+            foreach ($roles as $role => $p) {
+                if ((string) $p['number'] === (string) $winner['n']) {
+                    $caughtBy = $role;
+                    break;
+                }
+            }
+            $hit    = $caughtBy !== null;
+            $topWon = isset($roles['p1']) && (string) $roles['p1']['number'] === (string) $winner['n'];
+
+            $out['races']++;
+            $out[$hit ? 'hits' : 'misses']++;
+            $out['topWon'] += $topWon ? 1 : 0;
+            if ($hit) {
+                $out['caughtBy'][$caughtBy]++;
+            }
+
+            foreach (['byModel' => $row['model'], 'byDiscipline' => $disc] as $group => $key) {
+                $g = &$out[$group][$key];
+                $g ??= ['races' => 0, 'hits' => 0, 'misses' => 0, 'topWon' => 0, 'odds' => []];
+                $g['races']++;
+                $g[$hit ? 'hits' : 'misses']++;
+                $g['topWon'] += $topWon ? 1 : 0;
+                if (isset($winner['odd'])) {
+                    $g['odds'][] = $winner['odd'];
+                }
+                unset($g);
+            }
+
+            // Profile of the winner: caught (hit) or missed
+            $traits = $this->traits($winner, $hit ? $roles[$caughtBy] : null, $row['source'], $outcome['distance'] ?? null);
+            $out['profiles']['all'][$hit ? 'hit' : 'miss'][] = $traits;
+            $out['profiles'][$disc][$hit ? 'hit' : 'miss'][] = $traits;
+
+            $top = $roles['p1'] ?? null;
+            $out['recent'][] = [
+                'date' => $row['race_date'], 'race' => $row['race_title'], 'meeting' => $row['meeting'], 'discipline' => $disc,
+                'model' => $row['model'], 'hit' => $hit, 'caughtBy' => $caughtBy,
+                'winner' => ['number' => $winner['n'], 'name' => $winner['nm'] ?? '', 'odds' => $winner['odd'] ?? null],
+                'top' => $top, 'topPos' => $top ? $this->bucket($field[(string) $top['number']] ?? null) : null,
+            ];
+        }
+
+        foreach (['byModel', 'byDiscipline'] as $group) {
+            foreach ($out[$group] as &$g) {
+                $g['odds'] = $this->median($g['odds']);
+            }
+            unset($g);
+            uasort($out[$group], static fn ($a, $b) => $b['races'] <=> $a['races']);
+        }
+
+        foreach ($out['profiles'] as $key => $sides) {
+            $out['profiles'][$key] = ['hit' => $this->profile($sides['hit'] ?? []), 'miss' => $this->profile($sides['miss'] ?? [])];
+        }
+
+        return $out;
+    }
+
+    // ---------------- per race ----------------
+
+    /** The AI's calls in order: picks 1–4, then value and roughie. */
+    private function roles(array $analysis): array
+    {
+        $roles = [];
+        foreach (array_slice(array_values($analysis['picks'] ?? []), 0, 4) as $i => $p) {
+            $roles['p' . ($i + 1)] = $p;
+        }
+        foreach (['value', 'roughie'] as $r) {
+            if (! empty($analysis[$r]['number'])) {
+                $roles[$r] = $analysis[$r];
+            }
+        }
+
+        return $roles;
+    }
+
+    /** Runners by number, each with its market rank (1 = favourite) and the field size. */
+    private function field(array $runners): array
+    {
+        $byNumber = [];
+        foreach ($runners as $r) {
+            if (isset($r['n'])) {
+                $byNumber[(string) $r['n']] = $r;
+            }
+        }
+
+        $priced = array_filter($byNumber, static fn ($r) => empty($r['scr']) && isset($r['odd']) && $r['odd'] > 0);
+        uasort($priced, static fn ($a, $b) => $a['odd'] <=> $b['odd']);
+        $rank = 0;
+        foreach (array_keys($priced) as $n) {
+            $byNumber[$n]['rank'] = ++$rank;
+        }
+        $size = count(array_filter($byNumber, static fn ($x) => empty($x['scr'])));
+
+        return array_map(static fn ($r) => $r + ['fieldSize' => $size], $byNumber);
+    }
+
+    private function winner(array $field): ?array
+    {
+        foreach ($field as $r) {
+            if ((int) ($r['pos'] ?? 0) === 1) {
+                return $r;
+            }
+        }
+
+        return null;
+    }
+
+    private function bucket(?array $run): string
+    {
+        if ($run === null || ! empty($run['scr'])) {
+            return 'scr';
+        }
+        $pos = (int) ($run['pos'] ?? 0);
+
+        return $pos >= 1 && $pos <= 4 ? (string) $pos : 'out';
+    }
+
+    /** The winner's characteristics; $call is the AI call that named it (null when missed). */
+    private function traits(array $run, ?array $call, string $source, ?int $distance): array
+    {
+        $recent = $this->recentPlaces((string) ($run['frm'] ?? ''), $source);
+        $last5  = array_slice($recent, 0, 5);
+
+        return [
+            'odds'       => $run['odd'] ?? null,
+            'rank'       => $run['rank'] ?? null,
+            'barrier'    => isset($run['bar']) && is_numeric($run['bar']) ? (int) $run['bar'] : null,
+            'last'       => $recent[0] ?? null,                       // 0 = unplaced
+            'wins5'      => $last5 ? count(array_filter($last5, static fn ($p) => $p === 1)) : null,
+            'confidence' => $call['confidence'] ?? '',
+            'age'        => isset($run['age']) && is_numeric($run['age']) ? (int) $run['age'] : null,
+            'weight'     => isset($run['wt']) && is_numeric($w = rtrim((string) $run['wt'], 'kg')) ? (float) $w : null,
+            'fieldSize'  => $run['fieldSize'] ?? null,
+            'distance'   => $distance,
+            'jockey'     => trim((string) ($run['j'] ?? '')),
+            'trainer'    => trim((string) ($run['t'] ?? '')),
+        ];
+    }
+
+    /**
+     * Finishing places from a form string, most recent first (0 = unplaced / fell / DQ).
+     * Ladbrokes (AU) form reads oldest → newest ("x" = spell, 0 = tenth or worse);
+     * PMU "musique" reads newest → oldest, as place + discipline pairs, with "(24)" year marks.
+     */
+    private function recentPlaces(string $form, string $source): array
+    {
+        if ($source === 'pmu') {
+            preg_match_all('/([0-9A-Z])[a-z]/', preg_replace('/\(\d+\)/', '', $form), $m);
+
+            return array_map(static fn ($c) => ctype_digit($c) ? (int) $c : 0, $m[1]);
+        }
+
+        $runs = str_split(preg_replace('/[^0-9a-wyz]/i', '', $form)); // drop spells (x) and separators
+
+        return array_reverse(array_map(static fn ($c) => ctype_digit($c) ? (int) $c : 0, $runs === [''] ? [] : $runs));
+    }
+
+    // ---------------- aggregates ----------------
+
+    private function profile(array $list): array
+    {
+        $n = count($list);
+        if ($n === 0) {
+            return ['n' => 0];
+        }
+
+        $col  = static fn (string $k) => array_values(array_filter(array_column($list, $k), static fn ($v) => $v !== null && $v !== ''));
+        $avg  = static fn (array $v) => $v ? array_sum($v) / count($v) : null;
+        $pct  = static fn (array $v, callable $test) => $v ? 100 * count(array_filter($v, $test)) / count($v) : null;
+        $bar  = $col('barrier');
+        $last = $col('last');
+        $conf = $col('confidence');
+
+        return [
+            'n'          => $n,
+            'odds'       => $this->median($col('odds')),
+            'favourite'  => $pct($col('rank'), static fn ($r) => $r === 1),
+            'rank'       => $avg($col('rank')),
+            'barInside'  => $pct($bar, static fn ($b) => $b <= 3),
+            'barMiddle'  => $pct($bar, static fn ($b) => $b >= 4 && $b <= 6),
+            'barWide'    => $pct($bar, static fn ($b) => $b >= 7),
+            'lastWon'    => $pct($last, static fn ($p) => $p === 1),
+            'lastPlaced' => $pct($last, static fn ($p) => $p >= 1 && $p <= 3),
+            'wins5'      => $avg($col('wins5')),
+            'confHigh'   => $pct($conf, static fn ($c) => $c === 'high'),
+            'confMedium' => $pct($conf, static fn ($c) => $c === 'medium'),
+            'confLow'    => $pct($conf, static fn ($c) => $c === 'low'),
+            'age'        => $avg($col('age')),
+            'weight'     => $avg($col('weight')),
+            'fieldSize'  => $avg($col('fieldSize')),
+            'distance'   => $avg($col('distance')),
+            'jockeys'    => $this->top($col('jockey')),
+            'trainers'   => $this->top($col('trainer')),
+        ];
+    }
+
+    /** The three most frequent names with their counts. */
+    private function top(array $names): array
+    {
+        $counts = array_count_values($names);
+        arsort($counts);
+
+        return array_map(static fn ($name, $c) => ['name' => $name, 'count' => $c], array_keys(array_slice($counts, 0, 3, true)), array_slice($counts, 0, 3));
+    }
+
+    private function median(array $v): ?float
+    {
+        if ($v === []) {
+            return null;
+        }
+        sort($v);
+        $mid = intdiv(count($v), 2);
+
+        return count($v) % 2 ? (float) $v[$mid] : ($v[$mid - 1] + $v[$mid]) / 2;
+    }
+}
