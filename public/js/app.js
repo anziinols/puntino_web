@@ -77,11 +77,55 @@
         document.querySelectorAll('[data-install]').forEach(b => { b.hidden = !installPrompt; });
         // iOS has no install prompt: show the Add to Home Screen hint in Safari instead
         document.querySelectorAll('[data-ios-install]').forEach(p => { p.hidden = !(isIos && !standalone()); });
+        renderInstallPopup();
     }
+
+    // Install popup: offered on any page while the app is not installed. "Not now" hides it for a week.
+    const POPUP_KEY = 'puntino-install-dismissed';
+    const POPUP_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+    // The iOS share glyph: a box with an arrow pointing up
+    const SHARE_ICON = '<svg class="share-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M7 10H5v11h14V10h-2"/></svg>';
+    const snoozed = () => {
+        try { return Date.now() - Number(localStorage.getItem(POPUP_KEY) || 0) < POPUP_SNOOZE_MS; } catch { return false; }
+    };
+
+    function renderInstallPopup() {
+        const existing = document.getElementById('installPop');
+        const show = !standalone() && !snoozed() && (installPrompt || isIos) && document.body;
+        if (!show) return existing?.remove();
+        if (existing) return;
+
+        const icon = manifest ? new URL('public/images/icons/icon-192.png', manifest.href) : '';
+        const pop = document.createElement('div');
+        pop.id = 'installPop';
+        pop.className = 'install-pop';
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-labelledby', 'installPopTitle');
+        pop.innerHTML = `
+            <img src="${icon}" alt="" width="52" height="52">
+            <div class="install-pop-text">
+                <strong id="installPopTitle">Install Puntino</strong>
+                <p>${installPrompt
+                    ? 'Add the app to your home screen for quick, full-screen access.'
+                    : `Tap <b>Share</b> ${SHARE_ICON} in Safari, then <b>Add to Home Screen</b>.`}</p>
+            </div>
+            <div class="install-pop-actions">
+                ${installPrompt ? '<button type="button" class="btn-gold btn-inline" data-install>Install</button>' : ''}
+                <button type="button" class="btn-ghost" data-install-dismiss>${installPrompt ? 'Not now' : 'Got it'}</button>
+            </div>`;
+        document.body.appendChild(pop);
+        requestAnimationFrame(() => pop.classList.add('is-open'));
+    }
+
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; showInstall(); });
     window.addEventListener('appinstalled', () => { installPrompt = null; showInstall(); });
     document.addEventListener('DOMContentLoaded', showInstall);
     document.addEventListener('click', async e => {
+        if (e.target.closest('[data-install-dismiss]')) {
+            try { localStorage.setItem(POPUP_KEY, String(Date.now())); } catch { /* private mode: hide for this page only */ }
+            document.getElementById('installPop')?.remove();
+            return;
+        }
         const btn = e.target.closest('[data-install]');
         if (!btn || !installPrompt) return;
         installPrompt.prompt();

@@ -147,6 +147,39 @@ h1 {
 .install-app .btn-ghost:hover { background: rgba(10, 107, 55, .08); }
 .install-hint { margin: 0; color: #5E7266; font-size: .88rem; line-height: 1.5; text-align: center; }
 
+/* Install popup (public/js/app.js): bottom sheet on phones, corner card on wide screens */
+.install-pop {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    z-index: 1000;
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 12px 14px;
+    align-items: center;
+    padding: 16px;
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, var(--green-deep), var(--green-night));
+    border: 1px solid rgba(233, 185, 73, .45);
+    box-shadow: 0 24px 48px -12px rgba(0, 0, 0, .6);
+    color: var(--text);
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity .25s ease, transform .25s ease;
+}
+.install-pop.is-open { opacity: 1; transform: none; }
+.install-pop img { border-radius: 12px; }
+.install-pop-text strong { display: block; color: var(--gold-light); font-family: 'Outfit', system-ui, sans-serif; font-size: 1.05rem; }
+.install-pop-text p { margin: 4px 0 0; color: var(--text-muted); font-size: .9rem; line-height: 1.45; }
+.install-pop .share-icon { width: 1.1em; height: 1.1em; vertical-align: -.2em; fill: none; stroke: var(--gold-light); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.install-pop-actions { grid-column: 1 / -1; display: flex; gap: 10px; justify-content: flex-end; }
+.install-pop-actions .btn-gold { padding: 9px 20px; }
+@media (min-width: 640px) {
+    .install-pop { left: auto; right: 20px; bottom: 20px; width: 380px; }
+}
+@media (prefers-reduced-motion: reduce) { .install-pop { transition: none; } }
+
 .login-logo {
     display: block;
     margin-bottom: 20px;
