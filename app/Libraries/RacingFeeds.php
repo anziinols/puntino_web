@@ -197,6 +197,33 @@ class RacingFeeds
         }
         usort($runners, static fn ($a, $b) => ($a['number'] ?? 99) <=> ($b['number'] ?? 99));
 
+        // Result (once the race has run): finishing position + margin per runner
+        $finish = [];
+        foreach ($d['results'] ?? [] as $res) {
+            $finish[$res['entrant_id'] ?? ''] = $res;
+        }
+        foreach ($runners as &$runner) {
+            $res                = $finish[$runner['id']] ?? null;
+            $runner['position'] = isset($res['position']) ? (int) $res['position'] : null;
+            $runner['note']     = ! empty($res['margin_length']) ? $res['margin_length'] . 'L' : '';
+        }
+        unset($runner);
+
+        // Tote dividends, e.g. "Tote Win (QLD)  6  $24.20"
+        $dividends = [];
+        foreach ($d['dividends'] ?? [] as $dv) {
+            if (! isset($dv['dividend'])) {
+                continue;
+            }
+            $pos = $dv['positions'] ?? [];
+            usort($pos, static fn ($a, $b) => ($a['position'] ?? 0) <=> ($b['position'] ?? 0));
+            $dividends[] = [
+                'label'   => trim(($dv['product_name'] ?? '') . (! empty($dv['tote']) ? ' (' . $dv['tote'] . ')' : '')),
+                'runners' => implode('-', array_column($pos, 'runner_number')),
+                'amount'  => '$' . number_format((float) $dv['dividend'], 2),
+            ];
+        }
+
         // Tips are entrant ids in order: map to runner numbers
         $byId = array_column($runners, 'number', 'id');
         $tips = [];
@@ -218,8 +245,10 @@ class RacingFeeds
                 isset($race['prize_monies']['total_value']) ? 'Prize: $' . number_format((float) $race['prize_monies']['total_value']) : '',
                 $tips ? 'Tips: ' . implode('-', $tips) : '',
             ])),
-            'comment'  => $race['comment'] ?? '',
-            'runners'  => $runners,
+            'comment'   => $race['comment'] ?? '',
+            'runners'   => $runners,
+            'resulted'  => $finish !== [],
+            'dividends' => $dividends,
         ]];
     }
 
@@ -315,10 +344,37 @@ class RacingFeeds
                     ($p['avisEntraineur'] ?? '') !== '' && $p['avisEntraineur'] !== 'NEUTRE' ? 'Trainer view: ' . $p['avisEntraineur'] : '',
                 ])),
                 'recent'    => $recent[$p['numPmu'] ?? 0] ?? [],
+                // Result (once the race has run): finishing position + race time (or km reduction for trotters)
+                'position'  => ! empty($p['ordreArrivee']) ? (int) $p['ordreArrivee'] : null,
+                'note'      => ! empty($p['reductionKilometrique'])
+                    ? 'Red. km ' . $this->pmuTime((int) $p['reductionKilometrique'])
+                    : (! empty($p['tempsObtenu']) ? $this->pmuTime((int) $p['tempsObtenu']) : ''),
             ];
         }
 
+        // Final dividends, e.g. "Simple Gagnant  1  €8.20" (PMU pays per €1)
+        $dividends = [];
+        $resulted  = array_filter(array_column($runners, 'position')) !== [];
+        if ($resulted && ! empty($course['rapportsDefinitifsDisponibles'])) {
+            $r    = $this->request('GET', $base . '/rapports-definitifs', ['Accept: application/json']);
+            $paris = $r['status'] === 200 ? json_decode($r['body'], true) : null;
+            foreach (is_array($paris) ? $paris : [] as $pari) {
+                foreach ($pari['rapports'] ?? [] as $rap) {
+                    if (! isset($rap['dividendePourUnEuro'])) {
+                        continue;
+                    }
+                    $dividends[] = [
+                        'label'   => $rap['libelle'] ?? ($pari['typePari'] ?? ''),
+                        'runners' => (string) ($rap['combinaison'] ?? ''),
+                        'amount'  => '€' . number_format($rap['dividendePourUnEuro'] / 100, 2),
+                    ];
+                }
+            }
+        }
+
         return ['source' => 'pmu', 'race' => [
+            'resulted'  => $resulted,
+            'dividends' => $dividends,
             'title'    => "R{$mm[1]}C{$mm[2]} " . ($course['libelle'] ?? ''),
             'start'    => isset($course['heureDepart']) ? gmdate('c', intdiv((int) $course['heureDepart'], 1000)) : null,
             'distance' => $course['distance'] ?? null,
@@ -331,6 +387,14 @@ class RacingFeeds
             'comment'  => $course['conditions'] ?? '',
             'runners'  => $runners,
         ]];
+    }
+
+    /**
+     * PMU times are in milliseconds: 153050 → 2'33"05, 70400 → 1'10"40.
+     */
+    private function pmuTime(int $ms): string
+    {
+        return sprintf("%d'%02d\"%02d", intdiv($ms, 60000), intdiv($ms % 60000, 1000), intdiv($ms % 1000, 10));
     }
 
     // ---------------- Form guide: Racing and Sports race-field PDF ----------------

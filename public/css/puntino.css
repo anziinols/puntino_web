@@ -650,6 +650,47 @@ h1 {
     font-size: .78rem;
 }
 
+/* Upcoming / Results tabs */
+.rc-tabs {
+    display: inline-flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    padding: 4px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, .25);
+    border: 1px solid rgba(255, 255, 255, .08);
+}
+
+.rc-tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 18px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: 'Outfit', system-ui, sans-serif;
+    font-size: .95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+
+.rc-tabs button:hover { color: var(--text); }
+.rc-tabs button[aria-selected="true"] { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
+.rc-tabs button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.rc-tabs .n {
+    min-width: 24px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .08);
+    font-family: 'Manrope', system-ui, sans-serif;
+    font-size: .75rem;
+    text-align: center;
+}
+
 /* Clickable meeting rows (open the form guide) */
 .rc-row-link { cursor: pointer; }
 .rc-row-link:hover td { background: rgba(233, 185, 73, .06); }
@@ -781,6 +822,75 @@ h1 {
 .fg-details { margin: 0 0 10px; padding-left: 18px; color: var(--text-muted); font-size: .86rem; line-height: 1.7; }
 .fg-recent { margin-top: 6px; }
 .fg-recent .table th, .fg-recent .table td { padding: 6px 12px; font-size: .82rem; }
+
+/* Race result */
+.fg-result {
+    margin-bottom: 20px;
+    padding: 18px 20px;
+    border-radius: var(--radius);
+    background: rgba(233, 185, 73, .05);
+    border: 1px solid rgba(233, 185, 73, .25);
+}
+
+.fg-result-title {
+    margin: 0 0 12px;
+    color: var(--gold);
+    font-family: 'Outfit', system-ui, sans-serif;
+    font-size: .75rem;
+    font-weight: 600;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+}
+
+.fg-podium {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fg-place {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    grid-template-areas: "pos silk name" "pos silk note";
+    align-items: center;
+    column-gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, .22);
+}
+
+.fg-place .fg-silk { grid-area: silk; }
+.fg-pos {
+    grid-area: pos;
+    min-width: 46px;
+    font-family: 'Outfit', system-ui, sans-serif;
+    font-size: 1.3rem;
+    font-weight: 800;
+}
+
+.fg-place-1 .fg-pos { color: var(--gold-light); }
+.fg-place-2 .fg-pos { color: #D9DEE3; }
+.fg-place-3 .fg-pos { color: #E0A16B; }
+.fg-place-n .fg-pos { color: var(--text-muted); }
+.fg-place-1 { box-shadow: inset 0 0 0 1px rgba(233, 185, 73, .5); }
+
+.fg-place-name { grid-area: name; color: #fff; font-weight: 600; }
+.fg-place-name b { color: var(--text-muted); font-weight: 600; }
+.fg-place-note { grid-area: note; color: var(--text-muted); font-size: .82rem; }
+
+.fg-dividends { margin-top: 14px; }
+.fg-dividends summary { color: var(--text-muted); cursor: pointer; font-size: .9rem; font-weight: 600; }
+.fg-dividends summary:hover { color: var(--gold); }
+.fg-dividends .table-wrap { margin-top: 10px; max-width: 560px; }
+.fg-dividends .table th, .fg-dividends .table td { padding: 8px 14px; font-size: .86rem; }
+
+.fg-fin { color: var(--text-muted); font-weight: 700; }
+.fg-top-1 .fg-fin { color: var(--gold-light); }
+.fg-top-2 .fg-fin { color: #D9DEE3; }
+.fg-top-3 .fg-fin { color: #E0A16B; }
 
 .fg-placeholder {
     padding: 48px 20px;

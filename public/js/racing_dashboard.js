@@ -21,6 +21,7 @@
     const filterBox  = document.getElementById('filter');
     const typeFilter = document.getElementById('typeFilter');
     const typeBoxes  = [...typeFilter.querySelectorAll('input[type=checkbox]')];
+    const viewTabs   = document.getElementById('viewTabs');
 
     // Restore the user's race-type choice (per browser). The source always starts on the default (Ladbrokes).
     try {
@@ -65,7 +66,7 @@
         const rows  = [...results.querySelectorAll('tr[data-disc]')];
         const shown = rows.filter(r => !r.hidden && r.style.display !== 'none').length;
         const count = results.querySelector('#shownCount');
-        if (count) count.textContent = `${shown} of ${rows.length} meetings`;
+        if (count) count.textContent = `${shown} of ${rows.length} ${view === 'results' ? 'races' : 'meetings'}`;
         const none = results.querySelector('#noTypes');
         if (none) none.hidden = rows.length === 0 || shown > 0;
     }
@@ -190,6 +191,7 @@
         }
 
         const rows = [];
+        const done = [];
         for (const d of data) {
             for (const c of d.Countries || []) {
                 for (const m of c.Meetings || []) {
@@ -203,6 +205,7 @@
                     const startMs = !m.MeetingClosed && m.Remaining !== null && m.Remaining !== '' && Number.isFinite(mins)
                         ? Math.round(fetchedAt + mins * 60000) : NaN;
                     const fgUrl = m.FormGuideUrl || m.PreMeetingUrl;
+                    const href  = fgUrl ? `${FORM_URL}?${new URLSearchParams({ source: 'ras', meeting: String(fgUrl).replace(/\/R\d+\/?$/i, '') })}` : '';
                     rows.push({
                         disc: d.Discipline,
                         country: c.CountryName,
@@ -210,18 +213,33 @@
                         race: m.RaceNumber != null ? 'R' + esc(m.RaceNumber) : '—',
                         startMs,
                         badge,
-                        href: fgUrl ? `${FORM_URL}?${new URLSearchParams({ source: 'ras', meeting: String(fgUrl).replace(/\/R\d+\/?$/i, '') })}` : '',
+                        href,
                         links: link(m.FormGuideUrl, 'Form guide ↗') + link(m.PDFUrl, 'PDF ↗') + link(m.ResultsUrl || m.PostMeetingUrl, 'Results ↗'),
                     });
+
+                    // RAS only reports results per meeting, so a meeting with results is one "Results" row
+                    if (m.HasResults || m.MeetingClosed) {
+                        done.push({
+                            disc: d.Discipline,
+                            country: c.CountryName,
+                            course: m.Course,
+                            race: 'All races',
+                            timeMs: NaN,
+                            badge: m.MeetingClosed ? '<span class="badge rc-b-results">Final</span>' : '<span class="badge rc-b-open">In progress</span>',
+                            href,
+                            links: link(m.ResultsUrl || m.PostMeetingUrl, 'Results ↗'),
+                        });
+                    }
                 }
             }
         }
-        renderMeetingTable(rows);
+        setData(rows, done);
     }
 
     // --- Render: Ladbrokes / PMU (normalised meetings from the server) ---
     // meetings: [{ id, name, country, state, disc, races: [{ id, number, start, status }] }]
     function renderFeed(source, meetings, date) {
+        const done = [];
         const rows = meetings.map(m => {
             const races = [...(m.races || [])].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
             const next  = races.find(r => !DONE_STATUS.test(r.status || ''));
@@ -230,15 +248,31 @@
                 : next ? '<span class="badge rc-b-open">Open</span>'
                 : '<span class="badge rc-b-results">Finished</span>';
 
-            // Form guide link: opens this meeting on its next race
-            const q = new URLSearchParams({ source, date, meeting: m.id });
-            if (source === 'ladbrokes') q.set('category', m.disc);
-            if (next) q.set('race', next.id);
+            // Form guide link for this meeting, optionally on a given race
+            const formHref = raceId => {
+                const q = new URLSearchParams({ source, date, meeting: m.id });
+                if (source === 'ladbrokes') q.set('category', m.disc);
+                if (raceId) q.set('race', raceId);
+                return `${FORM_URL}?${q}`;
+            };
+            const country = [m.state && m.state !== m.country ? m.state : '', m.country].filter(Boolean).join(', ');
+
+            // Every race that has finished (or was abandoned) becomes a "Results" row
+            races.filter(r => DONE_STATUS.test(r.status || '')).forEach(r => done.push({
+                disc: m.disc,
+                country,
+                course: m.name,
+                race: `R${esc(r.number)}${r.name ? ` <span class="muted-cell">${esc(r.name)}</span>` : ''}`,
+                timeMs: r.start ? Date.parse(r.start) : NaN,
+                badge: resultBadge(r.status),
+                href: formHref(r.id),
+                links: '',
+            }));
 
             return {
-                href: `${FORM_URL}?${q}`,
+                href: formHref(next?.id),
                 disc: m.disc,
-                country: [m.state && m.state !== m.country ? m.state : '', m.country].filter(Boolean).join(', '),
+                country,
                 course: m.name,
                 // "/N" = last race number (PMU lists only the races it covers, e.g. R4–R10)
                 race: next ? `R${esc(next.number)}<span class="muted-cell">/${esc(races.at(-1)?.number ?? races.length)}</span>` : '—',
@@ -247,40 +281,81 @@
                 links: '',
             };
         });
-        renderMeetingTable(rows);
+        setData(rows, done);
     }
 
-    // --- Shared meetings table: soonest start first ---
-    function renderMeetingTable(rows) {
+    function resultBadge(status) {
+        if (/abandon|annul/i.test(status)) return '<span class="badge rc-b-closed">Abandoned</span>';
+        if (/interim|fin_course/i.test(status)) return '<span class="badge rc-b-open">Interim</span>';
+        if (/closed/i.test(status)) return '<span class="badge rc-b-closed">Awaiting result</span>';
+        return '<span class="badge rc-b-results">Final</span>';
+    }
+
+    // --- Upcoming / Results tabs ---
+    let view = 'upcoming';
+    let lists = { upcoming: [], results: [] };
+
+    function setData(upcoming, finished) {
+        lists = { upcoming, results: finished };
+        viewTabs.querySelector('[data-count="upcoming"]').textContent = upcoming.length;
+        viewTabs.querySelector('[data-count="results"]').textContent = finished.length;
+        viewTabs.hidden = false;
+        renderTable();
+    }
+
+    function setView(v) {
+        view = v;
+        viewTabs.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === v)));
+        renderTable();
+        filterBox.dispatchEvent(new Event('input')); // re-apply the text filter
+        tickCountdowns();
+    }
+
+    // --- Shared table: Upcoming = soonest start first, Results = most recently finished first ---
+    function renderTable() {
+        const isResults = view === 'results';
+        const rows = [...lists[view]];
         const counts = {};
         rows.forEach(r => { counts[r.disc] = (counts[r.disc] || 0) + 1; });
 
-        // Soonest upcoming first, then races already started (most recent first), then closed / no time
-        const now  = Date.now();
-        const rank = r => !Number.isFinite(r.startMs) ? 2 : r.startMs > now ? 0 : 1;
-        rows.sort((a, b) => rank(a) - rank(b)
-            || (rank(a) === 0 ? a.startMs - b.startMs : rank(a) === 1 ? b.startMs - a.startMs : 0)
-            || String(a.course).localeCompare(String(b.course)));
+        const now = Date.now();
+        if (isResults) {
+            rows.sort((a, b) => (Number.isFinite(b.timeMs) ? b.timeMs : -Infinity) - (Number.isFinite(a.timeMs) ? a.timeMs : -Infinity)
+                || String(a.course).localeCompare(String(b.course)));
+        } else {
+            // Soonest upcoming first, then races already started (most recent first), then closed / no time
+            const rank = r => !Number.isFinite(r.startMs) ? 2 : r.startMs > now ? 0 : 1;
+            rows.sort((a, b) => rank(a) - rank(b)
+                || (rank(a) === 0 ? a.startMs - b.startMs : rank(a) === 1 ? b.startMs - a.startMs : 0)
+                || String(a.course).localeCompare(String(b.course)));
+        }
+
+        const timeCell = r => Number.isFinite(r.timeMs)
+            ? esc(new Date(r.timeMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
+            : '<span class="muted-cell">—</span>';
 
         const hasLinks = rows.some(r => r.links);
-        const body = rows.map(r => `<tr data-disc="${esc(r.disc)}" data-search="${esc((r.country + ' ' + r.course).toLowerCase())}"${r.href ? ` data-href="${esc(r.href)}" class="rc-row-link" tabindex="0" title="Open the form guide for ${esc(r.course)}"` : ''}>
+        const go = isResults ? 'Result' : 'Form';
+        const body = rows.map(r => `<tr data-disc="${esc(r.disc)}" data-search="${esc((r.country + ' ' + r.course).toLowerCase())}"${r.href ? ` data-href="${esc(r.href)}" class="rc-row-link" tabindex="0" title="Open the ${isResults ? 'result' : 'form guide'} for ${esc(r.course)}"` : ''}>
                 <td><span class="rc-type rc-type-${esc(r.disc)}">${esc(TYPE_LABEL[r.disc] || r.disc)}</span></td>
                 <td>${esc(r.country)}</td>
                 <td class="rc-course">${esc(r.course)}</td>
-                <td class="num">${r.race}</td>
-                <td class="num">${countdownCell(r.startMs)}</td>
+                <td${isResults ? '' : ' class="num"'}>${r.race}</td>
+                <td class="num">${isResults ? timeCell(r) : countdownCell(r.startMs)}</td>
                 <td>${r.badge}</td>
                 ${hasLinks ? `<td class="rc-links">${r.links}</td>` : ''}
-                <td class="rc-go">${r.href ? 'Form <span aria-hidden="true">→</span>' : ''}</td>
+                <td class="rc-go">${r.href ? `${go} <span aria-hidden="true">→</span>` : ''}</td>
             </tr>`).join('');
 
-        results.innerHTML = `
-            <h2 class="rc-title">Next races <span class="rc-count" id="shownCount"></span></h2>
+        results.innerHTML = rows.length === 0
+            ? `<p class="rc-empty">${isResults ? 'No races have finished yet today.' : 'No meetings returned for today.'}</p>`
+            : `
+            <h2 class="rc-title">${isResults ? 'Finished races' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
             <div class="table-wrap"><table class="table">
-                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th class="num">Next race</th><th class="num">Starts in</th><th>Status</th>${hasLinks ? '<th>Links</th>' : ''}<th><span class="sr-only">Form guide</span></th></tr></thead>
+                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Off' : 'Starts in'}</th><th>Status</th>${hasLinks ? '<th>Links</th>' : ''}<th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
             </table></div>
-            <p id="noTypes" class="rc-empty" hidden>No meetings to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;
+            <p id="noTypes" class="rc-empty" hidden>Nothing to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;
 
         filterBox.hidden = false;
         typeFilter.hidden = false;
@@ -296,6 +371,7 @@
     function renderBetfair(markets) {
         filterBox.hidden = false;
         typeFilter.hidden = true; // Betfair markets here are horse racing only
+        viewTabs.hidden = true;   // upcoming markets only — no results
         if (!Array.isArray(markets) || markets.length === 0) {
             results.innerHTML = '<p class="rc-empty">No upcoming WIN markets found.</p>';
             return;
@@ -333,6 +409,7 @@
     function hideFilters() {
         filterBox.hidden = true;
         typeFilter.hidden = true;
+        viewTabs.hidden = true;
     }
 
     // --- Events ---
@@ -358,6 +435,7 @@
 
     fetchBtn.addEventListener('click', fetchData);
     apiSelect.addEventListener('change', hideFilters);
+    viewTabs.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
     typeBoxes.forEach(b => b.addEventListener('change', applyTypeFilter));
 
     // Load the default source (Ladbrokes) straight away

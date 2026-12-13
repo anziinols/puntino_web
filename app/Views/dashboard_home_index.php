@@ -36,6 +36,11 @@
         <span id="status" class="rc-status">Ready</span>
     </div>
 
+    <div id="viewTabs" class="rc-tabs" role="tablist" aria-label="Races" hidden>
+        <button type="button" role="tab" data-view="upcoming" aria-selected="true">Upcoming <span class="n" data-count="upcoming"></span></button>
+        <button type="button" role="tab" data-view="results" aria-selected="false">Results <span class="n" data-count="results"></span></button>
+    </div>
+
     <div id="results" class="rc-results">
         <p class="rc-empty">Choose a source and press <strong>Fetch data</strong> to load today's meetings.</p>
     </div>

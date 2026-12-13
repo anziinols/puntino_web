@@ -200,11 +200,48 @@
         }
     }
 
+    const ordinal = n => n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+
+    // Finishing order (top 4) + dividends for a race that has run
+    function resultBlock(r, runners) {
+        const placed = runners.filter(x => x.position).sort((a, b) => a.position - b.position);
+        if (!placed.length) return '';
+
+        const podium = placed.slice(0, 4).map(x => `
+            <li class="fg-place fg-place-${x.position <= 3 ? x.position : 'n'}">
+                <span class="fg-pos">${esc(ordinal(x.position))}</span>
+                ${safeImg(x.silk) ? `<img class="fg-silk" src="${esc(safeImg(x.silk))}" alt="" loading="lazy">` : ''}
+                <span class="fg-place-name"><b>${esc(x.number)}.</b> ${esc(x.name)}</span>
+                <span class="fg-place-note">${esc(x.note || '')}${x.odds != null ? `${x.note ? ' · ' : ''}${Number(x.odds).toFixed(2)}` : ''}</span>
+            </li>`).join('');
+
+        const divs = (r.dividends || []).map(d => `
+            <tr><td>${esc(d.label)}</td><td class="num fg-form">${esc(d.runners)}</td><td class="num fg-odds">${esc(d.amount)}</td></tr>`).join('');
+
+        return `
+            <div class="fg-result">
+                <h3 class="fg-result-title">Result</h3>
+                <ol class="fg-podium">${podium}</ol>
+                ${divs ? `<details class="fg-dividends">
+                    <summary>Dividends (${(r.dividends || []).length})</summary>
+                    <div class="table-wrap"><table class="table">
+                        <thead><tr><th>Bet</th><th class="num">Runners</th><th class="num">Pays</th></tr></thead>
+                        <tbody>${divs}</tbody>
+                    </table></div>
+                </details>` : ''}
+            </div>`;
+    }
+
     function renderRace(area, r) {
-        const runners = r.runners || [];
+        const resulted = runners => runners.some(x => x.position);
+        let runners = r.runners || [];
+        const isResulted = resulted(runners);
+        // Once the race has run, list runners in finishing order (unplaced / scratched last)
+        if (isResulted) runners = [...runners].sort((a, b) => (a.position || 999) - (b.position || 999) || (a.number ?? 99) - (b.number ?? 99));
+
         const hasBarrier = runners.some(x => x.barrier != null && x.barrier !== '');
         const hasOdds    = runners.some(x => x.odds != null);
-        const cols = 7 + (hasBarrier ? 1 : 0) + (hasOdds ? 1 : 0);
+        const cols = 7 + (hasBarrier ? 1 : 0) + (hasOdds ? 1 : 0) + (isResulted ? 1 : 0);
 
         const rows = runners.map((x, i) => {
             const silk = safeImg(x.silk);
@@ -218,7 +255,8 @@
                     <td class="num">${esc(p.place)}${p.field ? '/' + esc(p.field) : ''}</td></tr>`).join('')}</tbody></table></div>`);
 
             const detail = parts.length ? `<tr class="fg-detail" id="d${i}" hidden><td colspan="${cols}">${parts.join('')}</td></tr>` : '';
-            return `<tr class="fg-runner${x.scratched ? ' scratched' : ''}${parts.length ? ' has-detail' : ''}" data-detail="${parts.length ? 'd' + i : ''}"${parts.length ? ' tabindex="0" aria-expanded="false"' : ''}>
+            return `<tr class="fg-runner${x.scratched ? ' scratched' : ''}${parts.length ? ' has-detail' : ''}${x.position && x.position <= 3 ? ' fg-top fg-top-' + x.position : ''}" data-detail="${parts.length ? 'd' + i : ''}"${parts.length ? ' tabindex="0" aria-expanded="false"' : ''}>
+                    ${isResulted ? `<td class="num fg-fin">${x.position ? esc(ordinal(x.position)) : (x.scratched ? 'Scr' : '—')}</td>` : ''}
                     <td class="num">${esc(x.number)}</td>
                     <td>${silk ? `<img class="fg-silk" src="${esc(silk)}" alt="" loading="lazy">` : ''}</td>
                     <td><span class="fg-horse">${esc(x.name)}</span>${parts.length ? ' <span class="fg-caret">▸</span>' : ''}
@@ -242,10 +280,11 @@
                     ${(r.info || []).map(i => `<span class="fg-chip">${esc(i)}</span>`).join('')}
                 </div>
             </div>
+            ${resultBlock(r, runners)}
             ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
-            <p class="fg-hint">Click a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
+            <p class="fg-hint">${isResulted ? 'Runners in finishing order. ' : ''}Click a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
             <div class="table-wrap"><table class="table">
-                <thead><tr><th class="num">#</th><th></th><th>Runner</th>${hasBarrier ? '<th class="num">Bar</th>' : ''}
+                <thead><tr>${isResulted ? '<th class="num">Fin</th>' : ''}<th class="num">#</th><th></th><th>Runner</th>${hasBarrier ? '<th class="num">Bar</th>' : ''}
                     <th>Form</th><th class="hide-sm">Jockey</th><th class="hide-sm">Trainer</th><th class="num">Wt</th>${hasOdds ? '<th class="num">Odds</th>' : ''}</tr></thead>
                 <tbody>${rows || `<tr><td colspan="${cols}" class="muted-cell">No runners</td></tr>`}</tbody>
             </table></div>`;
