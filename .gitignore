@@ -69,6 +69,21 @@ $RECYCLE.BIN/
 /writable/debugbar/*
 !/writable/debugbar/index.html
 
+# Production state: database dumps, secrets and admin settings never enter git
+/writable/backups/*
+!/writable/backups/index.html
+/writable/credentials/*
+!/writable/credentials/index.html
+!/writable/credentials/.htaccess
+/writable/update-settings.json
+/writable/ai-settings.json
+/writable/ai-features.json
+/writable/ai-context/
+/writable/*.tmp
+
+# Local notes with database connection details
+/dev_guide/online-db.txt
+
 php_errors.log
 
 #-------------------------
