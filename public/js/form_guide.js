@@ -284,9 +284,9 @@
             <div class="fg-race-head">
                 <div class="fg-race-title">
                     <h2>${esc(r.title)}</h2>
-                    <button type="button" class="btn-ai" id="aiBtn"${isResulted ? ' hidden' : ''}${AI_REASON ? ` disabled aria-describedby="aiReason" title="${esc(AI_REASON)}"` : ''}>${AI_ICON} AI analysis</button>
+                    <button type="button" class="btn-ai" id="aiBtn" hidden${AI_REASON ? ` disabled aria-describedby="aiReason" title="${esc(AI_REASON)}"` : ''}>${AI_ICON} AI analysis</button>
                 </div>
-                ${AI_REASON ? `<p class="ai-unavailable" id="aiReason"${isResulted ? ' hidden' : ''}>${esc(AI_REASON)}</p>` : ''}
+                ${AI_REASON ? `<p class="ai-unavailable" id="aiReason" hidden>${esc(AI_REASON)}</p>` : ''}
                 <div class="fg-chips">
                     ${r.start ? `<span class="fg-chip">${esc(timeStr(r.start))}</span>` : ''}
                     ${r.distance ? `<span class="fg-chip">${esc(r.distance)}m</span>` : ''}
@@ -313,7 +313,7 @@
         };
         const aiBtn = area.querySelector('#aiBtn');
         if (aiBtn && !AI_REASON) aiBtn.addEventListener('click', () => runAnalysis(area, r, isResulted, false));
-        if (isResulted) showSavedAnalysis(area, r);
+        showSavedAnalysis(area, r, isResulted);
 
         area.querySelectorAll('tr.fg-runner.has-detail').forEach(tr => {
             tr.addEventListener('click', () => toggle(tr));
@@ -352,11 +352,7 @@
             const data = await postJson(AI_URL, { ...race, force });
             if (!document.body.contains(box)) return;
             box.innerHTML = aiResult(data, isResulted);
-            box.querySelector('[data-ai-rerun]')?.addEventListener('click', e => {
-                Puntino.busy(e.currentTarget, true);
-                runAnalysis(area, r, isResulted, true);
-            });
-            box.querySelector('[data-ai-save]')?.addEventListener('click', e => saveAnalysis(e.currentTarget, race));
+            wirePanel(box, area, r, isResulted);
         } catch (err) {
             console.error('[Form guide AI Error]', err);
             box.innerHTML = `<div class="flash flash-error rc-error">AI analysis failed: ${esc(err.message)}</div>`;
@@ -365,9 +361,20 @@
         }
     }
 
-    // A race that has run: show the analysis saved before the result instead of offering a new one.
-    // The AI button (rendered hidden) comes back only when nothing was saved.
-    async function showSavedAnalysis(area, r) {
+    // Re-run and Save buttons of a rendered analysis panel
+    function wirePanel(box, area, r, isResulted) {
+        const race = { source: sourceSel.value, race: r.id, date: dateInput.value };
+        box.querySelector('[data-ai-rerun]')?.addEventListener('click', e => {
+            Puntino.busy(e.currentTarget, true);
+            runAnalysis(area, r, isResulted, true);
+        });
+        box.querySelector('[data-ai-save]')?.addEventListener('click', e => saveAnalysis(e.currentTarget, race));
+    }
+
+    // A saved analysis replaces the AI analysis button on any race. Before the race it can still be
+    // re-run (and saved again); once the result is in it is read-only.
+    // The button (rendered hidden) comes back only when nothing was saved.
+    async function showSavedAnalysis(area, r, isResulted) {
         const box = area.querySelector('#aiArea');
         const reveal = () => area.querySelectorAll('#aiBtn, #aiReason').forEach(el => { el.hidden = false; });
         try {
@@ -378,7 +385,8 @@
             if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
             if (!document.body.contains(box)) return;
             if (!data.saved) return reveal();
-            box.innerHTML = aiResult(data.saved, true, true);
+            box.innerHTML = aiResult(data.saved, isResulted, true);
+            wirePanel(box, area, r, isResulted);
             area.querySelector('#aiBtn')?.remove();
             area.querySelector('#aiReason')?.remove();
         } catch (err) {
@@ -406,8 +414,10 @@
         btn.title = 'This analysis is saved';
     }
 
-    // savedView: the user's saved analysis shown on a race that has run — read-only, no Save / Re-run
+    // savedView: the user's saved analysis (Saved badge, full date). On a race that has run it is
+    // read-only: no Save / Re-run.
     function aiResult(d, isResulted, savedView = false) {
+        const actions = !(savedView && isResulted);
         const a = d.analysis;
         const runner = x => `<b>#${esc(x.number)} ${esc(x.name)}</b>`;
         const picks = a.picks.map((p, i) => `
@@ -432,11 +442,11 @@
                 <div class="ai-head">
                     <h3>${AI_ICON} AI analysis &amp; tips</h3>
                     <span class="muted-cell">${savedView ? '<span class="badge ai-saved-badge">Saved</span> ' : ''}${esc(d.model)} · ${when}${d.cached ? ' · cached result' : ''}</span>
-                    ${savedView ? '' : `<span class="ai-actions">
+                    ${actions ? `<span class="ai-actions">
                         <button type="button" class="btn-gold btn-inline ai-save" data-ai-save
                             ${d.saved ? 'disabled title="This analysis is saved">✓ Saved' : 'title="Keep this analysis">Save'}</button>
-                        <button type="button" class="btn-ghost ai-rerun" data-ai-rerun>Re-run</button>
-                    </span>`}
+                        ${AI_REASON ? '' : '<button type="button" class="btn-ghost ai-rerun" data-ai-rerun>Re-run</button>'}
+                    </span>` : ''}
                 </div>
                 ${isResulted ? '<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result above.</p>' : ''}
                 ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
