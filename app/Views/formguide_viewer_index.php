@@ -1,0 +1,43 @@
+<?= $this->extend('templates/main_template') ?>
+
+<?= $this->section('title') ?>Form guide<?= $this->endSection() ?>
+
+<?= $this->section('content') ?>
+<section class="panel racing fg" id="formGuide"
+         data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
+         data-pdf-url="<?= esc(site_url('racing/formguide-pdf'), 'attr') ?>">
+
+    <a href="<?= site_url('dashboard') ?>" class="back">&larr; Today's racing</a>
+    <div class="panel-head">
+        <div>
+            <p class="eyebrow">Form guide</p>
+            <h1 class="h-page">Read the form</h1>
+        </div>
+    </div>
+
+    <div class="rc-controls">
+        <div class="rc-source">
+            <label for="source">Source</label>
+            <select id="source">
+                <option value="ladbrokes">Ladbrokes (AU + intl, full form)</option>
+                <option value="pmu">PMU (France + intl, full form)</option>
+                <option value="ras">Racing and Sports (links / PDF)</option>
+            </select>
+        </div>
+        <input id="date" type="date" class="rc-input" title="Race date">
+        <select id="category" title="Race type">
+            <option value="T">Thoroughbred</option>
+            <option value="H">Harness</option>
+            <option value="G">Greyhound</option>
+        </select>
+        <select id="meeting" class="fg-meeting" disabled><option>Loading meetings…</option></select>
+        <button type="button" id="reloadBtn" class="btn-ghost" title="Reload meetings">↻ Refresh</button>
+        <span id="status" class="rc-status">Loading…</span>
+    </div>
+
+    <p id="sourceNote" class="fg-note"></p>
+    <div id="content"><p class="rc-empty">Select a meeting to view its form guide.</p></div>
+</section>
+
+<script src="<?= base_url('public/js/form_guide.js') ?>"></script>
+<?= $this->endSection() ?>

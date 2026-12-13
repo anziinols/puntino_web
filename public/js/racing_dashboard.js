@@ -8,6 +8,7 @@
     if (!root) return;
 
     const FEED_URL = root.dataset.feedUrl;
+    const FORM_URL = root.dataset.formUrl;
     const RAS_BASE = 'https://www.racingandsports.com.au';
     const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
     const DONE_STATUS = /final|closed|abandon|resulted|interrupted|arriv|fin_course|annul/i;
@@ -141,7 +142,7 @@
             meetings = (payload.meetings || []).map(m => ({ ...m, disc: /TROT/i.test(m.group) ? 'H' : 'T' }));
         }
 
-        renderFeed(meetings);
+        renderFeed(source, meetings, date);
         status.textContent = notes.length ? `Partly loaded (${notes.length} type failed)` : 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         if (notes.length) results.insertAdjacentHTML('afterbegin', `<div class="flash flash-error rc-error">${esc(notes.join('\n'))}</div>`);
     }
@@ -201,6 +202,7 @@
                     const mins = Number(m.Remaining);
                     const startMs = !m.MeetingClosed && m.Remaining !== null && m.Remaining !== '' && Number.isFinite(mins)
                         ? Math.round(fetchedAt + mins * 60000) : NaN;
+                    const fgUrl = m.FormGuideUrl || m.PreMeetingUrl;
                     rows.push({
                         disc: d.Discipline,
                         country: c.CountryName,
@@ -208,6 +210,7 @@
                         race: m.RaceNumber != null ? 'R' + esc(m.RaceNumber) : '—',
                         startMs,
                         badge,
+                        href: fgUrl ? `${FORM_URL}?${new URLSearchParams({ source: 'ras', meeting: String(fgUrl).replace(/\/R\d+\/?$/i, '') })}` : '',
                         links: link(m.FormGuideUrl, 'Form guide ↗') + link(m.PDFUrl, 'PDF ↗') + link(m.ResultsUrl || m.PostMeetingUrl, 'Results ↗'),
                     });
                 }
@@ -218,7 +221,7 @@
 
     // --- Render: Ladbrokes / PMU (normalised meetings from the server) ---
     // meetings: [{ id, name, country, state, disc, races: [{ id, number, start, status }] }]
-    function renderFeed(meetings) {
+    function renderFeed(source, meetings, date) {
         const rows = meetings.map(m => {
             const races = [...(m.races || [])].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
             const next  = races.find(r => !DONE_STATUS.test(r.status || ''));
@@ -227,7 +230,13 @@
                 : next ? '<span class="badge rc-b-open">Open</span>'
                 : '<span class="badge rc-b-results">Finished</span>';
 
+            // Form guide link: opens this meeting on its next race
+            const q = new URLSearchParams({ source, date, meeting: m.id });
+            if (source === 'ladbrokes') q.set('category', m.disc);
+            if (next) q.set('race', next.id);
+
             return {
+                href: `${FORM_URL}?${q}`,
                 disc: m.disc,
                 country: [m.state && m.state !== m.country ? m.state : '', m.country].filter(Boolean).join(', '),
                 course: m.name,
@@ -254,7 +263,7 @@
             || String(a.course).localeCompare(String(b.course)));
 
         const hasLinks = rows.some(r => r.links);
-        const body = rows.map(r => `<tr data-disc="${esc(r.disc)}" data-search="${esc((r.country + ' ' + r.course).toLowerCase())}">
+        const body = rows.map(r => `<tr data-disc="${esc(r.disc)}" data-search="${esc((r.country + ' ' + r.course).toLowerCase())}"${r.href ? ` data-href="${esc(r.href)}" class="rc-row-link" tabindex="0" title="Open the form guide for ${esc(r.course)}"` : ''}>
                 <td><span class="rc-type rc-type-${esc(r.disc)}">${esc(TYPE_LABEL[r.disc] || r.disc)}</span></td>
                 <td>${esc(r.country)}</td>
                 <td class="rc-course">${esc(r.course)}</td>
@@ -262,12 +271,13 @@
                 <td class="num">${countdownCell(r.startMs)}</td>
                 <td>${r.badge}</td>
                 ${hasLinks ? `<td class="rc-links">${r.links}</td>` : ''}
+                <td class="rc-go">${r.href ? 'Form <span aria-hidden="true">→</span>' : ''}</td>
             </tr>`).join('');
 
         results.innerHTML = `
             <h2 class="rc-title">Next races <span class="rc-count" id="shownCount"></span></h2>
             <div class="table-wrap"><table class="table">
-                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th class="num">Next race</th><th class="num">Starts in</th><th>Status</th>${hasLinks ? '<th>Links</th>' : ''}</tr></thead>
+                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th class="num">Next race</th><th class="num">Starts in</th><th>Status</th>${hasLinks ? '<th>Links</th>' : ''}<th><span class="sr-only">Form guide</span></th></tr></thead>
                 <tbody>${body}</tbody>
             </table></div>
             <p id="noTypes" class="rc-empty" hidden>No meetings to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;
@@ -333,6 +343,18 @@
         });
         updateShownCount();
     });
+
+    // Clicking a meeting row opens its form guide (Ctrl/⌘-click opens a new tab; external links still work)
+    function openRow(e) {
+        const tr = e.target.closest('tr[data-href]');
+        if (!tr || e.target.closest('a')) return;
+        if (e.type === 'keydown' && e.key !== 'Enter') return;
+        if (e.ctrlKey || e.metaKey || e.button === 1) window.open(tr.dataset.href, '_blank');
+        else window.location.href = tr.dataset.href;
+    }
+    results.addEventListener('click', openRow);
+    results.addEventListener('auxclick', e => { if (e.button === 1) openRow(e); });
+    results.addEventListener('keydown', openRow);
 
     fetchBtn.addEventListener('click', fetchData);
     apiSelect.addEventListener('change', hideFilters);

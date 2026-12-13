@@ -29,6 +29,7 @@ class RacingFeeds
 
     private const RAS_CACHE_SECONDS  = 60;        // avoid hammering RAS (and Cloudflare)
     private const FEED_CACHE_SECONDS = 60;        // Ladbrokes / PMU JSON
+    private const FG_CACHE_SECONDS   = 600;       // form guide PDFs change rarely
     private const BF_SESSION_SECONDS = 3 * 3600;  // reuse the Betfair session token
 
     public const CATEGORIES = ['T', 'H', 'G']; // Thoroughbred, Harness, Greyhound
@@ -139,6 +140,234 @@ class RacingFeeds
         }
 
         return ['source' => 'pmu', 'date' => $date, 'meetings' => $out];
+    }
+
+    // ---------------- Form guide: Ladbrokes race ----------------
+
+    public function ladbrokesRace(string $id): array
+    {
+        if (! preg_match('/^[0-9a-f-]{36}$/i', $id)) {
+            throw new RuntimeException('Invalid race id.', 400);
+        }
+
+        $j    = $this->cachedJson(self::LAD_URL . 'events/' . $id, [
+            'From: ' . (env('LADBROKES_FROM') ?: 'puntino'),
+            'X-Partner: ' . (env('LADBROKES_PARTNER') ?: 'Puntino'),
+        ], 'Ladbrokes');
+        $d    = $j['data'] ?? [];
+        $race = $d['race'] ?? [];
+
+        $runners = [];
+        foreach ($d['runners'] ?? [] as $r) {
+            if (isset($r['primary_market']) && ! $r['primary_market']) {
+                continue;
+            }
+            $stats = [];
+            foreach (($r['jockey_past_performances'] ?? []) ?: [] as $k => $s) {
+                if (is_array($s) && ! empty($s['number_of_starts'])) {
+                    $label   = $k === 'trainer' ? 'with this trainer' : str_replace('_', ' ', $k);
+                    $stats[] = 'Jockey ' . $label . ' (starts:W-2-3): ' . $s['number_of_starts'] . ':'
+                        . ($s['number_of_wins'] ?? 0) . '-' . ($s['number_of_seconds'] ?? 0) . '-' . ($s['number_of_thirds'] ?? 0);
+                }
+            }
+            $runners[] = [
+                'id'        => $r['entrant_id'] ?? '',
+                'number'    => $r['runner_number'] ?? null,
+                'name'      => $r['name'] ?? '',
+                'barrier'   => $r['barrier'] ?? null,
+                'jockey'    => $r['jockey'] ?? '',
+                'trainer'   => $r['trainer_name'] ?? '',
+                'weight'    => isset($r['weight']['total']) && $r['weight']['total'] !== '' ? $r['weight']['total'] . 'kg' : '',
+                'age'       => $r['age'] ?? null,
+                'sex'       => $r['sex'] ?? '',
+                'form'      => $r['last_twenty_starts'] ?? '',
+                'odds'      => $r['odds']['fixed_win'] ?? null,
+                'scratched' => ! empty($r['is_scratched']),
+                'silk'      => $r['silk_url_64x64'] ?? '',
+                'comment'   => $r['form_comment'] ?? '',
+                'details'   => array_values(array_filter([
+                    ($r['sire'] ?? '') !== '' ? 'Breeding: ' . $r['sire'] . ' – ' . ($r['dam'] ?? '') : '',
+                    ($r['gear'] ?? '') !== '' ? 'Gear: ' . $r['gear'] : '',
+                    ($r['prize_money'] ?? '') !== '' ? 'Prize money: $' . number_format((float) $r['prize_money']) : '',
+                    ($r['owners'] ?? '') !== '' ? 'Owners: ' . $r['owners'] : '',
+                    ...$stats,
+                ])),
+                'recent'    => [],
+            ];
+        }
+        usort($runners, static fn ($a, $b) => ($a['number'] ?? 99) <=> ($b['number'] ?? 99));
+
+        // Tips are entrant ids in order: map to runner numbers
+        $byId = array_column($runners, 'number', 'id');
+        $tips = [];
+        foreach ($race['tips'] ?? [] as $tid) {
+            if (isset($byId[$tid])) {
+                $tips[] = $byId[$tid];
+            }
+        }
+
+        return ['source' => 'ladbrokes', 'race' => [
+            'title'    => 'R' . ($race['race_number'] ?? '?') . ' ' . ($race['description'] ?? ''),
+            'start'    => isset($race['advertised_start']) ? gmdate('c', (int) $race['advertised_start']) : null,
+            'distance' => $race['distance'] ?? null,
+            'status'   => $race['status'] ?? '',
+            'info'     => array_values(array_filter([
+                ($race['track_condition'] ?? '') !== '' ? 'Track: ' . $race['track_condition'] : '',
+                ($race['weather'] ?? '') !== '' ? 'Weather: ' . $race['weather'] : '',
+                ($race['rail_position'] ?? '') !== '' ? 'Rail: ' . $race['rail_position'] : '',
+                isset($race['prize_monies']['total_value']) ? 'Prize: $' . number_format((float) $race['prize_monies']['total_value']) : '',
+                $tips ? 'Tips: ' . implode('-', $tips) : '',
+            ])),
+            'comment'  => $race['comment'] ?? '',
+            'runners'  => $runners,
+        ]];
+    }
+
+    // ---------------- Form guide: PMU race ----------------
+
+    public function pmuRace(string $date, string $id): array
+    {
+        if (! preg_match('/^R(\d{1,2})C(\d{1,2})$/', strtoupper($id), $mm)) {
+            throw new RuntimeException('Invalid race id. Use e.g. R1C3.', 400);
+        }
+
+        [$y, $m, $d] = explode('-', $date);
+        $progUrl     = self::PMU_URL . $d . $m . $y;
+        $base        = $progUrl . "/R{$mm[1]}/C{$mm[2]}";
+
+        // Race header comes from the day's programme
+        $prog   = $this->cachedJson($progUrl, [], 'PMU');
+        $course = [];
+        foreach ($prog['programme']['reunions'] ?? [] as $re) {
+            if ((int) $re['numOfficiel'] === (int) $mm[1]) {
+                foreach ($re['courses'] ?? [] as $c) {
+                    if ((int) $c['numOrdre'] === (int) $mm[2]) {
+                        $course = $c;
+                    }
+                }
+            }
+        }
+
+        $parts = $this->cachedJson($base . '/participants', [], 'PMU');
+
+        // Detailed past performances (optional: not every race has them)
+        $recent = [];
+        $r      = $this->request('GET', $base . '/performances-detaillees/pretty', ['Accept: application/json']);
+        $perf   = $r['status'] === 200 ? json_decode($r['body'], true) : null;
+        $places = ['DISQUALIFIE' => 'DQ', 'TOMBE' => 'Fell', 'ARRETE' => 'PU', 'NON_PARTANT' => 'NR', 'DEROBE' => 'RO', 'NON_PLACE' => 'Unpl'];
+
+        foreach (($perf['participants'] ?? []) as $p) {
+            $rows = [];
+            foreach (array_slice($p['coursesCourues'] ?? [], 0, 6) as $cc) {
+                $place = '';
+                foreach ($cc['participants'] ?? [] as $cp) {
+                    if (empty($cp['itsHim'])) {
+                        continue;
+                    }
+                    $place = $cp['place']['place'] ?? ($cp['place']['rawValue'] ?? '');
+                    $st    = (string) ($cp['place']['statusArrivee'] ?? '');
+                    if ($st !== 'PLACE' && empty($cp['place']['place'])) {
+                        $place = $st !== '' ? ucfirst(strtolower(str_replace('_', ' ', $st))) : $place;
+                        foreach ($places as $prefix => $short) {
+                            if (str_starts_with($st, $prefix)) {
+                                $place = $short;
+                                break;
+                            }
+                        }
+                    }
+                }
+                $rows[] = [
+                    'date'     => isset($cc['date']) ? gmdate('Y-m-d', intdiv((int) $cc['date'] + (int) ($cc['timezoneOffset'] ?? 0), 1000)) : '',
+                    'track'    => $cc['hippodrome'] ?? '',
+                    'race'     => $cc['nomPrix'] ?? '',
+                    'distance' => $cc['distance'] ?? null,
+                    'place'    => $place,
+                    'field'    => $cc['nbParticipants'] ?? null,
+                ];
+            }
+            $recent[$p['numPmu']] = $rows;
+        }
+
+        $runners = [];
+        foreach ($parts['participants'] ?? [] as $p) {
+            $g         = $p['gainsParticipant'] ?? [];
+            $runners[] = [
+                'id'        => $p['idCheval'] ?? '',
+                'number'    => $p['numPmu'] ?? null,
+                'name'      => $p['nom'] ?? '',
+                'barrier'   => $p['placeCorde'] ?? null,
+                'jockey'    => $p['driver'] ?? '',
+                'trainer'   => $p['entraineur'] ?? '',
+                'weight'    => ! empty($p['handicapPoids']) ? ($p['handicapPoids'] / 10) . 'kg' : '',
+                'age'       => $p['age'] ?? null,
+                'sex'       => $p['sexe'] ?? '',
+                'form'      => $p['musique'] ?? '',
+                'odds'      => $p['dernierRapportDirect']['rapport'] ?? ($p['dernierRapportReference']['rapport'] ?? null),
+                'scratched' => ($p['statut'] ?? '') === 'NON_PARTANT',
+                'silk'      => $p['urlCasaque'] ?? '',
+                'comment'   => '',
+                'details'   => array_values(array_filter([
+                    isset($p['nombreCourses']) ? "Career: {$p['nombreCourses']} starts, " . ($p['nombreVictoires'] ?? 0) . ' wins, ' . ($p['nombrePlaces'] ?? 0) . ' places' : '',
+                    isset($g['gainsCarriere']) ? 'Earnings: €' . number_format($g['gainsCarriere'] / 100) : '',
+                    ($p['nomPere'] ?? '') !== '' ? 'Breeding: ' . $p['nomPere'] . ' – ' . ($p['nomMere'] ?? '') : '',
+                    ($p['proprietaire'] ?? '') !== '' ? 'Owner: ' . $p['proprietaire'] : '',
+                    ! empty($p['handicapDistance']) && ($p['allure'] ?? '') === 'TROT' ? 'Distance: ' . $p['handicapDistance'] . 'm' : '',
+                    ($p['avisEntraineur'] ?? '') !== '' && $p['avisEntraineur'] !== 'NEUTRE' ? 'Trainer view: ' . $p['avisEntraineur'] : '',
+                ])),
+                'recent'    => $recent[$p['numPmu'] ?? 0] ?? [],
+            ];
+        }
+
+        return ['source' => 'pmu', 'race' => [
+            'title'    => "R{$mm[1]}C{$mm[2]} " . ($course['libelle'] ?? ''),
+            'start'    => isset($course['heureDepart']) ? gmdate('c', intdiv((int) $course['heureDepart'], 1000)) : null,
+            'distance' => $course['distance'] ?? null,
+            'status'   => $course['statut'] ?? '',
+            'info'     => array_values(array_filter([
+                ($course['discipline'] ?? '') !== '' ? 'Discipline: ' . $course['discipline'] : '',
+                isset($course['montantPrix']) ? 'Prize: €' . number_format((float) $course['montantPrix']) : '',
+                ($course['corde'] ?? '') !== '' ? 'Rail: ' . str_replace('CORDE_', '', $course['corde']) : '',
+            ])),
+            'comment'  => $course['conditions'] ?? '',
+            'runners'  => $runners,
+        ]];
+    }
+
+    // ---------------- Form guide: Racing and Sports race-field PDF ----------------
+
+    /**
+     * Returns the PDF bytes. Only RAS "GenerateRaceField" paths are allowed, so this cannot act as an open proxy.
+     * e.g. /form-guide/GenerateRaceField/thoroughbred/<country>/<course>/<yyyy-mm-dd>
+     */
+    public function rasFormGuidePdf(string $path): string
+    {
+        if (! preg_match('#^/form-guide/GenerateRaceField/[a-z0-9-]+/[a-z0-9-]+/[a-z0-9-]+/\d{4}-\d{2}-\d{2}$#i', $path)) {
+            throw new RuntimeException('Invalid form guide path.', 400);
+        }
+
+        $key = 'racing_fg_' . md5(strtolower($path));
+        if (is_string($pdf = cache($key))) {
+            return $pdf;
+        }
+
+        $r = $this->request('GET', 'https://www.racingandsports.com.au' . $path, [
+            'Accept: application/pdf,*/*',
+            'Accept-Language: en-AU,en;q=0.9',
+            'Referer: https://www.racingandsports.com.au/',
+        ]);
+        if ($r['error'] !== '') {
+            throw new RuntimeException('Could not reach Racing and Sports: ' . $r['error'], 502);
+        }
+        if ($r['status'] !== 200 || ! str_starts_with($r['body'], '%PDF')) {
+            $hint = stripos($r['body'], 'cloudflare') !== false || stripos($r['body'], 'Just a moment') !== false
+                ? ' Cloudflare blocked the server request. Use "Open PDF on website" instead.'
+                : '';
+            throw new RuntimeException("Racing and Sports returned HTTP {$r['status']} without a PDF.{$hint}", 502);
+        }
+
+        cache()->save($key, $r['body'], self::FG_CACHE_SECONDS);
+
+        return $r['body'];
     }
 
     // ---------------- Betfair Exchange (needs credentials) ----------------

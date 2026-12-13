@@ -9,6 +9,7 @@ function getMainMenu(): array
 {
     return [
         ['label' => 'Dashboard', 'url' => 'dashboard'],
+        ['label' => 'Form guide', 'url' => 'form-guide'],
         ['label' => 'Users',     'url' => 'admin/users', 'roles' => ['admin']],
     ];
 }

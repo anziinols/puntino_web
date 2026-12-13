@@ -1,0 +1,361 @@
+/**
+ * Form guide viewer.
+ * Ported from dev_guide/bet_data/form_guide.html. Data comes from the app's own
+ * racing/feed and racing/formguide-pdf endpoints (app/Controllers/RacingFeed.php).
+ * Opened from a dashboard row with ?source=&date=&category=&meeting=&race=
+ */
+(() => {
+    const root = document.getElementById('formGuide');
+    if (!root) return;
+
+    const FEED_URL  = root.dataset.feedUrl;
+    const PDF_URL   = root.dataset.pdfUrl;
+    const RAS_BASE  = 'https://www.racingandsports.com.au';
+    const MAX_RACES = 12; // RAS feed has no race count, so offer R1..R12
+
+    const NOTES = {
+        ladbrokes: 'Ladbrokes: runners, barrier, jockey, trainer, weight, last 20 starts, form comments and odds. Times are in your local time zone.',
+        pmu: 'PMU (France): runners, jockey/driver, trainer, weight, form string (musique: place + race type, e.g. 1p = 1st on flat, D = disqualified), career stats and recent runs.',
+        ras: 'Racing and Sports: today only. Race buttons open the form guide on the RAS site; the meeting PDF is shown here if the server can fetch it.',
+    };
+
+    const sourceSel  = document.getElementById('source');
+    const dateInput  = document.getElementById('date');
+    const catSel     = document.getElementById('category');
+    const meetingSel = document.getElementById('meeting');
+    const reloadBtn  = document.getElementById('reloadBtn');
+    const content    = document.getElementById('content');
+    const status     = document.getElementById('status');
+    const sourceNote = document.getElementById('sourceNote');
+
+    let meetings = [];
+    let currentBlobUrl = null;
+    let loadToken = 0; // ignore responses that arrive after the user moved on
+
+    // --- Helpers ---
+    function esc(v) {
+        return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function abs(url) {
+        if (!url) return '';
+        const full = url.startsWith('/') ? RAS_BASE + url : url;
+        return /^https?:\/\//i.test(full) ? full : '';
+    }
+    const safeImg = url => (/^https:\/\//i.test(url || '') ? url : '');
+    function pathOf(url) {
+        try { return new URL(abs(url)).pathname.replace(/\/+$/, ''); } catch { return ''; }
+    }
+    function todayStr() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function timeStr(iso) {
+        if (!iso) return '';
+        const d = new Date(iso);
+        return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    async function getJson(params) {
+        const res = await fetch(`${FEED_URL}?${new URLSearchParams(params)}`, {
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        let payload;
+        try { payload = await res.json(); }
+        catch { throw new Error(`The server returned HTTP ${res.status} with a non-JSON response.\nYour session may have expired — reload the page and sign in again.`); }
+        if (!res.ok || payload.error) throw new Error(payload.error || `HTTP ${res.status}`);
+        return payload;
+    }
+    function showError(where, err) {
+        console.error('[Form guide Error]', err);
+        where.innerHTML = `<div class="flash flash-error rc-error">${esc(err.message)}</div>`;
+        status.textContent = 'Failed';
+    }
+    // Keep the address bar in step so the page can be refreshed, bookmarked or shared
+    function setUrl(extra) {
+        const p = new URLSearchParams({ source: sourceSel.value });
+        if (sourceSel.value !== 'ras') p.set('date', dateInput.value);
+        if (sourceSel.value === 'ladbrokes') p.set('category', catSel.value);
+        for (const [k, v] of Object.entries(extra || {})) if (v) p.set(k, v);
+        history.replaceState(null, '', '?' + p);
+    }
+
+    // --- Source / controls ---
+    function syncControls() {
+        const s = sourceSel.value;
+        dateInput.hidden = s === 'ras';
+        catSel.hidden = s !== 'ladbrokes';
+        sourceNote.textContent = NOTES[s];
+    }
+
+    async function loadMeetings(wanted) {
+        const token = ++loadToken;
+        if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
+        reloadBtn.disabled = true;
+        meetingSel.disabled = true;
+        meetingSel.innerHTML = '<option>Loading meetings…</option>';
+        content.innerHTML = '<p class="rc-empty">Select a meeting to view its form guide.</p>';
+        status.textContent = 'Loading meetings…';
+        const s = sourceSel.value;
+        try {
+            if (s === 'ras') {
+                const payload = await getJson({ source: 'ras' });
+                if (token !== loadToken) return;
+                meetings = [];
+                for (const d of payload.data || []) {
+                    for (const c of d.Countries || []) {
+                        for (const m of c.Meetings || []) {
+                            if (!m.FormGuideUrl && !m.PreMeetingUrl) continue;
+                            meetings.push({ ...m, key: pathOf(rasBase(m)), name: m.Course,
+                                group: d.DisciplineFullText || d.Discipline, country: c.CountryName });
+                        }
+                    }
+                }
+            } else {
+                const params = { source: s === 'ladbrokes' ? 'lad_meetings' : 'pmu_meetings', date: dateInput.value };
+                if (s === 'ladbrokes') params.category = catSel.value;
+                const payload = await getJson(params);
+                if (token !== loadToken) return;
+                meetings = (payload.meetings || []).map(m => ({ ...m, key: m.id,
+                    group: s === 'ladbrokes' ? m.country : (m.group || 'Other') }));
+                meetings.sort((a, b) => String(a.group).localeCompare(b.group) || String(a.name).localeCompare(b.name));
+            }
+            fillSelect(wanted);
+            status.textContent = `${meetings.length} meetings`;
+        } catch (err) {
+            if (token === loadToken) { showError(content, err); meetingSel.innerHTML = '<option>No meetings</option>'; }
+        } finally {
+            if (token === loadToken) reloadBtn.disabled = false;
+        }
+    }
+
+    function fillSelect(wanted) {
+        const groups = {};
+        meetings.forEach((m, i) => {
+            const label = sourceSel.value === 'ras'
+                ? `${m.country} – ${m.name}${m.MeetingClosed ? ' (closed)' : ''}`
+                : `${m.name}${m.state && m.state !== m.country ? ' (' + m.state + ')' : ''}${m.country && sourceSel.value === 'pmu' ? ' · ' + m.country : ''}`;
+            (groups[m.group] ??= []).push(`<option value="${i}">${esc(label)}</option>`);
+        });
+        meetingSel.innerHTML = '<option value="">— Select a meeting —</option>' +
+            Object.entries(groups).map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.join('')}</optgroup>`).join('');
+        meetingSel.disabled = meetings.length === 0;
+
+        if (wanted?.meeting) {
+            const key = sourceSel.value === 'ras' ? pathOf(wanted.meeting) : wanted.meeting;
+            const idx = meetings.findIndex(m => m.key === key);
+            if (idx >= 0) { meetingSel.value = String(idx); openMeeting(meetings[idx], wanted.race); return; }
+        }
+        setUrl();
+    }
+
+    function openMeeting(m, race) {
+        if (sourceSel.value === 'ras') showRasMeeting(m);
+        else showFeedMeeting(m, race);
+    }
+
+    // ================= Ladbrokes / PMU (full form guide) =================
+    function showFeedMeeting(m, wantedRace) {
+        const now = Date.now();
+        const races = m.races || [];
+        const next = races.find(r => r.start && new Date(r.start).getTime() > now && !/final|abandon|resulted|arrivee|fin/i.test(r.status));
+        const pick = races.find(r => r.id === wantedRace) || next || races[0];
+
+        const buttons = races.map(r => {
+            const past = r.start && new Date(r.start).getTime() < now;
+            const cls = ['fg-race', r === next ? 'next' : '', past ? 'past' : ''].join(' ');
+            return `<button type="button" class="${cls}" data-race="${esc(r.id)}" title="${esc(r.name)} · ${esc(timeStr(r.start))}${r.distance ? ' · ' + esc(r.distance) + 'm' : ''}">R${esc(r.number)}</button>`;
+        }).join('');
+
+        content.innerHTML = `
+            <div class="fg-meeting-head">
+                <strong>${esc(m.name)}</strong>
+                <span class="muted-cell">${esc([m.state, m.country].filter(Boolean).join(', '))}${m.track ? ' · Track ' + esc(m.track) : ''}</span>
+                ${next ? `<span class="fg-next">Next: <b>R${esc(next.number)}</b> at ${esc(timeStr(next.start))}</span>` : ''}
+            </div>
+            <div class="fg-races"><span class="fg-label">Races</span>${buttons || '<span class="muted-cell">No races listed</span>'}</div>
+            <div id="raceArea"></div>`;
+
+        content.querySelectorAll('.fg-race[data-race]').forEach(b =>
+            b.addEventListener('click', () => loadRace(m, races.find(r => String(r.id) === b.dataset.race))));
+        if (pick) loadRace(m, pick);
+        else setUrl({ meeting: m.key });
+    }
+
+    async function loadRace(m, race) {
+        const area = document.getElementById('raceArea');
+        if (!area || !race) return;
+        content.querySelectorAll('.fg-race[data-race]').forEach(b => b.classList.toggle('active', b.dataset.race === String(race.id)));
+        setUrl({ meeting: m.key, race: race.id });
+        area.innerHTML = '<p class="rc-empty">Loading form guide…</p>';
+        status.textContent = `Loading R${race.number}…`;
+        const token = loadToken;
+        try {
+            const payload = await getJson(sourceSel.value === 'ladbrokes'
+                ? { source: 'lad_race', id: race.id }
+                : { source: 'pmu_race', id: race.id, date: dateInput.value });
+            if (token !== loadToken || !document.body.contains(area)) return;
+            renderRace(area, payload.race);
+            status.textContent = 'Form guide loaded';
+        } catch (err) {
+            if (token === loadToken) showError(area, err);
+        }
+    }
+
+    function renderRace(area, r) {
+        const runners = r.runners || [];
+        const hasBarrier = runners.some(x => x.barrier != null && x.barrier !== '');
+        const hasOdds    = runners.some(x => x.odds != null);
+        const cols = 7 + (hasBarrier ? 1 : 0) + (hasOdds ? 1 : 0);
+
+        const rows = runners.map((x, i) => {
+            const silk = safeImg(x.silk);
+            const parts = [];
+            if (x.comment) parts.push(`<p class="fg-comment-runner">${esc(x.comment)}</p>`);
+            if (x.details?.length) parts.push(`<ul class="fg-details">${x.details.map(d => `<li>${esc(d)}</li>`).join('')}</ul>`);
+            if (x.recent?.length) parts.push(`<div class="table-wrap fg-recent"><table class="table">
+                <thead><tr><th>Date</th><th>Track</th><th>Race</th><th class="num">Dist</th><th class="num">Place</th></tr></thead>
+                <tbody>${x.recent.map(p => `<tr><td>${esc(p.date)}</td><td>${esc(p.track)}</td><td>${esc(p.race)}</td>
+                    <td class="num">${p.distance ? esc(p.distance) + 'm' : ''}</td>
+                    <td class="num">${esc(p.place)}${p.field ? '/' + esc(p.field) : ''}</td></tr>`).join('')}</tbody></table></div>`);
+
+            const detail = parts.length ? `<tr class="fg-detail" id="d${i}" hidden><td colspan="${cols}">${parts.join('')}</td></tr>` : '';
+            return `<tr class="fg-runner${x.scratched ? ' scratched' : ''}${parts.length ? ' has-detail' : ''}" data-detail="${parts.length ? 'd' + i : ''}"${parts.length ? ' tabindex="0" aria-expanded="false"' : ''}>
+                    <td class="num">${esc(x.number)}</td>
+                    <td>${silk ? `<img class="fg-silk" src="${esc(silk)}" alt="" loading="lazy">` : ''}</td>
+                    <td><span class="fg-horse">${esc(x.name)}</span>${parts.length ? ' <span class="fg-caret">▸</span>' : ''}
+                        <div class="fg-sub">${esc([x.age && x.age + 'yo', x.sex].filter(Boolean).join(' '))}</div></td>
+                    ${hasBarrier ? `<td class="num">${esc(x.barrier ?? '')}</td>` : ''}
+                    <td class="fg-form">${esc(x.form || '—')}</td>
+                    <td class="hide-sm">${esc(x.jockey)}</td>
+                    <td class="hide-sm">${esc(x.trainer)}</td>
+                    <td class="num">${esc(x.weight)}</td>
+                    ${hasOdds ? `<td class="num fg-odds">${x.odds != null ? Number(x.odds).toFixed(2) : '—'}</td>` : ''}
+                </tr>${detail}`;
+        }).join('');
+
+        area.innerHTML = `
+            <div class="fg-race-head">
+                <h2>${esc(r.title)}</h2>
+                <div class="fg-chips">
+                    ${r.start ? `<span class="fg-chip">${esc(timeStr(r.start))}</span>` : ''}
+                    ${r.distance ? `<span class="fg-chip">${esc(r.distance)}m</span>` : ''}
+                    ${r.status ? `<span class="fg-chip">${esc(r.status)}</span>` : ''}
+                    ${(r.info || []).map(i => `<span class="fg-chip">${esc(i)}</span>`).join('')}
+                </div>
+            </div>
+            ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
+            <p class="fg-hint">Click a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th class="num">#</th><th></th><th>Runner</th>${hasBarrier ? '<th class="num">Bar</th>' : ''}
+                    <th>Form</th><th class="hide-sm">Jockey</th><th class="hide-sm">Trainer</th><th class="num">Wt</th>${hasOdds ? '<th class="num">Odds</th>' : ''}</tr></thead>
+                <tbody>${rows || `<tr><td colspan="${cols}" class="muted-cell">No runners</td></tr>`}</tbody>
+            </table></div>`;
+
+        const toggle = tr => {
+            const d = tr.dataset.detail && document.getElementById(tr.dataset.detail);
+            if (!d) return;
+            d.hidden = !d.hidden;
+            tr.classList.toggle('open', !d.hidden);
+            tr.setAttribute('aria-expanded', String(!d.hidden));
+        };
+        area.querySelectorAll('tr.fg-runner.has-detail').forEach(tr => {
+            tr.addEventListener('click', () => toggle(tr));
+            tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(tr); } });
+        });
+    }
+
+    // ================= Racing and Sports (links + PDF) =================
+    function rasBase(m) {
+        return (abs(m.FormGuideUrl) || abs(m.PreMeetingUrl)).replace(/\/R\d+\/?$/i, '');
+    }
+    function rasNextRace(m) {
+        const match = /\/R(\d+)\/?$/i.exec(m.FormGuideUrl || '');
+        return match ? Number(match[1]) : (Number(m.RaceNumber) || null);
+    }
+
+    function showRasMeeting(m) {
+        if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
+        const base = rasBase(m);
+        const next = rasNextRace(m);
+        const badge = m.MeetingClosed ? '<span class="badge rc-b-closed">Closed</span>'
+            : m.HasResults ? '<span class="badge rc-b-results">Results in</span>'
+            : '<span class="badge rc-b-open">Open</span>';
+
+        const races = Array.from({ length: Math.max(MAX_RACES, next || 0) }, (_, i) => {
+            const n = i + 1;
+            const cls = n === next ? 'fg-race active' : (next && n < next ? 'fg-race past' : 'fg-race');
+            return `<a class="${cls}" href="${esc(base + '/R' + n)}" target="_blank" rel="noopener"
+                       title="Open race ${n} form guide on Racing and Sports">R${n}</a>`;
+        }).join('');
+
+        const results = abs(m.ResultsUrl || m.PostMeetingUrl);
+        const pdf = abs(m.PDFUrl);
+        content.innerHTML = `
+            <div class="fg-meeting-head">
+                <strong>${esc(m.name)}</strong>
+                <span class="muted-cell">${esc(m.country)} · ${esc(m.group)}</span>
+                ${badge}
+                ${next ? `<span class="fg-next">Next race: <b>R${esc(next)}</b></span>` : ''}
+            </div>
+            <div class="fg-races"><span class="fg-label">Race form</span>${races}</div>
+            <div class="fg-actions">
+                <a class="btn-ghost" href="${esc(base)}" target="_blank" rel="noopener">Open meeting on website ↗</a>
+                ${pdf ? `<a class="btn-ghost" href="${esc(pdf)}" target="_blank" rel="noopener">Open PDF on website ↗</a>` : ''}
+                ${results ? `<a class="btn-ghost" href="${esc(results)}" target="_blank" rel="noopener">Results ↗</a>` : ''}
+            </div>
+            <div id="pdfArea"><div class="fg-placeholder">${pdf ? 'Loading race field PDF…' : 'No printable form guide for this meeting.'}</div></div>`;
+
+        setUrl({ meeting: m.key });
+        if (pdf) loadPdf(pdf, m);
+    }
+
+    async function loadPdf(pdfUrl, m) {
+        const area = document.getElementById('pdfArea');
+        const token = loadToken;
+        status.textContent = 'Loading form guide…';
+        try {
+            const res = await fetch(`${PDF_URL}?path=${encodeURIComponent(pathOf(pdfUrl))}`);
+            const type = res.headers.get('Content-Type') || '';
+            if (!res.ok || !type.includes('pdf')) {
+                let msg = `HTTP ${res.status}`;
+                try { msg = (await res.json()).error || msg; } catch {}
+                throw new Error(msg);
+            }
+            const blob = await res.blob();
+            if (token !== loadToken || meetings[meetingSel.value] !== m) return;
+            currentBlobUrl = URL.createObjectURL(blob);
+            area.innerHTML = `<iframe class="fg-viewer" src="${currentBlobUrl}" title="Form guide for ${esc(m.name)}"></iframe>`;
+            status.textContent = 'Form guide loaded';
+        } catch (err) {
+            if (token !== loadToken) return;
+            console.error('[Form guide Error]', err);
+            area.innerHTML = `<div class="flash flash-error rc-error">Could not load the form guide here: ${esc(err.message)}</div>
+                <p class="fg-hint">Use the race buttons or “Open PDF on website” above, or switch Source to Ladbrokes or PMU for a full form guide.</p>`;
+            status.textContent = 'PDF unavailable';
+        }
+    }
+
+    // --- Events / init ---
+    meetingSel.addEventListener('change', () => {
+        loadToken++;
+        const m = meetings[meetingSel.value];
+        if (m) openMeeting(m);
+        else { content.innerHTML = '<p class="rc-empty">Select a meeting to view its form guide.</p>'; setUrl(); }
+    });
+    sourceSel.addEventListener('change', () => { syncControls(); loadMeetings(); });
+    dateInput.addEventListener('change', () => loadMeetings());
+    catSel.addEventListener('change', () => loadMeetings());
+    reloadBtn.addEventListener('click', () => {
+        const m = meetings[meetingSel.value];
+        loadMeetings(m ? { meeting: m.key } : null);
+    });
+
+    (function init() {
+        const q = new URLSearchParams(location.search);
+        const src = q.get('source') || (q.get('meeting') ? 'ras' : 'ladbrokes');
+        if ([...sourceSel.options].some(o => o.value === src)) sourceSel.value = src;
+        dateInput.value = /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '') ? q.get('date') : todayStr();
+        if (['T', 'H', 'G'].includes(q.get('category'))) catSel.value = q.get('category');
+        syncControls();
+        loadMeetings({ meeting: q.get('meeting'), race: q.get('race') });
+    })();
+})();

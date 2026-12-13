@@ -3,7 +3,9 @@
 <?= $this->section('title') ?>Dashboard<?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
-<section class="panel racing" id="racing" data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>">
+<section class="panel racing" id="racing"
+         data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
+         data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>">
     <div class="panel-head">
         <div>
             <p class="eyebrow">Today's racing</p>
