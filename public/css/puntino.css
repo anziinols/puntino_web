@@ -1265,3 +1265,7 @@ button.is-busy::before {
 
 .sys-check { padding: 0; margin-bottom: 6px; }
 .sys-check label { color: var(--text); }
+
+/* Dashboard Results: time since the race (counted from the off), with the off time underneath */
+.ago { display: block; font-weight: 600; white-space: nowrap; }
+.rc-off { display: block; font-size: .78rem; color: var(--text-muted); white-space: nowrap; }

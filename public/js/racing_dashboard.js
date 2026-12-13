@@ -89,8 +89,20 @@
         return `${m}m ${pad(sec)}s`;
     }
 
+    // Time since a race finished. The feeds give no finish time, only the off, so this counts from the off.
+    function formatAgo(ms) {
+        const m = Math.floor(ms / 60000);
+        if (m < 1) return 'just now';
+        if (m < 60) return `${m}m ago`;
+        const h = Math.floor(m / 60);
+        return h < 24 ? `${h}h ${String(m % 60).padStart(2, '0')}m ago` : `${Math.floor(h / 24)}d ago`;
+    }
+
     function tickCountdowns() {
         const now = Date.now();
+        root.querySelectorAll('.ago[data-since]').forEach(el => {
+            el.textContent = formatAgo(now - Number(el.dataset.since));
+        });
         root.querySelectorAll('.countdown[data-start]').forEach(el => {
             const left = Number(el.dataset.start) - now;
             el.textContent = formatCountdown(left);
@@ -320,6 +332,7 @@
 
         const now = Date.now();
         if (isResults) {
+            // Most recently finished first. Races finish in the order they start, so sort by the off; no time = last
             rows.sort((a, b) => (Number.isFinite(b.timeMs) ? b.timeMs : -Infinity) - (Number.isFinite(a.timeMs) ? a.timeMs : -Infinity)
                 || String(a.course).localeCompare(String(b.course)));
         } else {
@@ -330,9 +343,12 @@
                 || String(a.course).localeCompare(String(b.course)));
         }
 
-        const timeCell = r => Number.isFinite(r.timeMs)
-            ? esc(new Date(r.timeMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
-            : '<span class="muted-cell">—</span>';
+        const timeCell = r => {
+            if (!Number.isFinite(r.timeMs)) return '<span class="muted-cell">—</span>';
+            const off = esc(new Date(r.timeMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+            return `<span class="ago" data-since="${r.timeMs}" title="Off at ${off} (time counted from the off)">${formatAgo(now - r.timeMs)}</span>
+                <span class="rc-off">Off ${off}</span>`;
+        };
 
         const hasLinks = rows.some(r => r.links);
         const go = isResults ? 'Result' : 'Form';
@@ -352,7 +368,7 @@
             : `
             <h2 class="rc-title">${isResults ? 'Finished races' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
             <div class="table-wrap"><table class="table">
-                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Off' : 'Starts in'}</th><th>Status</th>${hasLinks ? '<th>Links</th>' : ''}<th><span class="sr-only">${go}</span></th></tr></thead>
+                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${hasLinks ? '<th>Links</th>' : ''}<th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
             </table></div>
             <p id="noTypes" class="rc-empty" hidden>Nothing to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;
