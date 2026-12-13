@@ -10,6 +10,7 @@ $routes->post('logout', 'Auth::logout');
 // Signed-in users
 $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('dashboard', 'Dashboard::index');
+    $routes->get('racing/feed', 'RacingFeed::index');
     $routes->get('profile', 'Profile::index');
     $routes->put('profile', 'Profile::update');
     $routes->put('profile/password', 'Profile::password');

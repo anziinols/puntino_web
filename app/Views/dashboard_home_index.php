@@ -3,9 +3,46 @@
 <?= $this->section('title') ?>Dashboard<?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
-<section class="dashboard">
-    <p class="eyebrow">Dashboard</p>
-    <h1>Welcome back, <span class="gold"><?= esc($name) ?></span>.</h1>
-    <p class="lead">You're signed in. Race data and analysis tools will appear here.</p>
+<section class="panel racing" id="racing" data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>">
+    <div class="panel-head">
+        <div>
+            <p class="eyebrow">Today's racing</p>
+            <h1 class="h-page">Welcome back, <span class="gold"><?= esc($name) ?></span>.</h1>
+        </div>
+    </div>
+
+    <div class="rc-controls">
+        <div class="rc-source">
+            <label for="apiSelect">Source</label>
+            <select id="apiSelect">
+                <option value="ras">Racing and Sports (AU)</option>
+                <option value="ladbrokes">Ladbrokes (AU + Global)</option>
+                <option value="pmu">PMU (France + Global)</option>
+                <option value="betfair">Betfair Exchange (Global)</option>
+            </select>
+            <button type="button" id="fetchBtn" class="btn-gold btn-inline">Fetch data</button>
+        </div>
+
+        <input id="filter" type="search" class="rc-filter" placeholder="Filter by course or country…" hidden>
+
+        <div id="typeFilter" class="rc-types" role="group" aria-label="Race types" hidden>
+            <label><input type="checkbox" value="T" checked> Thoroughbred <span class="n" data-n="T"></span></label>
+            <label><input type="checkbox" value="G" checked> Greyhound <span class="n" data-n="G"></span></label>
+            <label><input type="checkbox" value="H" checked> Harness <span class="n" data-n="H"></span></label>
+        </div>
+
+        <span id="status" class="rc-status">Ready</span>
+    </div>
+
+    <div id="results" class="rc-results">
+        <p class="rc-empty">Choose a source and press <strong>Fetch data</strong> to load today's meetings.</p>
+    </div>
+
+    <details class="rc-raw">
+        <summary>Show raw JSON</summary>
+        <pre id="raw">No data yet.</pre>
+    </details>
 </section>
+
+<script src="<?= base_url('public/js/racing_dashboard.js') ?>"></script>
 <?= $this->endSection() ?>
