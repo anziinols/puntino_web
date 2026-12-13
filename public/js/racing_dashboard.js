@@ -21,12 +21,11 @@
     const typeFilter = document.getElementById('typeFilter');
     const typeBoxes  = [...typeFilter.querySelectorAll('input[type=checkbox]')];
 
-    // Restore the user's choices (per browser)
+    // Restore the user's race-type choice (per browser). The source always starts on the default (Ladbrokes).
     try {
         const saved = JSON.parse(localStorage.getItem('puntino_race_types') || 'null');
         if (Array.isArray(saved)) typeBoxes.forEach(b => { b.checked = saved.includes(b.value); });
-        const src = localStorage.getItem('puntino_race_source');
-        if (src && apiSelect.querySelector(`option[value="${src}"]`)) apiSelect.value = src;
+        localStorage.removeItem('puntino_race_source'); // clear the old remembered source
     } catch {}
 
     // --- Helpers ---
@@ -149,7 +148,6 @@
 
     async function fetchData() {
         const source = apiSelect.value;
-        try { localStorage.setItem('puntino_race_source', source); } catch {}
         fetchBtn.disabled = true;
         status.textContent = 'Fetching…';
         results.innerHTML = '<p class="rc-empty">Loading…</p>';
@@ -340,6 +338,6 @@
     apiSelect.addEventListener('change', hideFilters);
     typeBoxes.forEach(b => b.addEventListener('change', applyTypeFilter));
 
-    // Load the last-used source straight away
+    // Load the default source (Ladbrokes) straight away
     fetchData();
 })();

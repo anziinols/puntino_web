@@ -15,8 +15,8 @@
         <div class="rc-source">
             <label for="apiSelect">Source</label>
             <select id="apiSelect">
+                <option value="ladbrokes" selected>Ladbrokes (AU + Global)</option>
                 <option value="ras">Racing and Sports (AU)</option>
-                <option value="ladbrokes">Ladbrokes (AU + Global)</option>
                 <option value="pmu">PMU (France + Global)</option>
                 <option value="betfair">Betfair Exchange (Global)</option>
             </select>
