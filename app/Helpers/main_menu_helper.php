@@ -2,15 +2,30 @@
 
 /**
  * Main Menu Helper
- * Top navigation for signed-in users. Items with 'roles' are shown only to those roles.
+ * Sidebar navigation for signed-in users, grouped into sections.
+ * Items with 'roles' are shown only to those roles; a section with no visible items is hidden.
+ * 'icon' is the inner markup of a 24×24 stroke SVG.
  */
 
 function getMainMenu(): array
 {
     return [
-        ['label' => 'Dashboard', 'url' => 'dashboard'],
-        ['label' => 'Form guide', 'url' => 'form-guide'],
-        ['label' => 'Users',     'url' => 'admin/users', 'roles' => ['admin']],
+        [
+            'label' => 'Racing',
+            'items' => [
+                ['label' => 'Dashboard',  'url' => 'dashboard',  'icon' => '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'],
+                ['label' => 'Form guide', 'url' => 'form-guide', 'icon' => '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h7"/>'],
+            ],
+        ],
+        [
+            'label' => 'System',
+            'items' => [
+                ['label' => 'Users',      'url' => 'admin/users',      'roles' => ['admin'], 'icon' => '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.8 2.6 3 5.2"/>'],
+                ['label' => 'Migrations', 'url' => 'admin/migrations', 'roles' => ['admin'], 'icon' => '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13"/><path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>'],
+                ['label' => 'AI',         'url' => 'admin/ai',         'roles' => ['admin'], 'icon' => '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'],
+                ['label' => 'Updates',    'url' => 'admin/updates',    'roles' => ['admin'], 'icon' => '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/><path d="M12 8v5l3 2"/>'],
+            ],
+        ],
     ];
 }
 
@@ -18,15 +33,25 @@ function renderMainMenu(): string
 {
     $role    = session()->get('role');
     $current = trim(uri_string(), '/');
-    $html    = '<nav class="mainnav">';
+    $html    = '<nav class="sidenav" aria-label="Main">';
 
-    foreach (getMainMenu() as $item) {
-        if (isset($item['roles']) && ! in_array($role, $item['roles'], true)) {
-            continue;
+    foreach (getMainMenu() as $section) {
+        $links = '';
+
+        foreach ($section['items'] as $item) {
+            if (isset($item['roles']) && ! in_array($role, $item['roles'], true)) {
+                continue;
+            }
+
+            $isActive = $current === $item['url'] || str_starts_with($current, $item['url'] . '/');
+            $links   .= '<a href="' . esc(site_url($item['url'])) . '"' . ($isActive ? ' class="active" aria-current="page"' : '') . '>'
+                . '<svg viewBox="0 0 24 24" aria-hidden="true">' . $item['icon'] . '</svg>'
+                . '<span>' . esc($item['label']) . '</span></a>';
         }
 
-        $active = ($current === $item['url'] || str_starts_with($current, $item['url'] . '/')) ? ' class="active"' : '';
-        $html  .= '<a href="' . esc(site_url($item['url'])) . '"' . $active . '>' . esc($item['label']) . '</a>';
+        if ($links !== '') {
+            $html .= '<p class="sidenav-label">' . esc($section['label']) . '</p>' . $links;
+        }
     }
 
     return $html . '</nav>';
