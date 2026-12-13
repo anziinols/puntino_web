@@ -97,7 +97,7 @@
     async function loadMeetings(wanted) {
         const token = ++loadToken;
         if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
-        reloadBtn.disabled = true;
+        Puntino.busy(reloadBtn, true);
         meetingSel.disabled = true;
         meetingSel.innerHTML = '<option>Loading meetings…</option>';
         content.innerHTML = '<p class="rc-empty">Select a meeting to view its form guide.</p>';
@@ -131,7 +131,7 @@
         } catch (err) {
             if (token === loadToken) { showError(content, err); meetingSel.innerHTML = '<option>No meetings</option>'; }
         } finally {
-            if (token === loadToken) reloadBtn.disabled = false;
+            if (token === loadToken) Puntino.busy(reloadBtn, false);
         }
     }
 
@@ -321,14 +321,14 @@
     // ================= AI analysis (feature: race_analysis) =================
     const AI_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
 
-    // The layout publishes the CSRF header name and token in a meta tag; tokens rotate after each POST
+    // The layout publishes the CSRF header name and token in a meta tag: one token per session
     const csrfMeta = document.querySelector('meta[name="X-CSRF-TOKEN"]');
 
     async function runAnalysis(area, r, isResulted, force) {
         const box = area.querySelector('#aiArea');
         const btn = area.querySelector('#aiBtn');
         if (!box) return;
-        btn.disabled = true;
+        Puntino.busy(btn, true);
         box.innerHTML = `<div class="ai-panel ai-loading"><span class="ai-spinner" aria-hidden="true"></span>
             Analysing ${esc(r.title)}… this can take up to a minute.</div>`;
 
@@ -342,7 +342,6 @@
             let data;
             try { data = await res.json(); }
             catch { throw new Error(`The server returned HTTP ${res.status}. Your session may have expired — reload the page.`); }
-            if (data.csrf_token && csrfMeta) csrfMeta.content = data.csrf_token;
             if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
             if (!document.body.contains(box)) return;
             box.innerHTML = aiResult(data, isResulted);
@@ -351,7 +350,7 @@
             console.error('[Form guide AI Error]', err);
             box.innerHTML = `<div class="flash flash-error rc-error">AI analysis failed: ${esc(err.message)}</div>`;
         } finally {
-            btn.disabled = false;
+            Puntino.busy(btn, false);
         }
     }
 

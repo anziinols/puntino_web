@@ -34,6 +34,10 @@ class Auth extends BaseController
             'role'     => $user['role'],
         ]);
 
+        // One CSRF token for the whole signed-in session (Config\Security: session storage, no per-request
+        // regeneration). Issued fresh here so a token seen before sign-in is never reused afterwards.
+        service('security')->generateHash();
+
         return redirect()->to(site_url('dashboard'));
     }
 

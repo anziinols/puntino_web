@@ -1,0 +1,114 @@
+/**
+ * App-wide AJAX for forms, loaded once in the layout <head>.
+ *
+ * Every POST form is sent with fetch instead of a full page submit. The server code
+ * stays the same: controllers still redirect with flash messages, fetch follows the
+ * redirect, and the page it lands on replaces the current <body> without a reload.
+ * The clicked submit button shows a spinner until the reply arrives.
+ *
+ * Opt a form out with data-no-ajax. Page scripts can use window.Puntino.busy(btn, on)
+ * for their own buttons and Puntino.csrfHeaders() for their own fetch calls.
+ */
+(() => {
+    const csrfMeta = () => document.querySelector('meta[name="X-CSRF-TOKEN"]');
+
+    const Puntino = window.Puntino = {
+        // One CSRF token per session (Config\Security): read it from the layout's meta tag
+        csrfHeaders() {
+            const meta = csrfMeta();
+            return meta ? { 'X-CSRF-TOKEN': meta.content } : {};
+        },
+
+        busy(btn, on) {
+            if (!btn) return;
+            btn.classList.toggle('is-busy', on);
+            btn.disabled = on;
+            on ? btn.setAttribute('aria-busy', 'true') : btn.removeAttribute('aria-busy');
+        },
+
+        showError(message) {
+            const page = document.querySelector('main.page');
+            if (!page) return alert(message);
+            page.querySelector('.flash-ajax')?.remove();
+            const box = document.createElement('div');
+            box.className = 'flash flash-error flash-ajax';
+            box.setAttribute('role', 'alert');
+            box.textContent = message;
+            page.prepend(box);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+    };
+
+    // Replace the page with the HTML the server answered with, running its scripts again
+    function swapPage(html, url) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const meta = doc.querySelector('meta[name="X-CSRF-TOKEN"]');
+        if (meta && csrfMeta()) csrfMeta().content = meta.content; // sign-in and sign-out issue a new token
+
+        document.title = doc.title;
+        document.body.className = doc.body.className;
+        document.body.replaceChildren(...doc.body.childNodes);
+        document.body.querySelectorAll('script').forEach(old => {
+            const s = document.createElement('script');
+            [...old.attributes].forEach(a => s.setAttribute(a.name, a.value));
+            s.async = false; // keep document order
+            s.textContent = old.textContent;
+            old.replaceWith(s);
+        });
+
+        if (url && url !== location.href) history.pushState({ ajax: true }, '', url);
+        window.scrollTo(0, 0);
+    }
+
+    // The URL changed under a swapped page: let the browser load the real one
+    window.addEventListener('popstate', e => { if (e.state?.ajax || document.body.dataset.ajaxed) location.reload(); });
+
+    document.addEventListener('submit', async e => {
+        const form = e.target;
+        if (e.defaultPrevented || form.hasAttribute('data-no-ajax') || form.method !== 'post'
+            || (form.target && form.target !== '_self')) return;
+
+        e.preventDefault();
+        if (form.dataset.sending) return; // double-click guard
+
+        const btn = e.submitter || form.querySelector('[type="submit"]');
+        const body = new FormData(form);
+        if (e.submitter?.name) body.append(e.submitter.name, e.submitter.value);
+
+        form.dataset.sending = '1';
+        Puntino.busy(btn, true);
+
+        try {
+            const res = await fetch(form.action, {
+                method: 'POST',
+                body,
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest', ...Puntino.csrfHeaders() },
+            });
+
+            if ((res.headers.get('Content-Type') || '').includes('application/json')) {
+                const data = await res.json();
+                if (data.redirect) { location.href = data.redirect; return; }
+                if (!res.ok) throw new Error(data.message || data.error || `HTTP ${res.status}`);
+                return;
+            }
+            if (!res.ok) {
+                throw new Error(res.status === 403
+                    ? 'Your session has expired or the security token is invalid. Reload the page and try again.'
+                    : `The request failed (HTTP ${res.status}). Reload the page and try again.`);
+            }
+
+            swapPage(await res.text(), res.url);
+            document.body.dataset.ajaxed = '1';
+        } catch (err) {
+            console.error('[Puntino Error]', err);
+            Puntino.showError(err.message || 'The request failed. Check your connection and try again.');
+        } finally {
+            // Still on screen only when the page was not replaced
+            if (document.contains(form)) {
+                delete form.dataset.sending;
+                Puntino.busy(btn, false);
+            }
+        }
+    });
+})();

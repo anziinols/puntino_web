@@ -150,7 +150,7 @@
 
     async function fetchData() {
         const source = apiSelect.value;
-        fetchBtn.disabled = true;
+        Puntino.busy(fetchBtn, true);
         status.textContent = 'Fetching…';
         results.innerHTML = '<p class="rc-empty">Loading…</p>';
         filterBox.value = '';
@@ -175,7 +175,7 @@
             console.error('[Racing Error]', err);
             showError(err.message);
         } finally {
-            fetchBtn.disabled = false;
+            Puntino.busy(fetchBtn, false);
         }
     }
 
