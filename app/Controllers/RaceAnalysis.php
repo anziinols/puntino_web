@@ -53,6 +53,32 @@ class RaceAnalysis extends BaseController
     }
 
     /**
+     * GET racing/ai-analysis/saved?source=&race=
+     * The signed-in user's saved analysis for a race, in the same shape create() returns, or null.
+     */
+    public function show()
+    {
+        $source = (string) $this->request->getGet('source');
+        $race   = (string) $this->request->getGet('race');
+
+        if (! in_array($source, ['ladbrokes', 'pmu'], true) || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $race)) {
+            return $this->reply(422, ['error' => 'Unknown race.']);
+        }
+
+        $row = (new RaceAnalysisModel())->findFor((string) session()->get('user_id'), $source, $race);
+
+        return $this->reply(200, ['saved' => $row === null ? null : [
+            'analysis'    => json_decode($row['analysis'], true),
+            'model'       => $row['model'],
+            'race'        => (string) $row['race_title'],
+            'generatedAt' => date('c', strtotime($row['generated_at'])),
+            'savedAt'     => date('c', strtotime($row['updated_at'] ?? $row['created_at'])),
+            'cached'      => false,
+            'saved'       => true,
+        ]]);
+    }
+
+    /**
      * POST racing/ai-analysis/save  (JSON: source, race, date)
      * Keeps the analysis currently shown for the race in race_analyses, replacing an earlier save.
      * The analysis is read from the server-side cache, never from the request body.

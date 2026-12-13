@@ -1225,6 +1225,7 @@ button.is-busy::before {
 .ai-actions { margin-left: auto; display: flex; gap: 8px; }
 .ai-rerun, .ai-save { padding: 6px 12px; font-size: .85rem; }
 .ai-save:disabled:not(.is-busy) { opacity: .7; filter: none; cursor: default; }
+.ai-saved-badge { background: rgba(15, 165, 82, .16); border: 1px solid rgba(15, 165, 82, .45); color: #BFF0D2; }
 .ai-note { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: rgba(255, 255, 255, .05); color: var(--text-muted); font-size: .88rem; }
 .ai-summary { margin: 0 0 16px; line-height: 1.6; }
 
