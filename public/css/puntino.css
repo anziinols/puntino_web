@@ -867,6 +867,31 @@ h1 {
 
 .racing .rc-table tbody tr { transition: background .15s; }
 
+/* Saved-AI-analysis marker */
+.rc-c-ai { white-space: nowrap; }
+.rc-ai {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: .76rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+}
+.rc-ai svg { width: 12px; height: 12px; fill: currentColor; }
+.rc-ai-on  { background: rgba(233, 185, 73, .18); border: 1px solid rgba(233, 185, 73, .55); color: var(--gold-light); }
+.rc-ai-off { border: 1px dashed rgba(255, 255, 255, .18); color: rgba(169, 194, 177, .7); font-weight: 600; }
+.rc-ai-more {
+    margin-left: 6px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(233, 185, 73, .1);
+    color: var(--gold);
+    font-size: .72rem;
+    font-weight: 700;
+}
+
 @media (max-width: 700px) {
     .page { padding: 20px 16px 48px; }
 
@@ -912,7 +937,7 @@ h1 {
         grid-template-areas:
             "course course time"
             "type   country race"
-            "status links  go";
+            "status ai     go";
         align-items: center;
         gap: 6px 10px;
         padding: 14px 16px;
@@ -929,7 +954,9 @@ h1 {
     .racing .rc-table .rc-c-country { grid-area: country; font-size: .82rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .racing .rc-table .rc-c-race { grid-area: race; max-width: 48vw; overflow: hidden; text-overflow: ellipsis; text-align: right; font-size: .88rem; font-weight: 600; white-space: nowrap; }
     .racing .rc-table .rc-c-status { grid-area: status; }
-    .racing .rc-table .rc-links { grid-area: links; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem; }
+    /* AI marker (Ladbrokes/PMU) and external links (Racing and Sports) never share a row */
+    .racing .rc-table .rc-c-ai { grid-area: ai; }
+    .racing .rc-table .rc-links { grid-area: ai; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem; }
     .racing .rc-table .rc-go { grid-area: go; }
     .racing .rc-table .rc-go:empty { display: none; }
     .racing .rc-table .rc-c-race .muted-cell { font-weight: 500; }

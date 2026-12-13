@@ -80,6 +80,28 @@ class RaceAnalysis extends BaseController
     }
 
     /**
+     * GET racing/ai-analysis/saved-ids?source=&date=
+     * Ids of the races the signed-in user has saved an analysis for around that date, so the
+     * dashboard can mark them.
+     */
+    public function savedIds()
+    {
+        $source = (string) $this->request->getGet('source');
+        $date   = (string) $this->request->getGet('date');
+
+        if (! in_array($source, ['ladbrokes', 'pmu'], true)) {
+            return $this->reply(422, ['error' => 'Unknown source.']);
+        }
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || strtotime($date) === false) {
+            $date = date('Y-m-d');
+        }
+
+        $ids = (new RaceAnalysisModel())->savedRaceIds((string) session()->get('user_id'), $source, $date);
+
+        return $this->reply(200, ['ids' => $ids]);
+    }
+
+    /**
      * POST racing/ai-analysis/save  (JSON: source, race, date)
      * Keeps the analysis currently shown for the race in race_analyses, replacing an earlier save.
      * The analysis is read from the server-side cache, never from the request body.

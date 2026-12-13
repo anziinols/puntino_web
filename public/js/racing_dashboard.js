@@ -9,6 +9,7 @@
 
     const FEED_URL = root.dataset.feedUrl;
     const FORM_URL = root.dataset.formUrl;
+    const AI_IDS_URL = root.dataset.aiSavedIdsUrl;
     const RAS_BASE = 'https://www.racingandsports.com.au';
     const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
     const DONE_STATUS = /final|closed|abandon|resulted|interrupted|arriv|fin_course|annul/i;
@@ -159,6 +160,7 @@
         }
 
         renderFeed(source, meetings, date);
+        loadAiSaved(source, date);
         status.textContent = notes.length ? `Partly loaded (${notes.length} type failed)` : 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         if (notes.length) results.insertAdjacentHTML('afterbegin', `<div class="flash flash-error rc-error">${esc(notes.join('\n'))}</div>`);
     }
@@ -169,6 +171,7 @@
         status.textContent = 'Fetching…';
         results.innerHTML = '<p class="rc-empty">Loading…</p>';
         filterBox.value = '';
+        ai = { source: null, date: null, ids: null }; // only Ladbrokes and PMU races can be analysed
 
         try {
             if (source === 'ladbrokes' || source === 'pmu') {
@@ -282,6 +285,7 @@
                 badge: resultBadge(r.status),
                 href: formHref(r.id),
                 links: '',
+                aiId: r.id,
             }));
 
             return {
@@ -294,6 +298,8 @@
                 startMs: next?.start ? Date.parse(next.start) : NaN,
                 badge,
                 links: '',
+                aiId: next?.id ?? '',                       // the race the row opens
+                aiMeeting: races.map(r => r.id).filter(Boolean), // every race at the meeting
             };
         });
         setData(rows, done);
@@ -305,6 +311,46 @@
         if (/closed/i.test(status)) return '<span class="badge rc-b-closed">Awaiting result</span>';
         return '<span class="badge rc-b-results">Final</span>';
     }
+
+    // --- Saved AI analyses: which races the user has kept an analysis for ---
+    let ai = { source: null, date: null, ids: null }; // ids: Set once loaded, null while loading / failed
+
+    async function loadAiSaved(source = ai.source, date = ai.date) {
+        if (!AI_IDS_URL || !source) return;
+        ai = { source, date, ids: null };
+        try {
+            const res = await fetch(`${AI_IDS_URL}?${new URLSearchParams({ source, date })}`, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            const payload = await res.json();
+            if (!res.ok || payload.error) throw new Error(payload.error || `HTTP ${res.status}`);
+            if (ai.source !== source) return; // the user switched source meanwhile
+            ai.ids = new Set((payload.ids || []).map(String));
+        } catch (err) {
+            console.warn('[Saved AI analyses]', err);
+        }
+        paintAi();
+    }
+
+    function paintAi() {
+        results.querySelectorAll('td[data-ai-id]').forEach(td => {
+            if (!ai.ids) { td.innerHTML = ''; return; }
+            const id = td.dataset.aiId;
+            const others = (td.dataset.aiMeeting || '').split(',').filter(x => x && x !== id && ai.ids.has(x)).length;
+            const main = !id ? ''
+                : ai.ids.has(id)
+                    ? '<span class="rc-ai rc-ai-on" title="You have a saved AI analysis for this race">'
+                        + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>AI saved</span>'
+                    : '<span class="rc-ai rc-ai-off" title="No saved AI analysis for this race">No AI</span>';
+            const more = others
+                ? `<span class="rc-ai-more" title="${others} other race${others > 1 ? 's' : ''} at this meeting ${others > 1 ? 'have' : 'has'} a saved AI analysis">+${others}</span>`
+                : '';
+            td.innerHTML = main + more;
+        });
+    }
+
+    // Coming back from the form guide (browser back) shows the page from cache: refresh the marks
+    window.addEventListener('pageshow', e => { if (e.persisted) loadAiSaved(); });
 
     // --- Upcoming / Results tabs ---
     let view = 'upcoming';
@@ -354,6 +400,8 @@
         };
 
         const hasLinks = rows.some(r => r.links);
+        const hasAi = rows.some(r => 'aiId' in r); // Ladbrokes / PMU only
+        const aiCell = r => `<td class="rc-c-ai" data-ai-id="${esc(r.aiId ?? '')}"${r.aiMeeting ? ` data-ai-meeting="${esc(r.aiMeeting.join(','))}"` : ''}></td>`;
         const go = isResults ? 'Result' : 'Form';
         const body = rows.map(r => `<tr data-disc="${esc(r.disc)}" data-search="${esc((r.country + ' ' + r.course).toLowerCase())}"${r.href ? ` data-href="${esc(r.href)}" class="rc-row-link" tabindex="0" title="Open the ${isResults ? 'result' : 'form guide'} for ${esc(r.course)}"` : ''}>
                 <td class="rc-c-type"><span class="rc-type rc-type-${esc(r.disc)}">${esc(TYPE_LABEL[r.disc] || r.disc)}</span></td>
@@ -362,6 +410,7 @@
                 <td class="rc-c-race${isResults ? '' : ' num'}">${r.race}</td>
                 <td class="rc-c-time num">${isResults ? timeCell(r) : countdownCell(r.startMs)}</td>
                 <td class="rc-c-status">${r.badge}</td>
+                ${hasAi ? aiCell(r) : ''}
                 ${hasLinks ? `<td class="rc-links">${r.links}</td>` : ''}
                 <td class="rc-go">${r.href ? `${go} <span aria-hidden="true">→</span>` : ''}</td>
             </tr>`).join('');
@@ -371,7 +420,7 @@
             : `
             <h2 class="rc-title">${isResults ? 'Finished races' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
             <div class="table-wrap"><table class="table rc-table">
-                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${hasLinks ? '<th>Links</th>' : ''}<th><span class="sr-only">${go}</span></th></tr></thead>
+                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${hasAi ? '<th>AI</th>' : ''}${hasLinks ? '<th>Links</th>' : ''}<th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
             </table></div>
             <p id="noTypes" class="rc-empty" hidden>Nothing to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;
@@ -384,6 +433,7 @@
             el.closest('label').hidden = !counts[el.dataset.n];
         });
         applyTypeFilter();
+        paintAi();
     }
 
     // --- Render: Betfair ---

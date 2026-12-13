@@ -5,7 +5,8 @@
 <?= $this->section('content') ?>
 <section class="panel racing" id="racing"
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
-         data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>">
+         data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>"
+         data-ai-saved-ids-url="<?= esc(site_url('racing/ai-analysis/saved-ids'), 'attr') ?>">
     <div class="panel-head db-head">
         <div>
             <p class="eyebrow"><span>Today's racing</span> <span id="todayLabel" class="db-date"></span></p>

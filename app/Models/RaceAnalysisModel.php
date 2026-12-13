@@ -26,6 +26,24 @@ class RaceAnalysisModel extends Model
     }
 
     /**
+     * Race ids the user has a saved analysis for, from one source, with a race date within a day
+     * of $date (the dashboard's local date can differ from the date the form guide saved under).
+     *
+     * @return list<string>
+     */
+    public function savedRaceIds(string $userId, string $source, string $date): array
+    {
+        $day  = strtotime($date);
+        $rows = $this->select('race_id')
+            ->where(['user_id' => $userId, 'source' => $source])
+            ->where('race_date >=', date('Y-m-d', strtotime('-1 day', $day)))
+            ->where('race_date <=', date('Y-m-d', strtotime('+1 day', $day)))
+            ->findAll();
+
+        return array_values(array_unique(array_map('strval', array_column($rows, 'race_id'))));
+    }
+
+    /**
      * Insert or replace the user's saved analysis for a race.
      *
      * @param array{analysis: array, model: string, tokens: int, cost: ?float, generatedAt: string, race: string} $result
