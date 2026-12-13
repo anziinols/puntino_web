@@ -12,14 +12,14 @@
          data-ai-reason="<?= esc($aiReason ?? '', 'attr') ?>">
 
     <a href="<?= site_url('dashboard') ?>" class="back">&larr; Today's racing</a>
-    <div class="panel-head">
+    <div class="panel-head fg-head">
         <div>
             <p class="eyebrow">Form guide</p>
             <h1 class="h-page">Read the form</h1>
         </div>
     </div>
 
-    <div class="rc-controls">
+    <div class="rc-controls fg-controls">
         <?php /* Opened from a dashboard record the source, date and type are fixed: keep the inputs for the script but hide them */ ?>
         <div class="fg-source-inputs"<?= $fromRecord ? ' hidden' : '' ?>>
             <div class="rc-source">

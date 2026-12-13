@@ -242,6 +242,14 @@
             </div>`;
     }
 
+    // Runner name, with the expand caret glued to its last word so it never wraps onto a line of its own
+    function horseName(name, caret) {
+        const n = esc(name);
+        if (!caret) return n;
+        const cut = n.lastIndexOf(' ') + 1;
+        return `${n.slice(0, cut)}<span class="nowrap">${n.slice(cut)}&nbsp;<span class="fg-caret">▸</span></span>`;
+    }
+
     function renderRace(area, r) {
         const resulted = runners => runners.some(x => x.position);
         let runners = r.runners || [];
@@ -265,17 +273,25 @@
                     <td class="num">${esc(p.place)}${p.field ? '/' + esc(p.field) : ''}</td></tr>`).join('')}</tbody></table></div>`);
 
             const detail = parts.length ? `<tr class="fg-detail" id="d${i}" hidden><td colspan="${cols}">${parts.join('')}</td></tr>` : '';
+            // Phones hide the barrier / form / weight / jockey / trainer columns and show them here, under the name
+            const meta = [
+                hasBarrier && x.barrier != null && x.barrier !== '' ? `<span><i>Bar</i> ${esc(x.barrier)}</span>` : '',
+                x.weight ? `<span><i>Wt</i> ${esc(x.weight)}</span>` : '',
+                x.form ? `<span class="fg-form">${esc(x.form)}</span>` : '',
+            ].filter(Boolean).join('');
+            const people = [x.jockey ? `<span><i>J</i> ${esc(x.jockey)}</span>` : '', x.trainer ? `<span><i>T</i> ${esc(x.trainer)}</span>` : ''].join('');
+            const metaSm = meta || people ? `<div class="fg-meta-sm">${meta ? `<div>${meta}</div>` : ''}${people ? `<div>${people}</div>` : ''}</div>` : '';
             return `<tr class="fg-runner${x.scratched ? ' scratched' : ''}${parts.length ? ' has-detail' : ''}${x.position && x.position <= 3 ? ' fg-top fg-top-' + x.position : ''}" data-detail="${parts.length ? 'd' + i : ''}"${parts.length ? ' tabindex="0" aria-expanded="false"' : ''}>
                     ${isResulted ? `<td class="num fg-fin">${x.position ? esc(ordinal(x.position)) : (x.scratched ? 'Scr' : '—')}</td>` : ''}
-                    <td class="num">${esc(x.number)}</td>
-                    <td>${silk ? `<img class="fg-silk" src="${esc(silk)}" alt="" loading="lazy">` : ''}</td>
-                    <td><span class="fg-horse">${esc(x.name)}</span>${parts.length ? ' <span class="fg-caret">▸</span>' : ''}
-                        <div class="fg-sub">${esc([x.age && x.age + 'yo', x.sex].filter(Boolean).join(' '))}</div></td>
-                    ${hasBarrier ? `<td class="num">${esc(x.barrier ?? '')}</td>` : ''}
-                    <td class="fg-form">${esc(x.form || '—')}</td>
+                    <td class="num fg-c-num">${esc(x.number)}</td>
+                    <td class="fg-c-silk">${silk ? `<img class="fg-silk" src="${esc(silk)}" alt="" loading="lazy">` : ''}</td>
+                    <td class="fg-c-runner"><span class="fg-horse">${horseName(x.name, parts.length > 0)}</span>
+                        <div class="fg-sub">${esc([x.age && x.age + 'yo', x.sex].filter(Boolean).join(' '))}</div>${metaSm}</td>
+                    ${hasBarrier ? `<td class="num fg-hide-m">${esc(x.barrier ?? '')}</td>` : ''}
+                    <td class="fg-form fg-hide-m">${esc(x.form || '—')}</td>
                     <td class="hide-sm">${esc(x.jockey)}</td>
                     <td class="hide-sm">${esc(x.trainer)}</td>
-                    <td class="num">${esc(x.weight)}</td>
+                    <td class="num fg-hide-m">${esc(x.weight)}</td>
                     ${hasOdds ? `<td class="num fg-odds">${x.odds != null ? Number(x.odds).toFixed(2) : '—'}</td>` : ''}
                 </tr>${detail}`;
         }).join('');
@@ -297,10 +313,10 @@
             ${resultBlock(r, runners)}
             <div id="aiArea" aria-live="polite"></div>
             ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
-            <p class="fg-hint">${isResulted ? 'Runners in finishing order. ' : ''}Click a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
-            <div class="table-wrap"><table class="table">
-                <thead><tr>${isResulted ? '<th class="num">Fin</th>' : ''}<th class="num">#</th><th></th><th>Runner</th>${hasBarrier ? '<th class="num">Bar</th>' : ''}
-                    <th>Form</th><th class="hide-sm">Jockey</th><th class="hide-sm">Trainer</th><th class="num">Wt</th>${hasOdds ? '<th class="num">Odds</th>' : ''}</tr></thead>
+            <p class="fg-hint">${isResulted ? 'Runners in finishing order. ' : ''}Select a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
+            <div class="table-wrap"><table class="table fg-runners">
+                <thead><tr>${isResulted ? '<th class="num">Fin</th>' : ''}<th class="num">#</th><th><span class="sr-only">Silk</span></th><th>Runner</th>${hasBarrier ? '<th class="num fg-hide-m">Bar</th>' : ''}
+                    <th class="fg-hide-m">Form</th><th class="hide-sm">Jockey</th><th class="hide-sm">Trainer</th><th class="num fg-hide-m">Wt</th>${hasOdds ? '<th class="num">Odds</th>' : ''}</tr></thead>
                 <tbody>${rows || `<tr><td colspan="${cols}" class="muted-cell">No runners</td></tr>`}</tbody>
             </table></div>`;
 

@@ -1194,6 +1194,107 @@ h1 {
     .fg-meeting { min-width: 0; width: 100%; }
 }
 
+/* Form guide: desktop polish */
+.fg-controls { background: linear-gradient(180deg, rgba(233, 185, 73, .06), rgba(255, 255, 255, .02)); }
+.fg-meta-sm { display: none; }
+/* width:0 + min-width:100% keeps an opened runner's recent-runs table from widening the runner
+   table: it takes the detail cell's width and scrolls sideways inside it if it needs more */
+.fg-recent { width: 0; min-width: 100%; }
+/* Ten columns: tighter padding, and long jockey / trainer names wrap rather than push Odds off screen */
+.fg-runners th, .fg-runners td { padding-left: 12px; padding-right: 12px; }
+.fg-runners td.hide-sm { white-space: normal; min-width: 90px; }
+
+/* Form guide: phones */
+@media (max-width: 700px) {
+    .fg-head { margin-bottom: 16px; }
+    .fg-head .eyebrow { margin-bottom: 8px; font-size: .72rem; }
+    .fg-head .h-page { font-size: 1.6rem; }
+
+    /* Controls: a two-column grid that can never be wider than the card
+       (wide items span both columns; Refresh sits beside the meeting picker, race type beside the date) */
+    .fg-controls {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 14px;
+        padding: 14px;
+    }
+    .fg-controls > *, .fg-source-inputs > * { min-width: 0; }
+    .fg-controls .rc-source { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .fg-controls .fg-source-summary,
+    .fg-controls .rc-status { grid-column: 1 / -1; }
+    /* Date and race type share a row in equal halves; the date takes the row when the type is hidden */
+    .fg-controls #date { grid-column: 1; width: 100%; }
+    .fg-controls #category { grid-column: 2 / -1; width: 100%; }
+    .fg-controls #date:has(+ #category[hidden]) { grid-column: 1 / -1; }
+    /* Meeting picker fills the row; only Refresh sizes the last column */
+    .fg-controls .fg-meeting { grid-column: 1 / 3; width: 100%; }
+    .fg-controls #reloadBtn { grid-column: 3; min-height: 44px; padding: 0 14px; white-space: nowrap; }
+    .fg-controls select, .fg-controls .rc-input { min-height: 44px; font-size: 1rem; }
+    .fg-controls .fg-source-summary { justify-self: start; max-width: 100%; font-size: .85rem; }
+    .fg-controls .rc-status { margin: 0; font-size: .8rem; }
+    .fg-note { margin: 0 0 16px; font-size: .82rem; }
+
+    /* Meeting header and race picker */
+    .fg-meeting-head { gap: 4px 12px; margin-bottom: 12px; }
+    .fg-meeting-head strong { flex-basis: 100%; font-size: 1.3rem; line-height: 1.2; }
+    .fg-meeting-head .muted-cell, .fg-next { font-size: .88rem; }
+    .fg-races { gap: 6px; margin-bottom: 18px; }
+    .fg-races .fg-label { flex-basis: 100%; margin: 0 0 2px; }
+    .fg-race { min-width: 44px; min-height: 40px; padding: 8px 10px; }
+
+    /* Race header: AI button full width under the title */
+    .fg-race-head h2 { font-size: 1.12rem; line-height: 1.3; }
+    .fg-race-title .btn-ai { width: 100%; justify-content: center; min-height: 44px; }
+    .fg-chip { font-size: .78rem; }
+    .fg-comment { padding: 10px 12px; font-size: .88rem; }
+
+    /* Runner table: only Fin, #, silk, runner and odds; the rest moves under the name */
+    .fg-runners .fg-hide-m { display: none; }
+    .fg-runners th, .fg-runners td { padding: 11px 8px; }
+    .fg-runners th:first-child, .fg-runners td:first-child { padding-left: 12px; }
+    .fg-runners th:last-child, .fg-runners td:last-child { padding-right: 12px; }
+    .fg-runners .fg-c-silk { padding-left: 2px; padding-right: 2px; }
+    .fg-runners .fg-silk { width: 26px; height: 26px; }
+    .fg-runners .fg-c-runner { width: 100%; white-space: normal; }
+    .fg-runners .fg-runner td { vertical-align: top; }
+    .fg-runners .fg-runner td.num { padding-top: 13px; }
+    .fg-runners .fg-runner .fg-c-silk { padding-top: 9px; }
+    .fg-runners .fg-horse { overflow-wrap: anywhere; }
+    .fg-meta-sm { display: grid; gap: 2px; margin-top: 5px; color: var(--text-muted); font-size: .78rem; line-height: 1.4; }
+    .fg-meta-sm div { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+    .fg-meta-sm i { color: rgba(169, 194, 177, .65); font-style: normal; font-weight: 600; }
+    .fg-meta-sm .fg-form { font-size: .76rem; }
+    .fg-runner.scratched .fg-meta-sm { text-decoration: none; }
+
+    .table tr.fg-detail td { padding: 12px 12px 14px; }
+    .fg-recent .table th, .fg-recent .table td { padding: 6px 8px; font-size: .76rem; }
+    .fg-recent .table td { white-space: normal; }
+
+    /* Result */
+    .fg-result { padding: 14px; }
+    .fg-podium { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .fg-place { padding: 10px 12px; column-gap: 10px; }
+    .fg-pos { min-width: 38px; font-size: 1.1rem; }
+    .fg-dividends .table th, .fg-dividends .table td { padding: 8px 10px; }
+
+    /* AI panel */
+    .ai-panel { margin: 14px 0; padding: 16px 14px; }
+    .ai-head h3 { font-size: 1.05rem; }
+    .ai-actions { margin-left: 0; width: 100%; }
+    .ai-actions button { flex: 1; min-height: 40px; }
+    .ai-pick { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; padding: 10px 12px; }
+    .ai-rank { width: 28px; height: 28px; }
+    .ai-specials, .ai-lists { grid-template-columns: minmax(0, 1fr); }
+
+    .fg-viewer { height: 70vh; }
+}
+
+@media (max-width: 400px) {
+    .fg-controls #date, .fg-controls #category { grid-column: 1 / -1; }
+}
+
 @media (max-width: 640px) {
     .rc-status { margin-left: 0; width: 100%; }
     .rc-filter { min-width: 0; width: 100%; }
