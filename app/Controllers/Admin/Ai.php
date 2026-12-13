@@ -267,7 +267,7 @@ class Ai extends BaseController
         $feature = (string) $this->request->getPost('feature');
         $prompt  = trim((string) $this->request->getPost('prompt'));
 
-        if (! isset(config('Ai')->features[$feature])) {
+        if (! isset(config('Ai')->features[$feature]) || service('aiSettings')->isDecision($feature)) {
             return $this->back('error', 'Unknown AI feature.');
         }
 

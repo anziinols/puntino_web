@@ -22,21 +22,32 @@ class OpenRouterService
     ) {
     }
 
-    /** Text model catalogue, sorted by name. The key is optional for this endpoint. */
+    /**
+     * Model catalogue, sorted by name: text (chat) models plus decision models such as TypeSafe Jev.
+     * OpenRouter's /models lists text models only; decision models need ?output_modalities=decisions.
+     * Each entry has 'type' => 'text' | 'decision'. The key is optional for these endpoints.
+     */
     public function models(): array
     {
-        $data   = $this->request('GET', 'models', $this->keys->key(), null, false);
+        $key  = $this->keys->key();
+        $text = $this->request('GET', 'models', $key, null, false)['data'] ?? [];
+        // Some decision models serve only /alpha/extractions: keep the ones that answer decisions
+        $decision = array_filter(
+            $this->request('GET', 'models?output_modalities=decisions', $key, null, false)['data'] ?? [],
+            static fn ($m) => in_array('/api/alpha/decisions', (array) ($m['endpoints'] ?? ['/api/alpha/decisions']), true),
+        );
         $models = [];
 
-        foreach ($data['data'] ?? [] as $m) {
+        foreach ([...array_map(static fn ($m) => [$m, 'text'], $text), ...array_map(static fn ($m) => [$m, 'decision'], $decision)] as [$m, $type]) {
             $id = (string) ($m['id'] ?? '');
 
-            if ($id === '' || strlen($id) > 200 || ! preg_match(AiSettingsService::MODEL_PATTERN, $id)) {
+            if ($id === '' || strlen($id) > 200 || ! preg_match(AiSettingsService::MODEL_PATTERN, $id) || isset($models[$id])) {
                 continue;
             }
 
-            $models[] = [
+            $models[$id] = [
                 'id'               => $id,
+                'type'             => $type,
                 'name'             => mb_substr((string) ($m['name'] ?? $id), 0, 150),
                 'context_length'   => (int) ($m['context_length'] ?? 0),
                 'prompt_price'     => self::price($m['pricing']['prompt'] ?? null),
@@ -45,6 +56,7 @@ class OpenRouterService
             ];
         }
 
+        $models = array_values($models);
         usort($models, static fn ($a, $b) => strcasecmp($a['name'], $b['name']));
 
         return $models;
@@ -84,6 +96,37 @@ class OpenRouterService
         ];
     }
 
+    /**
+     * One call to the Decisions API with a decision model (e.g. TypeSafe Jev). The model answers typed
+     * questions (choice, noul, score) about $state with probabilities, not text.
+     *
+     * @param array $questions keyed by name, e.g. ['winner' => ['type' => 'choice', 'instructions' => ..., 'criteria' => [...]]]
+     *
+     * @return array{answers: array, model: string, usage: array, id: string}
+     */
+    public function decide(string $feature, array $state, array $questions): array
+    {
+        $model = $this->settings->modelFor($feature);
+
+        if ($model === null) {
+            throw new RuntimeException('No decision model is chosen yet. An admin can pick one under System → AI.');
+        }
+
+        $data = $this->request('POST', config('Ai')->decisionsUrl, $this->keys->key(), ['model' => $model, 'state' => $state, 'questions' => $questions]);
+
+        if (! is_array($data['answers'] ?? null)) {
+            throw new RuntimeException('The decision model returned no answers.');
+        }
+
+        return [
+            'answers' => $data['answers'],
+            'model'   => (string) ($data['model'] ?? $model),
+            'usage'   => (array) ($data['usage'] ?? []),
+            'id'      => (string) ($data['id'] ?? ''),
+        ];
+    }
+
+    /** $path is relative to Config\Ai::$baseUrl, or an absolute URL. */
     private function request(string $method, string $path, ?string $key, ?array $body = null, bool $keyRequired = true): array
     {
         if ($keyRequired && $key === null) {

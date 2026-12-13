@@ -15,6 +15,8 @@ $describe = static function (array $m): string {
         $parts[] = 'variable price';
     } elseif ($m['prompt_price'] == 0 && $m['completion_price'] == 0) {
         $parts[] = 'Free';
+    } elseif (($m['type'] ?? 'text') === 'decision') {
+        $parts[] = '$' . round($m['prompt_price'] * 1e6, 3) . ' per 1M in';
     } else {
         $parts[] = '$' . round($m['prompt_price'] * 1e6, 3) . ' in / $' . round($m['completion_price'] * 1e6, 3) . ' out per 1M';
     }
@@ -26,7 +28,11 @@ $describe = static function (array $m): string {
     return implode(' · ', $parts);
 };
 $catalogIds  = array_column($catalog, 'id');
-$providers   = count(array_unique(array_map(static fn ($id) => strtok($id, '/'), $catalogIds)));
+$providers   = count(array_unique(array_map(static fn ($id) => strtok(ltrim($id, '~'), '/'), $catalogIds)));
+// Chat and decision models go to different APIs, so each feature only offers its own kind
+$isDecision     = static fn (string $key): bool => ($features[$key]['type'] ?? '') === 'decision';
+$decisionModels = array_values(array_filter($catalog, static fn ($m) => ($m['type'] ?? 'text') === 'decision'));
+$textModels     = array_values(array_filter($catalog, static fn ($m) => ($m['type'] ?? 'text') !== 'decision'));
 $ready       = $hasKey && isset($models['default']);
 ?>
 
@@ -72,11 +78,11 @@ $ready       = $hasKey && isset($models['default']);
                             <div class="fg-sub"><?= $s['custom'] ? 'Custom prompt' : 'Default prompt' ?></div>
                         </td>
                         <td class="muted-cell"><?= esc($features[$key]['where'] ?? '—') ?></td>
-                        <td class="mono"><?= esc($s['model'] ?? 'not set') ?><?= isset($models[$key]) ? '' : ' <span class="fg-sub">(default)</span>' ?></td>
+                        <td class="mono"><?= esc($s['model'] ?? 'not set') ?><?= isset($models[$key]) || $s['model'] === null ? '' : ' <span class="fg-sub">(default)</span>' ?></td>
                         <td>
                             <?php if (! $s['enabled']): ?>
                                 <span class="badge badge-pending">Off</span>
-                            <?php elseif ($ready): ?>
+                            <?php elseif ($ready && $s['model'] !== null): ?>
                                 <span class="badge badge-success">On</span>
                             <?php else: ?>
                                 <span class="badge badge-error">Needs setup</span>
@@ -124,7 +130,7 @@ $ready       = $hasKey && isset($models['default']);
         <div class="sys-card">
             <h2>Available models</h2>
             <?php if ($catalog): ?>
-                <p class="note"><?= count($catalog) ?> text models from <?= $providers ?> providers, loaded <?= esc(date('d M Y, H:i', strtotime($catalogLoadedAt . ' UTC'))) ?>.</p>
+                <p class="note"><?= count($textModels) ?> text models and <?= count($decisionModels) ?> decision models from <?= $providers ?> providers, loaded <?= esc(date('d M Y, H:i', strtotime($catalogLoadedAt . ' UTC'))) ?>.</p>
             <?php else: ?>
                 <p class="note">No model list loaded. You can still type a model id such as <span class="mono">openai/gpt-4o-mini</span>.</p>
             <?php endif; ?>
@@ -149,9 +155,12 @@ $ready       = $hasKey && isset($models['default']);
                     </div>
                     <div>
                         <input type="text" id="model-<?= esc($key, 'attr') ?>" name="models[<?= esc($key, 'attr') ?>]" value="<?= esc($current) ?>"
-                               class="sys-input mono wide" list="ai-models" autocomplete="off" spellcheck="false"
-                               placeholder="<?= $key === 'default' ? 'author/model' : 'Use the default model (' . esc($models['default'] ?? 'not set') . ')' ?>"
+                               class="sys-input mono wide" list="<?= $isDecision($key) ? 'ai-decision-models' : 'ai-models' ?>" autocomplete="off" spellcheck="false"
+                               placeholder="<?= $key === 'default' ? 'author/model' : ($isDecision($key) ? 'Choose a decision model, e.g. ~typesafe/jev-latest' : 'Use the default model (' . esc($models['default'] ?? 'not set') . ')') ?>"
                                <?= $key === 'default' ? 'required' : '' ?>>
+                        <?php if ($isDecision($key)): ?>
+                            <p class="note">Decision models only<?= $catalog && ! $decisionModels ? ' — none loaded yet, click Reload models' : '' ?>. Leave empty to switch this feature off.</p>
+                        <?php endif; ?>
                         <?php if ($current !== '' && $catalog && ! in_array($current, $catalogIds, true)): ?>
                             <p class="field-warn"><?= esc($current) ?> is no longer listed by OpenRouter.</p>
                         <?php endif; ?>
@@ -159,7 +168,12 @@ $ready       = $hasKey && isset($models['default']);
                 </div>
             <?php endforeach; ?>
             <datalist id="ai-models">
-                <?php foreach ($catalog as $m): ?>
+                <?php foreach ($textModels as $m): ?>
+                    <option value="<?= esc($m['id']) ?>"><?= esc($describe($m)) ?></option>
+                <?php endforeach; ?>
+            </datalist>
+            <datalist id="ai-decision-models">
+                <?php foreach ($decisionModels as $m): ?>
                     <option value="<?= esc($m['id']) ?>"><?= esc($describe($m)) ?></option>
                 <?php endforeach; ?>
             </datalist>
@@ -176,6 +190,7 @@ $ready       = $hasKey && isset($models['default']);
                 <label>Feature
                     <select name="feature" class="sys-input">
                         <?php foreach ($features as $key => $feature): ?>
+                            <?php if ($isDecision($key)) continue; // the test console sends a chat prompt ?>
                             <option value="<?= esc($key) ?>" <?= ($test['feature'] ?? '') === $key ? 'selected' : '' ?>>
                                 <?= esc($feature['label']) ?> — <?= esc($models[$key] ?? $models['default'] ?? 'no model') ?>
                             </option>
