@@ -23,6 +23,9 @@
     const typeBoxes  = [...typeFilter.querySelectorAll('input[type=checkbox]')];
     const viewTabs   = document.getElementById('viewTabs');
 
+    const todayLabel = document.getElementById('todayLabel');
+    if (todayLabel) todayLabel.textContent = '· ' + new Date().toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+
     // Restore the user's race-type choice (per browser). The source always starts on the default (Ladbrokes).
     try {
         const saved = JSON.parse(localStorage.getItem('puntino_race_types') || 'null');
@@ -353,12 +356,12 @@
         const hasLinks = rows.some(r => r.links);
         const go = isResults ? 'Result' : 'Form';
         const body = rows.map(r => `<tr data-disc="${esc(r.disc)}" data-search="${esc((r.country + ' ' + r.course).toLowerCase())}"${r.href ? ` data-href="${esc(r.href)}" class="rc-row-link" tabindex="0" title="Open the ${isResults ? 'result' : 'form guide'} for ${esc(r.course)}"` : ''}>
-                <td><span class="rc-type rc-type-${esc(r.disc)}">${esc(TYPE_LABEL[r.disc] || r.disc)}</span></td>
-                <td>${esc(r.country)}</td>
+                <td class="rc-c-type"><span class="rc-type rc-type-${esc(r.disc)}">${esc(TYPE_LABEL[r.disc] || r.disc)}</span></td>
+                <td class="rc-c-country">${esc(r.country)}</td>
                 <td class="rc-course">${esc(r.course)}</td>
-                <td${isResults ? '' : ' class="num"'}>${r.race}</td>
-                <td class="num">${isResults ? timeCell(r) : countdownCell(r.startMs)}</td>
-                <td>${r.badge}</td>
+                <td class="rc-c-race${isResults ? '' : ' num'}">${r.race}</td>
+                <td class="rc-c-time num">${isResults ? timeCell(r) : countdownCell(r.startMs)}</td>
+                <td class="rc-c-status">${r.badge}</td>
                 ${hasLinks ? `<td class="rc-links">${r.links}</td>` : ''}
                 <td class="rc-go">${r.href ? `${go} <span aria-hidden="true">→</span>` : ''}</td>
             </tr>`).join('');
@@ -367,7 +370,7 @@
             ? `<p class="rc-empty">${isResults ? 'No races have finished yet today.' : 'No meetings returned for today.'}</p>`
             : `
             <h2 class="rc-title">${isResults ? 'Finished races' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
-            <div class="table-wrap"><table class="table">
+            <div class="table-wrap"><table class="table rc-table">
                 <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${hasLinks ? '<th>Links</th>' : ''}<th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
             </table></div>
@@ -414,7 +417,7 @@
                     <span class="badge rc-b-open">${esc(m.status || 'OPEN')}</span>
                     ${countdownCell(m.startTime ? Date.parse(m.startTime) : NaN)}
                 </div>
-                <div class="table-wrap"><table class="table">
+                <div class="table-wrap"><table class="table rc-runners">
                     <thead><tr><th>Runner</th><th class="num">Back</th><th class="num">Lay</th><th>Status</th></tr></thead>
                     <tbody>${runners || '<tr><td colspan="4" class="muted-cell">No runners</td></tr>'}</tbody>
                 </table></div>

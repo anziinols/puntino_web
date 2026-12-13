@@ -845,6 +845,114 @@ h1 {
 .rc-go { color: var(--text-muted); font-size: .85rem; font-weight: 600; text-align: right; }
 .rc-row-link:hover .rc-go, .rc-row-link:focus-visible .rc-go { color: var(--gold); }
 
+/* ---------- Dashboard: header, toolbar, responsive race list ---------- */
+.db-head { margin-bottom: 20px; }
+.db-date { color: var(--text-muted); letter-spacing: .12em; }
+.db-date:empty { display: none; }
+
+.db-controls { background: linear-gradient(180deg, rgba(233, 185, 73, .06), rgba(255, 255, 255, .02)); }
+.db-source select { min-width: 230px; }
+
+.db-fetch { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.db-fetch svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.db-fetch.is-busy svg { display: none; }
+
+.db-filter {
+    padding-left: 38px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A9C2B1' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 12px 50%;
+    background-size: 17px;
+}
+
+.racing .rc-table tbody tr { transition: background .15s; }
+
+@media (max-width: 700px) {
+    .page { padding: 20px 16px 48px; }
+
+    .db-head { margin-bottom: 16px; }
+    .db-head .eyebrow { margin-bottom: 8px; font-size: .72rem; }
+    .db-head .h-page { font-size: 1.6rem; }
+
+    /* Toolbar stacks: source + fetch on one row, then search, then scrollable type chips */
+    /* A one-column grid, not a wrapping column flexbox: a wrapping flex line grows to its widest
+       item (the unwrapped chip row), which pushed every control past the screen edge */
+    .db-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 18px; padding: 14px; }
+    .db-controls > * { min-width: 0; }
+    .db-source { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; }
+    .db-source label { grid-column: 1 / -1; }
+    .db-source select { min-width: 0; width: 100%; }
+    .db-fetch { justify-content: center; align-self: stretch; min-height: 44px; padding: 0 16px; }
+    .db-fetch-long { display: none; }
+
+    /* 16px+ text stops iOS zooming into the field; 44px touch targets */
+    .db-controls select, .db-filter { min-height: 44px; font-size: 1rem; }
+    .db-filter { width: 100%; min-width: 0; }
+
+    /* Chips wrap inside the card, never past its edge */
+    .racing .rc-types { flex-wrap: wrap; gap: 8px; }
+    .racing .rc-types label { flex: 0 1 auto; min-width: 0; gap: 6px; padding: 8px 12px; font-size: .86rem; }
+
+    .db-controls .rc-status { margin-left: 0; font-size: .8rem; }
+
+    /* Full-width segmented tabs */
+    .racing .rc-tabs { display: flex; width: 100%; margin-bottom: 16px; }
+    .racing .rc-tabs button { flex: 1; justify-content: center; padding: 11px 10px; }
+
+    .racing .rc-title { font-size: 1.05rem; margin-bottom: 10px; }
+
+    /* Race list: each table row becomes a card */
+    .racing .rc-table,
+    .racing .rc-table tbody { display: block; }
+    .racing .rc-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+    .racing .rc-table tr {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            "course course time"
+            "type   country race"
+            "status links  go";
+        align-items: center;
+        gap: 6px 10px;
+        padding: 14px 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, .07);
+    }
+    .racing .rc-table tbody tr:last-child { border-bottom: 0; }
+    .racing .rc-table tbody tr:hover { background: transparent; }
+    .racing .rc-table .rc-row-link:active { background: rgba(233, 185, 73, .08); }
+
+    .racing .rc-table td { padding: 0; border: 0; white-space: normal; background: none !important; }
+    .racing .rc-table .rc-course { grid-area: course; font-size: 1.05rem; line-height: 1.25; overflow-wrap: anywhere; }
+    .racing .rc-table .rc-c-time { grid-area: time; text-align: right; font-size: 1rem; }
+    .racing .rc-table .rc-c-type { grid-area: type; font-size: .82rem; color: var(--text-muted); white-space: nowrap; }
+    .racing .rc-table .rc-c-country { grid-area: country; font-size: .82rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .racing .rc-table .rc-c-race { grid-area: race; max-width: 48vw; overflow: hidden; text-overflow: ellipsis; text-align: right; font-size: .88rem; font-weight: 600; white-space: nowrap; }
+    .racing .rc-table .rc-c-status { grid-area: status; }
+    .racing .rc-table .rc-links { grid-area: links; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem; }
+    .racing .rc-table .rc-go { grid-area: go; }
+    .racing .rc-table .rc-go:empty { display: none; }
+    .racing .rc-table .rc-c-race .muted-cell { font-weight: 500; }
+    .racing .rc-table .ago { font-size: .95rem; }
+    .racing .rc-table .rc-off { font-size: .72rem; }
+
+    .racing .rc-go {
+        padding: 5px 11px;
+        border: 1px solid rgba(233, 185, 73, .35);
+        border-radius: 999px;
+        color: var(--gold);
+        font-size: .8rem;
+    }
+
+    /* Betfair markets */
+    .racing .rc-market-head { gap: 6px 10px; padding: 12px 14px; }
+    .racing .rc-market-head strong { flex-basis: 100%; }
+    .racing .rc-runners th, .racing .rc-runners td { padding: 10px 12px; }
+    .racing .rc-runners td:first-child { white-space: normal; }
+
+    .racing .rc-raw pre { max-height: 320px; font-size: .72rem; }
+}
+
 .sr-only {
     position: absolute;
     width: 1px;
