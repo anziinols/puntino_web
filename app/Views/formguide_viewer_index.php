@@ -7,6 +7,7 @@
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
          data-pdf-url="<?= esc(site_url('racing/formguide-pdf'), 'attr') ?>"
          data-ai-url="<?= esc(site_url('racing/ai-analysis'), 'attr') ?>"
+         data-ai-save-url="<?= esc(site_url('racing/ai-analysis/save'), 'attr') ?>"
          data-ai-reason="<?= esc($aiReason ?? '', 'attr') ?>">
 
     <a href="<?= site_url('dashboard') ?>" class="back">&larr; Today's racing</a>

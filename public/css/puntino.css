@@ -1222,7 +1222,9 @@ button.is-busy::before {
 
 .ai-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
 .ai-head h3 { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--gold-light); font-family: 'Outfit', system-ui, sans-serif; font-size: 1.15rem; }
-.ai-rerun { margin-left: auto; padding: 6px 12px; font-size: .85rem; }
+.ai-actions { margin-left: auto; display: flex; gap: 8px; }
+.ai-rerun, .ai-save { padding: 6px 12px; font-size: .85rem; }
+.ai-save:disabled:not(.is-busy) { opacity: .7; filter: none; cursor: default; }
 .ai-note { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: rgba(255, 255, 255, .05); color: var(--text-muted); font-size: .88rem; }
 .ai-summary { margin: 0 0 16px; line-height: 1.6; }
 

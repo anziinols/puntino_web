@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Libraries\RaceAnalysisService;
 use App\Models\AuditLogModel;
+use App\Models\RaceAnalysisModel;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -45,7 +46,45 @@ class RaceAnalysis extends BaseController
                 . ($result['cost'] !== null ? ', $' . $result['cost'] : '') . '.', $race);
         }
 
+        $saved = (new RaceAnalysisModel())->findFor((string) session()->get('user_id'), $source, $race);
+        $result['saved'] = $saved !== null && strtotime($saved['generated_at']) === strtotime($result['generatedAt']);
+
         return $this->reply(200, $result);
+    }
+
+    /**
+     * POST racing/ai-analysis/save  (JSON: source, race, date)
+     * Keeps the analysis currently shown for the race in race_analyses, replacing an earlier save.
+     * The analysis is read from the server-side cache, never from the request body.
+     */
+    public function save()
+    {
+        $in     = $this->request->getJSON(true) ?? [];
+        $source = (string) ($in['source'] ?? '');
+        $race   = (string) ($in['race'] ?? '');
+        $date   = (string) ($in['date'] ?? '');
+
+        if (! in_array($source, ['ladbrokes', 'pmu'], true) || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $race)) {
+            return $this->reply(422, ['error' => 'Unknown race.']);
+        }
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            $date = date('Y-m-d'); // same default RaceAnalysisService::analyse() applies
+        }
+
+        $result = (new RaceAnalysisService())->cachedResult($source, $race, $date);
+        if ($result === null) {
+            return $this->reply(409, ['error' => 'This analysis is no longer available to save. Run it again, then save.']);
+        }
+
+        try {
+            (new RaceAnalysisModel())->saveFor((string) session()->get('user_id'), $source, $race, $date, $result);
+        } catch (Throwable $e) {
+            log_message('error', 'Saving AI race analysis failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->reply(500, ['error' => 'The analysis could not be saved. Details are in the application log.']);
+        }
+
+        return $this->reply(200, ['message' => 'Analysis saved.', 'saved' => true]);
     }
 
     private function reply(int $status, array $body)

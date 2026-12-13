@@ -11,6 +11,7 @@
     const FEED_URL  = root.dataset.feedUrl;
     const PDF_URL   = root.dataset.pdfUrl;
     const AI_URL    = root.dataset.aiUrl;
+    const SAVE_URL  = root.dataset.aiSaveUrl;
     const AI_REASON = root.dataset.aiReason || ''; // empty = AI analysis available
     const RAS_BASE  = 'https://www.racingandsports.com.au';
     const MAX_RACES = 12; // RAS feed has no race count, so offer R1..R12
@@ -321,8 +322,20 @@
     // ================= AI analysis (feature: race_analysis) =================
     const AI_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
 
-    // The layout publishes the CSRF header name and token in a meta tag: one token per session
-    const csrfMeta = document.querySelector('meta[name="X-CSRF-TOKEN"]');
+    // POST JSON with the session's CSRF token (layout meta tag, see public/js/app.js)
+    async function postJson(url, payload) {
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest',
+                ...Puntino.csrfHeaders() },
+            body: JSON.stringify(payload),
+        });
+        let data;
+        try { data = await res.json(); }
+        catch { throw new Error(`The server returned HTTP ${res.status}. Your session may have expired — reload the page.`); }
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+    }
 
     async function runAnalysis(area, r, isResulted, force) {
         const box = area.querySelector('#aiArea');
@@ -331,27 +344,42 @@
         Puntino.busy(btn, true);
         box.innerHTML = `<div class="ai-panel ai-loading"><span class="ai-spinner" aria-hidden="true"></span>
             Analysing ${esc(r.title)}… this can take up to a minute.</div>`;
+        const race = { source: sourceSel.value, race: r.id, date: dateInput.value };
 
         try {
-            const res = await fetch(AI_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest',
-                    ...(csrfMeta ? { 'X-CSRF-TOKEN': csrfMeta.content } : {}) },
-                body: JSON.stringify({ source: sourceSel.value, race: r.id, date: dateInput.value, force }),
-            });
-            let data;
-            try { data = await res.json(); }
-            catch { throw new Error(`The server returned HTTP ${res.status}. Your session may have expired — reload the page.`); }
-            if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+            const data = await postJson(AI_URL, { ...race, force });
             if (!document.body.contains(box)) return;
             box.innerHTML = aiResult(data, isResulted);
-            box.querySelector('[data-ai-rerun]')?.addEventListener('click', () => runAnalysis(area, r, isResulted, true));
+            box.querySelector('[data-ai-rerun]')?.addEventListener('click', e => {
+                Puntino.busy(e.currentTarget, true);
+                runAnalysis(area, r, isResulted, true);
+            });
+            box.querySelector('[data-ai-save]')?.addEventListener('click', e => saveAnalysis(e.currentTarget, race));
         } catch (err) {
             console.error('[Form guide AI Error]', err);
             box.innerHTML = `<div class="flash flash-error rc-error">AI analysis failed: ${esc(err.message)}</div>`;
         } finally {
             Puntino.busy(btn, false);
         }
+    }
+
+    async function saveAnalysis(btn, race) {
+        Puntino.busy(btn, true);
+        try {
+            await postJson(SAVE_URL, race);
+            Puntino.busy(btn, false);
+            markSaved(btn);
+        } catch (err) {
+            console.error('[Form guide AI Error]', err);
+            Puntino.busy(btn, false);
+            Puntino.showError(`Could not save the analysis: ${err.message}`);
+        }
+    }
+
+    function markSaved(btn) {
+        btn.disabled = true;
+        btn.textContent = '✓ Saved';
+        btn.title = 'This analysis is saved';
     }
 
     function aiResult(d, isResulted) {
@@ -377,7 +405,11 @@
                 <div class="ai-head">
                     <h3>${AI_ICON} AI analysis &amp; tips</h3>
                     <span class="muted-cell">${esc(d.model)} · ${when}${d.cached ? ' · saved result' : ''}</span>
-                    <button type="button" class="btn-ghost ai-rerun" data-ai-rerun>Re-run</button>
+                    <span class="ai-actions">
+                        <button type="button" class="btn-gold btn-inline ai-save" data-ai-save
+                            ${d.saved ? 'disabled title="This analysis is saved">✓ Saved' : 'title="Keep this analysis">Save'}</button>
+                        <button type="button" class="btn-ghost ai-rerun" data-ai-rerun>Re-run</button>
+                    </span>
                 </div>
                 ${isResulted ? '<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result below.</p>' : ''}
                 ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}

@@ -123,6 +123,17 @@ class RaceAnalysisService
         return ['cached' => false] + $result;
     }
 
+    /**
+     * The analysis last shown for this race under the current model and settings, without calling the AI.
+     * Saving reads it from here so what is stored is what the server produced, not what a client sent.
+     */
+    public function cachedResult(string $source, string $raceId, string $date): ?array
+    {
+        $hit = cache($this->cacheKey($source, $raceId, $date));
+
+        return is_array($hit) ? $hit : null;
+    }
+
     private function cacheKey(string $source, string $raceId, string $date): string
     {
         $model = service('aiSettings')->modelFor(self::FEATURE) ?? '';
