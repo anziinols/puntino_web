@@ -51,5 +51,5 @@
     </details>
 </section>
 
-<script src="<?= base_url('public/js/racing_dashboard.js') ?>"></script>
+<script src="<?= asset_url('public/js/racing_dashboard.js') ?>"></script>
 <?= $this->endSection() ?>

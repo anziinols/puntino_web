@@ -371,9 +371,8 @@
         box.querySelector('[data-ai-save]')?.addEventListener('click', e => saveAnalysis(e.currentTarget, race));
     }
 
-    // A saved analysis replaces the AI analysis button on any race. Before the race it can still be
-    // re-run (and saved again); once the result is in it is read-only.
-    // The button (rendered hidden) comes back only when nothing was saved.
+    // The user's saved analysis is always shown, whatever the race status, in place of the
+    // AI analysis button. The button (rendered hidden) comes back only when nothing is saved.
     async function showSavedAnalysis(area, r, isResulted) {
         const box = area.querySelector('#aiArea');
         const reveal = () => area.querySelectorAll('#aiBtn, #aiReason').forEach(el => { el.hidden = false; });

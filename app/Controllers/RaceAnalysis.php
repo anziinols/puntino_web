@@ -54,7 +54,8 @@ class RaceAnalysis extends BaseController
 
     /**
      * GET racing/ai-analysis/saved?source=&race=
-     * The signed-in user's saved analysis for a race, in the same shape create() returns, or null.
+     * The signed-in user's saved analysis for a race, whatever the race status, in the shape create()
+     * returns, or null.
      */
     public function show()
     {

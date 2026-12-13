@@ -23,10 +23,10 @@ $signedIn = (bool) session()->get('user_id');
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= base_url('public/css/puntino.css') ?>">
+    <link rel="stylesheet" href="<?= asset_url('public/css/puntino.css') ?>">
     <?php /* In <head>, outside the <body> it swaps, so it is loaded once per real page load.
              Not deferred: page scripts in the body call window.Puntino while they load. */ ?>
-    <script src="<?= base_url('public/js/app.js') ?>"></script>
+    <script src="<?= asset_url('public/js/app.js') ?>"></script>
 </head>
 <body class="<?= $signedIn ? 'has-sidebar' : '' ?>">
 <?php if ($signedIn): ?>

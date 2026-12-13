@@ -88,5 +88,5 @@ class Autoload extends AutoloadConfig
      *
      * @var list<string>
      */
-    public $helpers = [];
+    public $helpers = ['asset']; // asset_url(): cache-busting URLs for CSS/JS
 }

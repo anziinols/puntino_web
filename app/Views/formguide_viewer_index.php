@@ -49,5 +49,5 @@
     <div id="content"><p class="rc-empty">Select a meeting to view its form guide.</p></div>
 </section>
 
-<script src="<?= base_url('public/js/form_guide.js') ?>"></script>
+<script src="<?= asset_url('public/js/form_guide.js') ?>"></script>
 <?= $this->endSection() ?>
