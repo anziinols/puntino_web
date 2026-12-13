@@ -17,6 +17,7 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('form-guide', 'FormGuide::index');
     $routes->get('racing/feed', 'RacingFeed::index');
     $routes->get('racing/formguide-pdf', 'RacingFeed::formguidePdf');
+    $routes->post('racing/ai-analysis', 'RaceAnalysis::create');
     $routes->get('profile', 'Profile::index');
     $routes->put('profile', 'Profile::update');
     $routes->put('profile/password', 'Profile::password');

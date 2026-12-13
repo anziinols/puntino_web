@@ -5,7 +5,9 @@
 <?= $this->section('content') ?>
 <section class="panel racing fg" id="formGuide"
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
-         data-pdf-url="<?= esc(site_url('racing/formguide-pdf'), 'attr') ?>">
+         data-pdf-url="<?= esc(site_url('racing/formguide-pdf'), 'attr') ?>"
+         data-ai-url="<?= esc(site_url('racing/ai-analysis'), 'attr') ?>"
+         data-ai-reason="<?= esc($aiReason ?? '', 'attr') ?>">
 
     <a href="<?= site_url('dashboard') ?>" class="back">&larr; Today's racing</a>
     <div class="panel-head">
@@ -16,20 +18,26 @@
     </div>
 
     <div class="rc-controls">
-        <div class="rc-source">
-            <label for="source">Source</label>
-            <select id="source">
-                <option value="ladbrokes">Ladbrokes (AU + intl, full form)</option>
-                <option value="pmu">PMU (France + intl, full form)</option>
-                <option value="ras">Racing and Sports (links / PDF)</option>
+        <?php /* Opened from a dashboard record the source, date and type are fixed: keep the inputs for the script but hide them */ ?>
+        <div class="fg-source-inputs"<?= $fromRecord ? ' hidden' : '' ?>>
+            <div class="rc-source">
+                <label for="source">Source</label>
+                <select id="source">
+                    <option value="ladbrokes">Ladbrokes (AU + intl, full form)</option>
+                    <option value="pmu">PMU (France + intl, full form)</option>
+                    <option value="ras">Racing and Sports (links / PDF)</option>
+                </select>
+            </div>
+            <input id="date" type="date" class="rc-input" title="Race date">
+            <select id="category" title="Race type">
+                <option value="T">Thoroughbred</option>
+                <option value="H">Harness</option>
+                <option value="G">Greyhound</option>
             </select>
         </div>
-        <input id="date" type="date" class="rc-input" title="Race date">
-        <select id="category" title="Race type">
-            <option value="T">Thoroughbred</option>
-            <option value="H">Harness</option>
-            <option value="G">Greyhound</option>
-        </select>
+        <?php if ($fromRecord): ?>
+            <span id="sourceSummary" class="fg-source-summary"></span>
+        <?php endif; ?>
         <select id="meeting" class="fg-meeting" disabled><option>Loading meetings…</option></select>
         <button type="button" id="reloadBtn" class="btn-ghost" title="Reload meetings">↻ Refresh</button>
         <span id="status" class="rc-status">Loading…</span>

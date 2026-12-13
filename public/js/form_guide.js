@@ -10,6 +10,8 @@
 
     const FEED_URL  = root.dataset.feedUrl;
     const PDF_URL   = root.dataset.pdfUrl;
+    const AI_URL    = root.dataset.aiUrl;
+    const AI_REASON = root.dataset.aiReason || ''; // empty = AI analysis available
     const RAS_BASE  = 'https://www.racingandsports.com.au';
     const MAX_RACES = 12; // RAS feed has no race count, so offer R1..R12
 
@@ -27,6 +29,7 @@
     const content    = document.getElementById('content');
     const status     = document.getElementById('status');
     const sourceNote = document.getElementById('sourceNote');
+    const sourceSummary = document.getElementById('sourceSummary'); // only when opened from a record
 
     let meetings = [];
     let currentBlobUrl = null;
@@ -84,6 +87,11 @@
         dateInput.hidden = s === 'ras';
         catSel.hidden = s !== 'ladbrokes';
         sourceNote.textContent = NOTES[s];
+        if (sourceSummary) {
+            const opt = el => el.options[el.selectedIndex]?.text.replace(/\s*\(.*\)$/, '') || '';
+            const date = s === 'ras' ? '' : new Date(dateInput.value + 'T00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+            sourceSummary.textContent = [opt(sourceSel), date, s === 'ladbrokes' ? opt(catSel) : ''].filter(Boolean).join(' · ');
+        }
     }
 
     async function loadMeetings(wanted) {
@@ -193,7 +201,7 @@
                 ? { source: 'lad_race', id: race.id }
                 : { source: 'pmu_race', id: race.id, date: dateInput.value });
             if (token !== loadToken || !document.body.contains(area)) return;
-            renderRace(area, payload.race);
+            renderRace(area, { ...payload.race, id: race.id });
             status.textContent = 'Form guide loaded';
         } catch (err) {
             if (token === loadToken) showError(area, err);
@@ -272,7 +280,11 @@
 
         area.innerHTML = `
             <div class="fg-race-head">
-                <h2>${esc(r.title)}</h2>
+                <div class="fg-race-title">
+                    <h2>${esc(r.title)}</h2>
+                    <button type="button" class="btn-ai" id="aiBtn"${AI_REASON ? ` disabled aria-describedby="aiReason" title="${esc(AI_REASON)}"` : ''}>${AI_ICON} AI analysis</button>
+                </div>
+                ${AI_REASON ? `<p class="ai-unavailable" id="aiReason">${esc(AI_REASON)}</p>` : ''}
                 <div class="fg-chips">
                     ${r.start ? `<span class="fg-chip">${esc(timeStr(r.start))}</span>` : ''}
                     ${r.distance ? `<span class="fg-chip">${esc(r.distance)}m</span>` : ''}
@@ -280,6 +292,7 @@
                     ${(r.info || []).map(i => `<span class="fg-chip">${esc(i)}</span>`).join('')}
                 </div>
             </div>
+            <div id="aiArea" aria-live="polite"></div>
             ${resultBlock(r, runners)}
             ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
             <p class="fg-hint">${isResulted ? 'Runners in finishing order. ' : ''}Click a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
@@ -296,10 +309,91 @@
             tr.classList.toggle('open', !d.hidden);
             tr.setAttribute('aria-expanded', String(!d.hidden));
         };
+        const aiBtn = area.querySelector('#aiBtn');
+        if (aiBtn && !AI_REASON) aiBtn.addEventListener('click', () => runAnalysis(area, r, isResulted, false));
+
         area.querySelectorAll('tr.fg-runner.has-detail').forEach(tr => {
             tr.addEventListener('click', () => toggle(tr));
             tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(tr); } });
         });
+    }
+
+    // ================= AI analysis (feature: race_analysis) =================
+    const AI_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
+
+    // The layout publishes the CSRF header name and token in a meta tag; tokens rotate after each POST
+    const csrfMeta = document.querySelector('meta[name="X-CSRF-TOKEN"]');
+
+    async function runAnalysis(area, r, isResulted, force) {
+        const box = area.querySelector('#aiArea');
+        const btn = area.querySelector('#aiBtn');
+        if (!box) return;
+        btn.disabled = true;
+        box.innerHTML = `<div class="ai-panel ai-loading"><span class="ai-spinner" aria-hidden="true"></span>
+            Analysing ${esc(r.title)}… this can take up to a minute.</div>`;
+
+        try {
+            const res = await fetch(AI_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest',
+                    ...(csrfMeta ? { 'X-CSRF-TOKEN': csrfMeta.content } : {}) },
+                body: JSON.stringify({ source: sourceSel.value, race: r.id, date: dateInput.value, force }),
+            });
+            let data;
+            try { data = await res.json(); }
+            catch { throw new Error(`The server returned HTTP ${res.status}. Your session may have expired — reload the page.`); }
+            if (data.csrf_token && csrfMeta) csrfMeta.content = data.csrf_token;
+            if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+            if (!document.body.contains(box)) return;
+            box.innerHTML = aiResult(data, isResulted);
+            box.querySelector('[data-ai-rerun]')?.addEventListener('click', () => runAnalysis(area, r, isResulted, true));
+        } catch (err) {
+            console.error('[Form guide AI Error]', err);
+            box.innerHTML = `<div class="flash flash-error rc-error">AI analysis failed: ${esc(err.message)}</div>`;
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    function aiResult(d, isResulted) {
+        const a = d.analysis;
+        const runner = x => `<b>#${esc(x.number)} ${esc(x.name)}</b>`;
+        const picks = a.picks.map((p, i) => `
+            <li class="ai-pick ai-pick-${i + 1}">
+                <span class="ai-rank">${i + 1}</span>
+                <div>
+                    <div class="ai-pick-head">${runner(p)}
+                        ${p.confidence ? `<span class="badge ai-conf ai-conf-${esc(p.confidence)}">${esc(p.confidence)} confidence</span>` : ''}
+                        ${p.win_chance ? `<span class="ai-chance">${esc(p.win_chance)} to win</span>` : ''}
+                    </div>
+                    <p>${esc(p.reason)}</p>
+                </div>
+            </li>`).join('');
+        const special = (label, x, cls) => x ? `<div class="ai-special ${cls}"><span class="fg-label">${label}</span>${runner(x)}<p>${esc(x.reason)}</p></div>` : '';
+        const list = (title, items, cls) => items.length ? `<div class="ai-list ${cls}"><h4>${title}</h4><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul></div>` : '';
+        const when = new Date(d.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        return `
+            <div class="ai-panel">
+                <div class="ai-head">
+                    <h3>${AI_ICON} AI analysis &amp; tips</h3>
+                    <span class="muted-cell">${esc(d.model)} · ${when}${d.cached ? ' · saved result' : ''}</span>
+                    <button type="button" class="btn-ghost ai-rerun" data-ai-rerun>Re-run</button>
+                </div>
+                ${isResulted ? '<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result below.</p>' : ''}
+                ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
+                <ol class="ai-picks">${picks}</ol>
+                <div class="ai-specials">
+                    ${special('Value', a.value, 'ai-value')}
+                    ${special('Roughie', a.roughie, 'ai-roughie')}
+                </div>
+                <div class="ai-lists">
+                    ${list('Suggested bets', a.bets.map(esc), 'ai-bets')}
+                    ${list('Risks to avoid', a.avoid.map(x => `${runner(x)} — ${esc(x.reason)}`), 'ai-avoid')}
+                    ${list('Watch out for', a.warnings.map(esc), 'ai-warn')}
+                </div>
+                <p class="ai-disclaimer">AI tips are an opinion based on the form shown here, not a guarantee. Bet responsibly.</p>
+            </div>`;
     }
 
     // ================= Racing and Sports (links + PDF) =================
