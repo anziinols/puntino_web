@@ -234,6 +234,8 @@ class RacingFeeds
         }
 
         return ['source' => 'ladbrokes', 'race' => [
+            'discipline' => in_array($race['type'] ?? '', self::CATEGORIES, true) ? $race['type'] : '', // T, H or G
+            'meeting'    => (string) ($race['meeting_name'] ?? ''),
             'title'    => 'R' . ($race['race_number'] ?? '?') . ' ' . ($race['description'] ?? ''),
             'start'    => isset($race['advertised_start']) ? gmdate('c', (int) $race['advertised_start']) : null,
             'distance' => $race['distance'] ?? null,
@@ -373,6 +375,9 @@ class RacingFeeds
         }
 
         return ['source' => 'pmu', 'race' => [
+            // Trot (ATTELE / MONTE) is harness; flat and jumps are thoroughbred. PMU has no greyhounds.
+            'discipline' => in_array($course['discipline'] ?? '', ['ATTELE', 'MONTE'], true) ? 'H' : (($course['discipline'] ?? '') !== '' ? 'T' : ''),
+            'meeting'    => (string) ($course['hippodrome']['libelleCourt'] ?? ''),
             'resulted'  => $resulted,
             'dividends' => $dividends,
             'title'    => "R{$mm[1]}C{$mm[2]} " . ($course['libelle'] ?? ''),
