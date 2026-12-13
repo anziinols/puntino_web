@@ -1,0 +1,4 @@
+- Display previous races
+- keep analysis data
+- compare results with predicted data
+- constantly refining the protocol

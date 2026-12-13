@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Horse Racing Data Viewer</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; margin: 20px; background: #f4f4f4; color: #333; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1 { margin-top: 0; }
+        h2 { font-size: 18px; margin: 24px 0 8px; display: flex; align-items: baseline; gap: 10px; }
+        .count { font-size: 13px; font-weight: normal; color: #777; }
+        .controls { display: flex; gap: 12px; align-items: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid #eee; flex-wrap: wrap; }
+        select, button, input { padding: 8px 12px; font-size: 16px; border-radius: 4px; border: 1px solid #ccc; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; font-weight: 500; }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        #status { margin-left: auto; font-style: italic; color: #666; font-size: 14px; }
+        .note { background: #fff3cd; border-left: 4px solid #ffc107; padding: 10px; margin-bottom: 20px; font-size: 14px; }
+        .error-box { background: #fdecea; border-left: 4px solid #e53935; color: #b71c1c; padding: 12px; white-space: pre-wrap; }
+        .muted { color: #777; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #eee; white-space: nowrap; }
+        th { background: #fafafa; font-weight: 600; }
+        tr:hover td { background: #f7fbff; }
+        td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+        .b-open { background: #e3f2fd; color: #0d47a1; }
+        .b-closed { background: #eee; color: #666; }
+        .b-results { background: #e8f5e9; color: #1b5e20; }
+        a { color: #007bff; text-decoration: none; margin-right: 8px; }
+        a:hover { text-decoration: underline; }
+        .market { border: 1px solid #e5e5e5; border-radius: 6px; margin-bottom: 16px; }
+        .market-head { padding: 10px 12px; background: #fafafa; border-bottom: 1px solid #eee; display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+        .market-head strong { font-size: 16px; }
+        .back { color: #0d47a1; } .lay { color: #ad1457; }
+        .types { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+        .types label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #ccd; border-radius: 18px; cursor: pointer; user-select: none; font-size: 15px; background: #fff; }
+        .types label:hover { background: #f0f5ff; }
+        .types label:has(input:checked) { background: #e3f2fd; border-color: #64a7f0; color: #0d47a1; }
+        .types input { margin: 0; width: 16px; height: 16px; cursor: pointer; }
+        .types .n { font-size: 12px; color: #777; }
+        .countdown { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+        .cd-soon { color: #e65100; }
+        .cd-imminent { color: #c62828; }
+        .cd-started { color: #999; font-weight: normal; }
+        .market-head .countdown { margin-left: auto; font-size: 15px; }
+        details { margin-top: 24px; }
+        summary { cursor: pointer; color: #555; }
+        #raw { background: #1e1e1e; color: #d4d4d4; padding: 15px; border-radius: 6px; overflow: auto; font-family: 'Courier New', monospace; font-size: 12px; max-height: 500px; white-space: pre; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🐎 Horse Racing Data Viewer <a href="form_guide.html" style="font-size:14px;font-weight:normal">📋 Form guide viewer →</a></h1>
+        <div class="note">
+            <strong>Note:</strong> Data is fetched through <code>proxy.php</code> on your server, because both
+            APIs block direct browser requests (CORS). Open this page over <code>http://</code>, not by double-clicking the file.
+        </div>
+
+        <div class="controls">
+            <label for="apiSelect"><strong>Select API:</strong></label>
+            <select id="apiSelect">
+                <option value="ras">Racing and Sports (AU)</option>
+                <option value="betfair">Betfair Exchange (Global)</option>
+                <option value="ladbrokes">Ladbrokes (AU + Global)</option>
+                <option value="pmu">PMU (France + Global)</option>
+            </select>
+            <button id="fetchBtn">Fetch Data</button>
+            <input id="filter" type="search" placeholder="Filter by course / country…" style="display:none">
+            <div id="typeFilter" class="types" style="display:none" role="group" aria-label="Race types">
+                <label><input type="checkbox" value="T" checked> 🐎 Thoroughbred <span class="n" data-n="T"></span></label>
+                <label><input type="checkbox" value="G" checked> 🐕 Greyhound <span class="n" data-n="G"></span></label>
+                <label><input type="checkbox" value="H" checked> 🏇 Harness <span class="n" data-n="H"></span></label>
+            </div>
+            <span id="status">Ready</span>
+        </div>
+
+        <div id="results"><p class="muted">Data will appear here…</p></div>
+
+        <details>
+            <summary>Show raw JSON</summary>
+            <pre id="raw">No data yet.</pre>
+        </details>
+    </div>
+
+    <script>
+        // Path to the proxy (same folder as this page by default)
+        const PROXY_URL = 'proxy.php';
+        const RAS_BASE = 'https://www.racingandsports.com.au';
+
+        const apiSelect = document.getElementById('apiSelect');
+        const fetchBtn  = document.getElementById('fetchBtn');
+        const results   = document.getElementById('results');
+        const raw       = document.getElementById('raw');
+        const status    = document.getElementById('status');
+        const filterBox = document.getElementById('filter');
+        const typeFilter = document.getElementById('typeFilter');
+        const typeBoxes  = [...typeFilter.querySelectorAll('input[type=checkbox]')];
+
+        // Restore the user's race-type choice (per browser)
+        try {
+            const saved = JSON.parse(localStorage.getItem('horse_api_types') || 'null');
+            if (Array.isArray(saved)) typeBoxes.forEach(b => { b.checked = saved.includes(b.value); });
+        } catch {}
+
+        // Show only rows whose race type is ticked (works together with the text filter)
+        function applyTypeFilter() {
+            const on = typeBoxes.filter(b => b.checked).map(b => b.value);
+            try { localStorage.setItem('horse_api_types', JSON.stringify(on)); } catch {}
+            const rows = results.querySelectorAll('tr[data-disc]');
+            rows.forEach(r => { r.hidden = !on.includes(r.dataset.disc); });
+            updateShownCount();
+        }
+
+        function updateShownCount() {
+            const rows = [...results.querySelectorAll('tr[data-disc]')];
+            const shown = rows.filter(r => !r.hidden && r.style.display !== 'none').length;
+            const count = results.querySelector('#shownCount');
+            if (count) count.textContent = `${shown} of ${rows.length} meetings`;
+            const none = results.querySelector('#noTypes');
+            if (none) none.hidden = rows.length === 0 || shown > 0;
+        }
+
+        // --- Helpers ---
+        function esc(v) {
+            return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+
+        function link(url, label) {
+            if (!url) return '';
+            const full = url.startsWith('/') ? RAS_BASE + url : url;
+            if (!/^https?:\/\//i.test(full)) return '';
+            return `<a href="${esc(full)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+        }
+
+        function showError(msg) {
+            results.innerHTML = `<div class="error-box">${esc(msg)}</div>`;
+            status.textContent = 'Failed';
+        }
+
+        function price(p) { return p == null ? '—' : Number(p).toFixed(2); }
+
+        // --- Countdown timers ---
+        // Each element with data-start="<epoch ms>" is refreshed every second.
+        function countdownCell(startMs) {
+            return Number.isFinite(startMs)
+                ? `<span class="countdown" data-start="${startMs}">…</span>`
+                : '<span class="muted">—</span>';
+        }
+
+        function formatCountdown(ms) {
+            if (ms <= 0) return 'Started';
+            const s = Math.floor(ms / 1000);
+            const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
+                  m = Math.floor(s % 3600 / 60), sec = s % 60;
+            const pad = n => String(n).padStart(2, '0');
+            if (d) return `${d}d ${h}h ${pad(m)}m`;
+            if (h) return `${h}h ${pad(m)}m ${pad(sec)}s`;
+            return `${m}m ${pad(sec)}s`;
+        }
+
+        function tickCountdowns() {
+            const now = Date.now();
+            document.querySelectorAll('.countdown[data-start]').forEach(el => {
+                const left = Number(el.dataset.start) - now;
+                el.textContent = formatCountdown(left);
+                el.classList.toggle('cd-started',   left <= 0);
+                el.classList.toggle('cd-imminent',  left > 0 && left <= 5 * 60000);
+                el.classList.toggle('cd-soon',      left > 5 * 60000 && left <= 15 * 60000);
+                el.title = left > 0 ? 'Starts ' + new Date(Number(el.dataset.start)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+            });
+        }
+        setInterval(tickCountdowns, 1000);
+
+        // --- Fetch ---
+        async function getProxy(params) {
+            const res = await fetch(`${PROXY_URL}?${new URLSearchParams(params)}`, {
+                headers: { 'Accept': 'application/json' }
+            });
+            let payload;
+            try {
+                payload = await res.json();
+            } catch {
+                throw new Error(`The proxy returned HTTP ${res.status} with a non-JSON response.\n` +
+                    'Check that PHP is running and proxy.php is in the same folder as this page.');
+            }
+            if (!res.ok || payload.error) {
+                throw new Error(payload.error || `HTTP ${res.status}`);
+            }
+            return payload;
+        }
+
+        function localDate() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        // Ladbrokes: one call per race type (T/H/G). PMU: one call; TROT = harness, flat/jumps = thoroughbred.
+        async function fetchFeed(source) {
+            const date = localDate();
+            let meetings = [];
+            const notes = [];
+            if (source === 'ladbrokes') {
+                const cats = ['T', 'H', 'G'];
+                const res = await Promise.allSettled(cats.map(c => getProxy({ source: 'lad_meetings', date, category: c })));
+                const raws = {};
+                res.forEach((r, i) => {
+                    if (r.status === 'fulfilled') {
+                        raws[cats[i]] = r.value;
+                        meetings.push(...(r.value.meetings || []).map(m => ({ ...m, disc: cats[i] })));
+                    } else {
+                        notes.push(`${TYPE_LABEL[cats[i]]}: ${r.reason.message}`);
+                    }
+                });
+                if (notes.length === cats.length) throw new Error(notes.join('\n'));
+                raw.textContent = JSON.stringify(raws, null, 2);
+            } else {
+                const payload = await getProxy({ source: 'pmu_meetings', date });
+                raw.textContent = JSON.stringify(payload, null, 2);
+                meetings = (payload.meetings || []).map(m => ({ ...m, disc: /TROT/i.test(m.group) ? 'H' : 'T' }));
+            }
+            renderFeed(source, meetings, date);
+            status.textContent = notes.length ? `Partly loaded (${notes.length} type failed)` : 'Success';
+            if (notes.length) results.insertAdjacentHTML('afterbegin', `<div class="error-box">${esc(notes.join('\n'))}</div>`);
+        }
+
+        async function fetchData() {
+            if (location.protocol === 'file:') {
+                showError('This page is opened as a local file, so proxy.php cannot run.\n\n' +
+                    'Serve the folder with PHP, e.g. run:  php -S localhost:8000\n' +
+                    'then open  http://localhost:8000/horse_api.html  (or put both files on your XAMPP/WAMP or web server).');
+                return;
+            }
+
+            const source = apiSelect.value;
+            fetchBtn.disabled = true;
+            status.textContent = 'Fetching…';
+            results.innerHTML = '<p class="muted">Loading…</p>';
+            filterBox.value = '';
+
+            try {
+                if (source === 'ladbrokes' || source === 'pmu') {
+                    await fetchFeed(source);
+                    tickCountdowns();
+                    return;
+                }
+
+                const payload = await getProxy({ source });
+                raw.textContent = JSON.stringify(payload, null, 2);
+
+                if (source === 'ras') {
+                    renderRas(payload.data, Number(payload.age) || 0);
+                    status.textContent = payload.cached ? 'Success (cached < 1 min)' : 'Success';
+                } else {
+                    renderBetfair(payload.markets);
+                    status.textContent = 'Success';
+                }
+                tickCountdowns();
+            } catch (err) {
+                console.error(err);
+                showError(`Error: ${err.message}`);
+            } finally {
+                fetchBtn.disabled = false;
+            }
+        }
+
+        // --- Render: Racing and Sports ---
+        // Shape: [ { Discipline, DisciplineFullText, Countries: [ { CountryName, Meetings: [ { Course, RaceNumber, ... } ] } ] } ]
+        // ageSec: how old the (possibly cached) feed is, so "Remaining" is measured from fetch time
+        function renderRas(data, ageSec = 0) {
+            const fetchedAt = Date.now() - ageSec * 1000;
+            if (!Array.isArray(data) || data.length === 0) {
+                results.innerHTML = '<p class="muted">No meetings returned for today.</p>';
+                return;
+            }
+
+            const rows = [];
+            for (const d of data) {
+                for (const c of d.Countries || []) {
+                    for (const m of c.Meetings || []) {
+                        const badge = m.MeetingClosed
+                            ? '<span class="badge b-closed">Closed</span>'
+                            : m.HasResults
+                                ? '<span class="badge b-results">Results in</span>'
+                                : '<span class="badge b-open">Open</span>';
+                        // RAS "Remaining" = minutes until the meeting's next race
+                        const mins = Number(m.Remaining);
+                        const startMs = !m.MeetingClosed && m.Remaining !== null && m.Remaining !== '' && Number.isFinite(mins)
+                            ? Math.round(fetchedAt + mins * 60000) : NaN;
+                        rows.push({
+                            disc: d.Discipline,
+                            country: c.CountryName,
+                            course: m.Course,
+                            race: m.RaceNumber != null ? 'R' + esc(m.RaceNumber) : '—',
+                            startMs,
+                            badge,
+                            links: (m.FormGuideUrl || m.PreMeetingUrl ? `<a href="form_guide.html?source=ras&meeting=${encodeURIComponent(String(m.FormGuideUrl || m.PreMeetingUrl).replace(/\/R\d+\/?$/i, ''))}">View form</a>` : '')
+                                + link(m.FormGuideUrl, 'Form guide ↗') + link(m.PDFUrl, 'PDF') + link(m.ResultsUrl || m.PostMeetingUrl, 'Results'),
+                        });
+                    }
+                }
+            }
+            renderMeetingTable(rows);
+        }
+
+        // --- Render: Ladbrokes / PMU (normalised meetings from proxy.php) ---
+        // meetings: [{ id, name, country, state, disc, races: [{ id, number, start, status }] }]
+        const DONE_STATUS = /final|closed|abandon|resulted|interrupted|arriv|fin_course|annul/i;
+
+        function renderFeed(source, meetings, date) {
+            const rows = meetings.map(m => {
+                const races = [...(m.races || [])].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+                const next = races.find(r => !DONE_STATUS.test(r.status || ''));
+                const startMs = next?.start ? Date.parse(next.start) : NaN;
+                const allAbandoned = races.length > 0 && races.every(r => /abandon|annul/i.test(r.status || ''));
+                const badge = allAbandoned ? '<span class="badge b-closed">Abandoned</span>'
+                    : next ? '<span class="badge b-open">Open</span>'
+                    : '<span class="badge b-results">Finished</span>';
+
+                const q = new URLSearchParams({ source, date, meeting: m.id });
+                if (source === 'ladbrokes') q.set('category', m.disc);
+                if (next) q.set('race', next.id);
+                return {
+                    disc: m.disc,
+                    country: [m.state && m.state !== m.country ? m.state : '', m.country].filter(Boolean).join(', '),
+                    course: m.name,
+                    // "/N" = last race number (PMU lists only the races it covers, e.g. R4–R10)
+                    race: next ? `R${esc(next.number)}<span class="muted">/${esc(races.at(-1)?.number ?? races.length)}</span>` : '—',
+                    startMs,
+                    badge,
+                    links: `<a href="form_guide.html?${esc(q.toString())}">View form</a>`,
+                };
+            });
+            renderMeetingTable(rows);
+        }
+
+        // --- Shared meetings table: one table, soonest start first ---
+        const TYPE_LABEL = { T: '🐎 Thoroughbred', G: '🐕 Greyhound', H: '🏇 Harness' };
+
+        function renderMeetingTable(rows) {
+            const counts = {};
+            rows.forEach(r => { counts[r.disc] = (counts[r.disc] || 0) + 1; });
+
+            // Soonest upcoming first, then races already started (most recent first), then closed / no time
+            const now = Date.now();
+            const rank = r => !Number.isFinite(r.startMs) ? 2 : r.startMs > now ? 0 : 1;
+            rows.sort((a, b) => rank(a) - rank(b)
+                || (rank(a) === 0 ? a.startMs - b.startMs : rank(a) === 1 ? b.startMs - a.startMs : 0)
+                || String(a.course).localeCompare(String(b.course)));
+
+            const body = rows.map(r => `<tr data-disc="${esc(r.disc)}" data-search="${esc((r.country + ' ' + r.course).toLowerCase())}">
+                    <td class="type">${TYPE_LABEL[r.disc] || esc(r.disc)}</td>
+                    <td>${esc(r.country)}</td>
+                    <td>${esc(r.course)}</td>
+                    <td class="num">${r.race}</td>
+                    <td class="num">${countdownCell(r.startMs)}</td>
+                    <td>${r.badge}</td>
+                    <td>${r.links}</td>
+                </tr>`).join('');
+
+            results.innerHTML = `
+                <h2>Next races <span class="count" id="shownCount"></span></h2>
+                <div class="table-wrap"><table>
+                    <thead><tr><th>Type</th><th>Country</th><th>Course</th><th class="num">Next race</th><th class="num">Starts in</th><th>Status</th><th>Links</th></tr></thead>
+                    <tbody>${body}</tbody>
+                </table></div>
+                <p id="noTypes" class="muted" hidden>No meetings to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;
+            filterBox.style.display = '';
+            typeFilter.style.display = '';
+            typeFilter.querySelectorAll('[data-n]').forEach(el => {
+                el.textContent = `(${counts[el.dataset.n] || 0})`;
+                // hide a type this source never has (e.g. PMU has no greyhounds)
+                el.closest('label').style.display = counts[el.dataset.n] ? '' : 'none';
+            });
+            applyTypeFilter();
+        }
+
+        // --- Render: Betfair ---
+        function renderBetfair(markets) {
+            filterBox.style.display = '';
+            typeFilter.style.display = 'none'; // Betfair markets here are horse racing only
+            if (!Array.isArray(markets) || markets.length === 0) {
+                results.innerHTML = '<p class="muted">No upcoming WIN markets found.</p>';
+                return;
+            }
+
+            results.innerHTML = markets.map(m => {
+                const when = m.startTime
+                    ? new Date(m.startTime).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+                    : '';
+                const runners = [...(m.runners || [])]
+                    .sort((a, b) => (a.sortPriority ?? 99) - (b.sortPriority ?? 99))
+                    .map(r => `<tr>
+                        <td>${esc(r.name)}</td>
+                        <td class="num back">${price(r.back)}</td>
+                        <td class="num lay">${price(r.lay)}</td>
+                        <td>${esc(r.status)}</td>
+                    </tr>`).join('');
+
+                return `<div class="market" data-search="${esc((m.venue + ' ' + m.country).toLowerCase())}">
+                    <div class="market-head">
+                        <strong>${esc(m.venue)} (${esc(m.country)})</strong>
+                        <span>${esc(m.marketName)}</span>
+                        <span class="muted">${esc(when)}</span>
+                        <span class="badge b-open">${esc(m.status || 'OPEN')}</span>
+                        ${countdownCell(m.startTime ? Date.parse(m.startTime) : NaN)}
+                    </div>
+                    <div class="table-wrap"><table>
+                        <thead><tr><th>Runner</th><th class="num">Back</th><th class="num">Lay</th><th>Status</th></tr></thead>
+                        <tbody>${runners || '<tr><td colspan="4" class="muted">No runners</td></tr>'}</tbody>
+                    </table></div>
+                </div>`;
+            }).join('');
+        }
+
+        // --- Filter ---
+        filterBox.addEventListener('input', () => {
+            const q = filterBox.value.trim().toLowerCase();
+            results.querySelectorAll('[data-search]').forEach(el => {
+                el.style.display = !q || el.dataset.search.includes(q) ? '' : 'none';
+            });
+            updateShownCount();
+        });
+
+        fetchBtn.addEventListener('click', fetchData);
+        apiSelect.addEventListener('change', () => { filterBox.style.display = 'none'; typeFilter.style.display = 'none'; });
+        typeBoxes.forEach(b => b.addEventListener('change', applyTypeFilter));
+    </script>
+</body>
+</html>

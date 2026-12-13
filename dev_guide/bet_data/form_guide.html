@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Form Guide Viewer</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; margin: 20px; background: #f4f4f4; color: #333; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1 { margin-top: 0; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+        h1 a { font-size: 14px; font-weight: normal; }
+        a { color: #007bff; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .controls { display: flex; gap: 10px 12px; align-items: center; margin-bottom: 16px; padding-bottom: 15px; border-bottom: 1px solid #eee; flex-wrap: wrap; }
+        select, button, input { padding: 8px 12px; font-size: 16px; border-radius: 4px; border: 1px solid #ccc; }
+        select#meeting { min-width: 300px; max-width: 100%; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; font-weight: 500; }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        button.secondary { background: #eef3fb; color: #0d47a1; }
+        button.secondary:hover { background: #dbe7f8; }
+        #status { margin-left: auto; font-style: italic; color: #666; font-size: 14px; }
+        .muted { color: #777; }
+        .small { font-size: 13px; }
+        .error-box { background: #fdecea; border-left: 4px solid #e53935; color: #b71c1c; padding: 12px; white-space: pre-wrap; margin-bottom: 12px; }
+        .source-note { background: #f1f8ff; border-left: 4px solid #64a7f0; padding: 8px 12px; font-size: 14px; margin-bottom: 14px; }
+        .meeting-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 12px; }
+        .meeting-head strong { font-size: 20px; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+        .b-open { background: #e3f2fd; color: #0d47a1; }
+        .b-closed { background: #eee; color: #666; }
+        .b-results { background: #e8f5e9; color: #1b5e20; }
+        .races { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+        .races span.label { font-weight: 600; margin-right: 4px; }
+        .race { padding: 6px 11px; border-radius: 4px; border: 1px solid #ccd; background: #fff; color: #333; font-size: 14px; cursor: pointer; font-weight: normal; }
+        .race:hover { background: #f0f5ff; text-decoration: none; }
+        .race.next { border-color: #007bff; }
+        .race.active { background: #007bff; border-color: #007bff; color: #fff; }
+        .race.past { color: #999; }
+        .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+        .actions a.button { padding: 8px 12px; border-radius: 4px; background: #eef3fb; color: #0d47a1; font-size: 15px; }
+        #viewer { width: 100%; height: 80vh; border: 1px solid #ddd; border-radius: 6px; background: #fafafa; }
+        .placeholder { padding: 40px; text-align: center; border: 1px dashed #ccc; border-radius: 6px; }
+        .race-head { margin: 6px 0 10px; }
+        .race-head h2 { margin: 0 0 4px; font-size: 19px; }
+        .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+        .chip { background: #f3f4f6; border-radius: 12px; padding: 2px 10px; font-size: 13px; }
+        .comment { background: #fafafa; border-left: 3px solid #ddd; padding: 8px 12px; font-size: 14px; margin: 8px 0 14px; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+        th { background: #fafafa; font-weight: 600; white-space: nowrap; }
+        td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+        tr.runner { cursor: pointer; }
+        tr.runner:hover td { background: #f7fbff; }
+        tr.scratched td { color: #aaa; text-decoration: line-through; }
+        tr.detail td { background: #fbfbfd; padding: 10px 14px 14px; }
+        .silk { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; }
+        .form { font-family: ui-monospace, Consolas, monospace; letter-spacing: 1px; white-space: nowrap; }
+        .horse { font-weight: 600; }
+        .detail-list { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
+        .recent th, .recent td { font-size: 13px; padding: 4px 8px; }
+        @media (max-width: 600px) { body { margin: 8px; } .container { padding: 14px; } select#meeting { min-width: 0; width: 100%; } .hide-sm { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📋 Form Guide Viewer <a href="horse_api.html">← Back to data viewer</a></h1>
+
+        <div class="controls">
+            <label for="source"><strong>Source:</strong></label>
+            <select id="source">
+                <option value="ladbrokes">Ladbrokes (AU + intl, full form)</option>
+                <option value="pmu">PMU (France + intl, full form)</option>
+                <option value="ras">Racing and Sports (links / PDF)</option>
+            </select>
+            <input id="date" type="date" title="Race date">
+            <select id="category" title="Race type">
+                <option value="T">Thoroughbred</option>
+                <option value="H">Harness</option>
+                <option value="G">Greyhounds</option>
+            </select>
+            <select id="meeting" disabled><option>Loading meetings…</option></select>
+            <button id="reloadBtn" class="secondary" title="Reload meetings">↻ Refresh</button>
+            <span id="status">Loading…</span>
+        </div>
+
+        <div id="sourceNote" class="source-note"></div>
+        <div id="content"><p class="muted">Select a meeting to view its form guide.</p></div>
+    </div>
+
+    <script>
+        const PROXY_URL = 'proxy.php';
+        const RAS_BASE  = 'https://www.racingandsports.com.au';
+        const MAX_RACES = 12; // RAS feed has no race count, so offer R1..R12
+
+        const NOTES = {
+            ladbrokes: 'Ladbrokes public affiliate feed: runners, barrier, jockey, trainer, weight, last 20 starts, form comments, odds. Times in your local time zone.',
+            pmu: 'PMU (France) public feed: runners, jockey/driver, trainer, weight, form string (musique: place + race type, e.g. 1p = 1st on flat, D = disqualified), career stats and recent runs.',
+            ras: 'Racing and Sports: today only. Race buttons open the form guide on the RAS site; the meeting PDF is shown inline if the server can fetch it.',
+        };
+
+        const sourceSel  = document.getElementById('source');
+        const dateInput  = document.getElementById('date');
+        const catSel     = document.getElementById('category');
+        const meetingSel = document.getElementById('meeting');
+        const reloadBtn  = document.getElementById('reloadBtn');
+        const content    = document.getElementById('content');
+        const status     = document.getElementById('status');
+        const sourceNote = document.getElementById('sourceNote');
+
+        let meetings = [];
+        let currentBlobUrl = null;
+        let loadToken = 0; // ignore responses that arrive after the user moved on
+
+        // --- Helpers ---
+        function esc(v) {
+            return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+        function abs(url) {
+            if (!url) return '';
+            const full = url.startsWith('/') ? RAS_BASE + url : url;
+            return /^https?:\/\//i.test(full) ? full : '';
+        }
+        function safeImg(url) { return /^https:\/\//i.test(url || '') ? url : ''; }
+        function pathOf(url) {
+            try { return new URL(abs(url)).pathname.replace(/\/+$/, ''); } catch { return ''; }
+        }
+        function todayStr() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        function timeStr(iso) {
+            if (!iso) return '';
+            const d = new Date(iso);
+            return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+        async function getJson(params) {
+            const res = await fetch(`${PROXY_URL}?${new URLSearchParams(params)}`, { headers: { Accept: 'application/json' } });
+            let payload;
+            try { payload = await res.json(); }
+            catch { throw new Error(`The proxy returned HTTP ${res.status} with a non-JSON response.`); }
+            if (!res.ok || payload.error) throw new Error(payload.error || `HTTP ${res.status}`);
+            return payload;
+        }
+        function showError(where, err) {
+            console.error(err);
+            where.innerHTML = `<div class="error-box">Error: ${esc(err.message)}</div>`;
+            status.textContent = 'Failed';
+        }
+        function setUrl(extra) {
+            const p = new URLSearchParams({ source: sourceSel.value });
+            if (sourceSel.value !== 'ras') p.set('date', dateInput.value);
+            if (sourceSel.value === 'ladbrokes') p.set('category', catSel.value);
+            for (const [k, v] of Object.entries(extra || {})) if (v) p.set(k, v);
+            history.replaceState(null, '', '?' + p);
+        }
+
+        // --- Source / controls ---
+        function syncControls() {
+            const s = sourceSel.value;
+            dateInput.style.display = s === 'ras' ? 'none' : '';
+            catSel.style.display    = s === 'ladbrokes' ? '' : 'none';
+            sourceNote.textContent  = NOTES[s];
+        }
+
+        async function loadMeetings(wanted) {
+            if (location.protocol === 'file:') {
+                content.innerHTML = `<div class="error-box">This page is opened as a local file, so proxy.php cannot run.\n` +
+                    `Open it over http:// (e.g. http://localhost/testfiles/bet_data/form_guide.html).</div>`;
+                status.textContent = 'Failed';
+                return;
+            }
+            const token = ++loadToken;
+            if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
+            reloadBtn.disabled = true;
+            meetingSel.disabled = true;
+            meetingSel.innerHTML = '<option>Loading meetings…</option>';
+            content.innerHTML = '<p class="muted">Select a meeting to view its form guide.</p>';
+            status.textContent = 'Loading meetings…';
+            const s = sourceSel.value;
+            try {
+                if (s === 'ras') {
+                    const payload = await getJson({ source: 'ras' });
+                    if (token !== loadToken) return;
+                    meetings = [];
+                    for (const d of payload.data || []) {
+                        for (const c of d.Countries || []) {
+                            for (const m of c.Meetings || []) {
+                                if (!m.FormGuideUrl && !m.PreMeetingUrl) continue;
+                                meetings.push({ ...m, key: pathOf(rasBase(m)), name: m.Course,
+                                    group: d.DisciplineFullText || d.Discipline, country: c.CountryName });
+                            }
+                        }
+                    }
+                } else {
+                    const params = { source: s === 'ladbrokes' ? 'lad_meetings' : 'pmu_meetings', date: dateInput.value };
+                    if (s === 'ladbrokes') params.category = catSel.value;
+                    const payload = await getJson(params);
+                    if (token !== loadToken) return;
+                    meetings = (payload.meetings || []).map(m => ({ ...m, key: m.id,
+                        group: s === 'ladbrokes' ? m.country : (m.group || 'Other') }));
+                    meetings.sort((a, b) => String(a.group).localeCompare(b.group) || String(a.name).localeCompare(b.name));
+                }
+                fillSelect(wanted);
+                status.textContent = `${meetings.length} meetings`;
+            } catch (err) {
+                if (token === loadToken) { showError(content, err); meetingSel.innerHTML = '<option>No meetings</option>'; }
+            } finally {
+                if (token === loadToken) reloadBtn.disabled = false;
+            }
+        }
+
+        function fillSelect(wanted) {
+            const groups = {};
+            meetings.forEach((m, i) => {
+                const label = sourceSel.value === 'ras'
+                    ? `${m.country} – ${m.name}${m.MeetingClosed ? ' (closed)' : ''}`
+                    : `${m.name}${m.state && m.state !== m.country ? ' (' + m.state + ')' : ''}${m.country && sourceSel.value === 'pmu' ? ' · ' + m.country : ''}`;
+                (groups[m.group] ??= []).push(`<option value="${i}">${esc(label)}</option>`);
+            });
+            meetingSel.innerHTML = '<option value="">— Select a meeting —</option>' +
+                Object.entries(groups).map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.join('')}</optgroup>`).join('');
+            meetingSel.disabled = meetings.length === 0;
+
+            if (wanted?.meeting) {
+                const key = sourceSel.value === 'ras' ? pathOf(wanted.meeting) : wanted.meeting;
+                const idx = meetings.findIndex(m => m.key === key);
+                if (idx >= 0) { meetingSel.value = String(idx); openMeeting(meetings[idx], wanted.race); return; }
+            }
+            setUrl();
+        }
+
+        function openMeeting(m, race) {
+            if (sourceSel.value === 'ras') showRasMeeting(m);
+            else showFeedMeeting(m, race);
+        }
+
+        // ================= Ladbrokes / PMU (full form guide) =================
+        function showFeedMeeting(m, wantedRace) {
+            const now = Date.now();
+            const races = m.races || [];
+            const next = races.find(r => r.start && new Date(r.start).getTime() > now && !/final|abandon|resulted|arrivee|fin/i.test(r.status));
+            const pick = races.find(r => r.id === wantedRace) || next || races[0];
+
+            const buttons = races.map(r => {
+                const past = r.start && new Date(r.start).getTime() < now;
+                const cls = ['race', r === next ? 'next' : '', past ? 'past' : ''].join(' ');
+                return `<button class="${cls}" data-race="${esc(r.id)}" title="${esc(r.name)} · ${esc(timeStr(r.start))}${r.distance ? ' · ' + esc(r.distance) + 'm' : ''}">R${esc(r.number)}</button>`;
+            }).join('');
+
+            content.innerHTML = `
+                <div class="meeting-head">
+                    <strong>${esc(m.name)}</strong>
+                    <span class="muted">${esc([m.state, m.country].filter(Boolean).join(', '))}${m.track ? ' · Track ' + esc(m.track) : ''}</span>
+                    ${next ? `<span>Next: <b>R${esc(next.number)}</b> at ${esc(timeStr(next.start))}</span>` : ''}
+                </div>
+                <div class="races"><span class="label">Races:</span>${buttons || '<span class="muted">No races listed</span>'}</div>
+                <div id="raceArea"></div>`;
+
+            content.querySelectorAll('.race[data-race]').forEach(b =>
+                b.addEventListener('click', () => loadRace(m, races.find(r => String(r.id) === b.dataset.race))));
+            if (pick) loadRace(m, pick);
+            else setUrl({ meeting: m.key });
+        }
+
+        async function loadRace(m, race) {
+            const area = document.getElementById('raceArea');
+            if (!area || !race) return;
+            content.querySelectorAll('.race[data-race]').forEach(b => b.classList.toggle('active', b.dataset.race === String(race.id)));
+            setUrl({ meeting: m.key, race: race.id });
+            area.innerHTML = '<p class="muted">Loading form guide…</p>';
+            status.textContent = `Loading R${race.number}…`;
+            const token = loadToken;
+            try {
+                const s = sourceSel.value;
+                const payload = await getJson(s === 'ladbrokes'
+                    ? { source: 'lad_race', id: race.id }
+                    : { source: 'pmu_race', id: race.id, date: dateInput.value });
+                if (token !== loadToken || !document.body.contains(area)) return;
+                renderRace(area, payload.race);
+                status.textContent = 'Form guide loaded';
+            } catch (err) {
+                if (token === loadToken) showError(area, err);
+            }
+        }
+
+        function renderRace(area, r) {
+            const runners = r.runners || [];
+            const hasBarrier = runners.some(x => x.barrier != null && x.barrier !== '');
+            const hasOdds    = runners.some(x => x.odds != null);
+            const rows = runners.map((x, i) => {
+                const silk = safeImg(x.silk);
+                const detailParts = [];
+                if (x.comment) detailParts.push(`<p class="small">${esc(x.comment)}</p>`);
+                if (x.details?.length) detailParts.push(`<ul class="detail-list">${x.details.map(d => `<li>${esc(d)}</li>`).join('')}</ul>`);
+                if (x.recent?.length) detailParts.push(`<div class="table-wrap"><table class="recent">
+                    <thead><tr><th>Date</th><th>Track</th><th>Race</th><th class="num">Dist</th><th class="num">Place</th></tr></thead>
+                    <tbody>${x.recent.map(p => `<tr><td>${esc(p.date)}</td><td>${esc(p.track)}</td><td>${esc(p.race)}</td>
+                        <td class="num">${p.distance ? esc(p.distance) + 'm' : ''}</td>
+                        <td class="num">${esc(p.place)}${p.field ? '/' + esc(p.field) : ''}</td></tr>`).join('')}</tbody></table></div>`);
+                const detail = detailParts.length
+                    ? `<tr class="detail" id="d${i}" hidden><td colspan="9">${detailParts.join('')}</td></tr>` : '';
+                return `<tr class="runner${x.scratched ? ' scratched' : ''}" data-detail="${detailParts.length ? 'd' + i : ''}">
+                        <td class="num">${esc(x.number)}</td>
+                        <td>${silk ? `<img class="silk" src="${esc(silk)}" alt="" loading="lazy">` : ''}</td>
+                        <td><span class="horse">${esc(x.name)}</span>${detailParts.length ? ' <span class="muted small">▸</span>' : ''}
+                            <div class="muted small">${esc([x.age && x.age + 'yo', x.sex].filter(Boolean).join(' '))}</div></td>
+                        ${hasBarrier ? `<td class="num">${esc(x.barrier ?? '')}</td>` : ''}
+                        <td class="form">${esc(x.form || '—')}</td>
+                        <td class="hide-sm">${esc(x.jockey)}</td>
+                        <td class="hide-sm">${esc(x.trainer)}</td>
+                        <td class="num">${esc(x.weight)}</td>
+                        ${hasOdds ? `<td class="num">${x.odds != null ? Number(x.odds).toFixed(2) : '—'}</td>` : ''}
+                    </tr>${detail}`;
+            }).join('');
+
+            area.innerHTML = `
+                <div class="race-head">
+                    <h2>${esc(r.title)}</h2>
+                    <div class="chips">
+                        ${r.start ? `<span class="chip">🕒 ${esc(timeStr(r.start))}</span>` : ''}
+                        ${r.distance ? `<span class="chip">${esc(r.distance)}m</span>` : ''}
+                        ${r.status ? `<span class="chip">${esc(r.status)}</span>` : ''}
+                        ${(r.info || []).map(i => `<span class="chip">${esc(i)}</span>`).join('')}
+                    </div>
+                </div>
+                ${r.comment ? `<div class="comment">${esc(r.comment)}</div>` : ''}
+                <p class="muted small">Click a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
+                <div class="table-wrap"><table>
+                    <thead><tr><th class="num">#</th><th></th><th>Horse</th>${hasBarrier ? '<th class="num">Bar</th>' : ''}
+                        <th>Form</th><th class="hide-sm">Jockey</th><th class="hide-sm">Trainer</th><th class="num">Wt</th>${hasOdds ? '<th class="num">Odds</th>' : ''}</tr></thead>
+                    <tbody>${rows || '<tr><td colspan="9" class="muted">No runners</td></tr>'}</tbody>
+                </table></div>`;
+
+            area.querySelectorAll('tr.runner').forEach(tr => tr.addEventListener('click', () => {
+                const d = tr.dataset.detail && document.getElementById(tr.dataset.detail);
+                if (d) d.hidden = !d.hidden;
+            }));
+        }
+
+        // ================= Racing and Sports (links + PDF) =================
+        function rasBase(m) {
+            return (abs(m.FormGuideUrl) || abs(m.PreMeetingUrl)).replace(/\/R\d+\/?$/i, '');
+        }
+        function rasNextRace(m) {
+            const match = /\/R(\d+)\/?$/i.exec(m.FormGuideUrl || '');
+            return match ? Number(match[1]) : (Number(m.RaceNumber) || null);
+        }
+
+        function showRasMeeting(m) {
+            if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
+            const base = rasBase(m);
+            const next = rasNextRace(m);
+            const badge = m.MeetingClosed ? '<span class="badge b-closed">Closed</span>'
+                : m.HasResults ? '<span class="badge b-results">Results in</span>'
+                : '<span class="badge b-open">Open</span>';
+
+            const races = Array.from({ length: Math.max(MAX_RACES, next || 0) }, (_, i) => {
+                const n = i + 1;
+                const cls = n === next ? 'race active' : (next && n < next ? 'race past' : 'race');
+                return `<a class="${cls}" href="${esc(base + '/R' + n)}" target="_blank" rel="noopener"
+                           title="Open race ${n} form guide on Racing and Sports">R${n}</a>`;
+            }).join('');
+
+            const results = abs(m.ResultsUrl || m.PostMeetingUrl);
+            const pdf = abs(m.PDFUrl);
+            content.innerHTML = `
+                <div class="meeting-head">
+                    <strong>${esc(m.name)}</strong>
+                    <span class="muted">${esc(m.country)} · ${esc(m.group)}</span>
+                    ${badge}
+                    ${next ? `<span>Next race: <b>R${esc(next)}</b></span>` : ''}
+                </div>
+                <div class="races"><span class="label">Race form:</span>${races}</div>
+                <div class="actions">
+                    <a class="button" href="${esc(base)}" target="_blank" rel="noopener">Open meeting on website ↗</a>
+                    ${pdf ? `<a class="button" href="${esc(pdf)}" target="_blank" rel="noopener">Open PDF on website ↗</a>` : ''}
+                    ${results ? `<a class="button" href="${esc(results)}" target="_blank" rel="noopener">Results ↗</a>` : ''}
+                </div>
+                <div id="pdfArea"><div class="placeholder muted">${pdf ? 'Loading race field PDF…' : 'No printable form guide for this meeting.'}</div></div>`;
+
+            setUrl({ meeting: m.key });
+            if (pdf) loadPdf(pdf, m);
+        }
+
+        async function loadPdf(pdfUrl, m) {
+            const area = document.getElementById('pdfArea');
+            const token = loadToken;
+            status.textContent = 'Loading form guide…';
+            try {
+                const res = await fetch(`${PROXY_URL}?source=formguide_pdf&path=${encodeURIComponent(pathOf(pdfUrl))}`);
+                const type = res.headers.get('Content-Type') || '';
+                if (!res.ok || !type.includes('pdf')) {
+                    let msg = `HTTP ${res.status}`;
+                    try { msg = (await res.json()).error || msg; } catch {}
+                    throw new Error(msg);
+                }
+                const blob = await res.blob();
+                if (token !== loadToken || meetings[meetingSel.value] !== m) return;
+                currentBlobUrl = URL.createObjectURL(blob);
+                area.innerHTML = `<iframe id="viewer" src="${currentBlobUrl}" title="Form guide for ${esc(m.name)}"></iframe>`;
+                status.textContent = 'Form guide loaded';
+            } catch (err) {
+                if (token !== loadToken) return;
+                console.error(err);
+                area.innerHTML = `<div class="error-box">Could not load the form guide inline: ${esc(err.message)}</div>
+                    <p class="muted">Use the race buttons or “Open PDF on website” above, or switch Source to Ladbrokes or PMU for a full in-app form guide.</p>`;
+                status.textContent = 'PDF unavailable';
+            }
+        }
+
+        // --- Events / init ---
+        meetingSel.addEventListener('change', () => {
+            loadToken++;
+            const m = meetings[meetingSel.value];
+            if (m) openMeeting(m);
+            else { content.innerHTML = '<p class="muted">Select a meeting to view its form guide.</p>'; setUrl(); }
+        });
+        sourceSel.addEventListener('change', () => { syncControls(); loadMeetings(); });
+        dateInput.addEventListener('change', () => loadMeetings());
+        catSel.addEventListener('change', () => loadMeetings());
+        reloadBtn.addEventListener('click', () => {
+            const m = meetings[meetingSel.value];
+            loadMeetings(m ? { meeting: m.key } : null);
+        });
+
+        (function init() {
+            const q = new URLSearchParams(location.search);
+            const src = q.get('source') || (q.get('meeting') ? 'ras' : 'ladbrokes');
+            if ([...sourceSel.options].some(o => o.value === src)) sourceSel.value = src;
+            dateInput.value = /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '') ? q.get('date') : todayStr();
+            if (['T', 'H', 'G'].includes(q.get('category'))) catSel.value = q.get('category');
+            syncControls();
+            loadMeetings({ meeting: q.get('meeting'), race: q.get('race') });
+        })();
+    </script>
+</body>
+</html>
