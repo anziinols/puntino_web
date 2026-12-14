@@ -352,18 +352,21 @@
     }
 
     // --- Odds: is the next race priced? Races without odds can't be analysed (RaceAnalysisService::NO_ODDS).
-    // Only races starting within ODDS_WINDOW are checked (prices often go up late), and rechecked every ODDS_RECHECK.
-    const ODDS_WINDOW  = 60 * 60000;
-    const ODDS_RECHECK = 2 * 60000;
+    // Every upcoming race is checked. Prices often go up late, so races starting within ODDS_SOON are rechecked
+    // every ODDS_RECHECK_SOON, later ones every ODDS_RECHECK_LATER.
+    const ODDS_SOON          = 60 * 60000;
+    const ODDS_RECHECK_SOON  = 2 * 60000;
+    const ODDS_RECHECK_LATER = 10 * 60000;
     let odds = { source: null, date: null, byId: {} }; // byId: { id: { has_odds, priced, field, at } | { pending } }
     let oddsRunning = false;
 
     async function checkOdds() {
         if (oddsRunning || !odds.source || view !== 'upcoming') return;
         const now = Date.now();
-        const due = lists.upcoming.filter(r => r.oddsId && Number.isFinite(r.startMs)
-            && r.startMs - now <= ODDS_WINDOW && r.startMs > now - 2 * 60000
-            && !(odds.byId[r.oddsId] && now - odds.byId[r.oddsId].at < ODDS_RECHECK));
+        const recheck = r => (r.startMs - now <= ODDS_SOON ? ODDS_RECHECK_SOON : ODDS_RECHECK_LATER);
+        const due = lists.upcoming.filter(r => r.oddsId && Number.isFinite(r.startMs) && r.startMs > now - 2 * 60000
+            && !(odds.byId[r.oddsId] && now - odds.byId[r.oddsId].at < recheck(r)))
+            .sort((a, b) => a.startMs - b.startMs); // soonest first
         if (!due.length) return;
 
         oddsRunning = true;
