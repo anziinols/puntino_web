@@ -247,6 +247,8 @@ class RacingFeeds
                 ($race['track_condition'] ?? '') !== '' ? 'Track: ' . $race['track_condition'] : '',
                 ($race['weather'] ?? '') !== '' ? 'Weather: ' . $race['weather'] : '',
                 ($race['rail_position'] ?? '') !== '' ? 'Rail: ' . $race['rail_position'] : '',
+                // Harness: a mobile (behind the car) or standing start changes what a barrier is worth
+                ($race['start_type'] ?? '') !== '' ? 'Start: ' . $race['start_type'] : '',
                 isset($race['prize_monies']['total_value']) ? 'Prize: $' . number_format((float) $race['prize_monies']['total_value']) : '',
                 $tips ? 'Tips: ' . implode('-', $tips) : '',
             ])),
