@@ -740,6 +740,8 @@ h1 {
 .rc-b-open    { background: rgba(15, 165, 82, .18); color: #9BE8BB; }
 .rc-b-results { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
 .rc-b-closed  { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
+/* Next race has no usable odds yet: the AI analysis refuses it */
+.rc-b-noodds  { background: rgba(220, 80, 60, .18); color: #FFD4CC; margin-left: .35rem; cursor: help; }
 
 .countdown { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; color: var(--text); }
 .cd-soon     { color: #FFB65C; }

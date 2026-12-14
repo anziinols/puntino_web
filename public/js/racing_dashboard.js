@@ -257,6 +257,7 @@
     // --- Render: Ladbrokes / PMU (normalised meetings from the server) ---
     // meetings: [{ id, name, country, state, disc, races: [{ id, number, start, status }] }]
     function renderFeed(source, meetings, date) {
+        odds = { source, date, byId: {} };
         const done = [];
         const rows = meetings.map(m => {
             const races = [...(m.races || [])].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
@@ -300,6 +301,7 @@
                 badge,
                 links: '',
                 aiId: next?.id ?? '',                       // the race the row opens
+                oddsId: next?.id ?? '',                     // checked for odds when it is close to the start
                 aiMeeting: races.map(r => r.id).filter(Boolean), // every race at the meeting
             };
         });
@@ -414,7 +416,7 @@
                 <td class="rc-course">${esc(r.course)}</td>
                 <td class="rc-c-race${isResults ? '' : ' num'}">${r.race}</td>
                 <td class="rc-c-time num">${isResults ? timeCell(r) : countdownCell(r.startMs)}</td>
-                <td class="rc-c-status">${r.badge}</td>
+                <td class="rc-c-status"${!isResults && r.oddsId ? ` data-odds-id="${esc(r.oddsId)}"` : ''}>${r.badge}</td>
                 ${hasAi ? aiCell(r) : ''}
                 ${hasLinks ? `<td class="rc-links">${r.links}</td>` : ''}
                 <td class="rc-go">${r.href ? `${go} <span aria-hidden="true">→</span>` : ''}</td>
@@ -439,7 +441,53 @@
         });
         applyTypeFilter();
         paintAi();
+        paintOdds();
+        checkOdds();
     }
+
+    // --- Odds: is the next race priced? Races without odds can't be analysed (RaceAnalysisService::NO_ODDS).
+    // Only races starting within ODDS_WINDOW are checked (prices often go up late), and rechecked every ODDS_RECHECK.
+    const ODDS_WINDOW  = 60 * 60000;
+    const ODDS_RECHECK = 2 * 60000;
+    let odds = { source: null, date: null, byId: {} }; // byId: { id: { has_odds, priced, field, at } | { pending } }
+    let oddsRunning = false;
+
+    async function checkOdds() {
+        if (oddsRunning || !odds.source || view !== 'upcoming') return;
+        const now = Date.now();
+        const due = lists.upcoming.filter(r => r.oddsId && Number.isFinite(r.startMs)
+            && r.startMs - now <= ODDS_WINDOW && r.startMs > now - 2 * 60000
+            && !(odds.byId[r.oddsId] && now - odds.byId[r.oddsId].at < ODDS_RECHECK));
+        if (!due.length) return;
+
+        oddsRunning = true;
+        const { source, date } = odds;
+        const queue = [...due];
+        const worker = async () => {
+            for (let r; (r = queue.shift());) {
+                try {
+                    const o = await getFeed({ source: source === 'pmu' ? 'pmu_odds' : 'lad_odds', date, id: r.oddsId });
+                    if (odds.source !== source) return; // the user switched source meanwhile
+                    odds.byId[r.oddsId] = { ...o, at: Date.now() };
+                } catch (err) {
+                    odds.byId[r.oddsId] = { failed: true, at: Date.now() };
+                }
+                paintOdds();
+            }
+        };
+        try { await Promise.all([worker(), worker(), worker(), worker()]); } finally { oddsRunning = false; }
+    }
+
+    function paintOdds() {
+        results.querySelectorAll('td[data-odds-id]').forEach(td => {
+            const o = odds.byId[td.dataset.oddsId];
+            td.querySelector('.rc-b-noodds')?.remove();
+            if (!o || o.failed || o.has_odds) return;
+            td.insertAdjacentHTML('beforeend', `<span class="badge rc-b-noodds" title="${esc(`${o.priced} of ${o.field} runners have a price. `
+                + 'The AI analysis needs prices for at least 75% of the runners, so it can\'t analyse this race yet.')}">No odds</span>`);
+        });
+    }
+    setInterval(checkOdds, 30000);
 
     // --- Render: Betfair ---
     function renderBetfair(markets) {
