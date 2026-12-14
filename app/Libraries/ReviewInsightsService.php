@@ -19,26 +19,26 @@ class ReviewInsightsService
 {
     public const FEATURE = 'review_insights';
 
-    /**
-     * applies_to values: all races or one discipline (RacingFeeds: T, H, G) → race analysis prompt;
-     * D → the tip decision model's instructions.
-     */
-    public const SCOPES = ['all' => 'All races', 'T' => 'Thoroughbred', 'H' => 'Harness', 'G' => 'Greyhound', 'D' => 'Decision model'];
+    /** applies_to values: all races or one discipline (RacingFeeds: T, H, G), added to the race analysis prompt. */
+    public const SCOPES = ['all' => 'All races', 'T' => 'Thoroughbred', 'H' => 'Harness', 'G' => 'Greyhound'];
+
+    /** Scope of guidelines for the removed tip decision model: older versions still hold some; they are dropped. */
+    private const REMOVED_SCOPE = 'D';
 
     public const PRIORITIES = ['high', 'medium', 'low'];
 
     private const OUTPUT_FORMAT = <<<'TXT'
         Reply with ONE JSON object only — no prose, no code fences — in exactly this shape:
         {
-          "guidelines": [{"text": "one concrete instruction", "applies_to": "all|T|H|G|D"}],
+          "guidelines": [{"text": "one concrete instruction", "applies_to": "all|T|H|G"}],
           "summary": "1-3 sentences: what changed compared with the current guidelines and why",
           "analysis_assessment": "3-6 sentences on the race analysis AI: strengths, recurring mistakes, and whether it is improving",
-          "decision_assessment": "3-6 sentences on the tip decision model (green dot): does it add value over the analyst's pick 1, is it calibrated, when does it go wrong",
-          "improvements": [{"area": "analysis prompt|decision model|data|model choice|workflow|other", "suggestion": "a concrete upgrade to the system", "priority": "high|medium|low"}]
+          "market_assessment": "3-6 sentences comparing the tips with simply backing the favourite: when the AI's adjustments moved pick 1 off the favourite, did it help; how races without odds did",
+          "improvements": [{"area": "analysis prompt|market|data|model choice|workflow|other", "suggestion": "a concrete upgrade to the system", "priority": "high|medium|low"}]
         }
-        applies_to: all = every race, T = thoroughbred, H = harness, G = greyhound, D = instructions for the tip decision model.
+        applies_to: all = every race, T = thoroughbred, H = harness, G = greyhound.
         Most important guidelines first. 3-8 improvements. Base the assessments on the measured stats given, not on impressions.
-        If the decision model data is thin, say so instead of guessing.
+        If the market data is thin (few races with an odds snapshot), say so instead of guessing.
         TXT;
 
     public function __construct(
@@ -65,8 +65,10 @@ class ReviewInsightsService
             return null;
         }
 
+        $list = json_decode((string) ($row['guidelines'] ?? ''), true) ?: [];
+
         return $row === null ? null : [
-            'list'    => json_decode($row['guidelines'], true) ?: [],
+            'list'    => array_values(array_filter($list, static fn ($g) => ($g['applies_to'] ?? '') !== self::REMOVED_SCOPE)),
             'reportData' => json_decode((string) ($row['report'] ?? ''), true) ?: null,
         ] + $row;
     }
@@ -93,7 +95,7 @@ class ReviewInsightsService
             ['role' => 'user', 'content' => [
                 ['type' => 'text', 'text' => 'Current guidelines:' . "\n" . ($current ? $this->json($current['list']) : '(none yet)')],
                 ['type' => 'text', 'text' => "Measured performance over these reviews (worked out by the system, exact):\n" . $this->json($stats)],
-                ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the analysis AI's tips and the decision model's verdict:\n" . $this->json(array_map([$this, 'compact'], $reviews))],
+                ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the tips, where they finished, and the market at analysis time when it was recorded:\n" . $this->json(array_map([$this, 'compact'], $reviews))],
                 ...$this->features->contextParts(self::FEATURE),
                 ['type' => 'text', 'text' => 'Write the updated guidelines in the JSON format described. At most ' . $config->insightsMaxGuidelines . ' guidelines.'],
             ]],
@@ -137,7 +139,7 @@ class ReviewInsightsService
             $line  = trim(preg_replace('/^(?:[-*•]|\d+[.)])\s+/u', '', trim($line)) ?? ''); // list markers
             $scope = 'all';
 
-            if (preg_match('/^\[(all|T|H|G|D)\]\s*(.*)$/i', $line, $m)) {
+            if (preg_match('/^\[(all|T|H|G)\]\s*(.*)$/i', $line, $m)) {
                 $scope = strtolower($m[1]) === 'all' ? 'all' : strtoupper($m[1]);
                 $line  = trim($m[2]);
             }
@@ -186,66 +188,85 @@ class ReviewInsightsService
         return $lines === [] ? '' : "House guidelines learned from reviewing past analyses against results (follow them where they apply):\n" . implode("\n", $lines);
     }
 
-    /** Guidelines for the tip decision model (applies_to D), appended to its question instructions, or ''. */
-    public function decisionBlock(): string
+    /**
+     * The market at analysis time from a saved pre-race snapshot: baseline used, favourite (shortest
+     * price) and its odds. Null for analyses saved before snapshots were kept.
+     *
+     * @return array{baseline: string, favourite: ?string, odds: ?float}|null
+     */
+    private static function market(?string $preRace): ?array
     {
-        if (! $this->features->settings(self::FEATURE)['enabled'] || ($current = $this->current()) === null) {
-            return '';
+        $pre = json_decode((string) $preRace, true);
+        if (! is_array($pre) || ! isset($pre['runners'])) {
+            return null;
         }
 
-        $lines = array_map(static fn ($g) => '- ' . $g['text'], array_filter($current['list'], static fn ($g) => $g['applies_to'] === 'D'));
+        $fav = null;
+        $min = INF;
+        foreach ($pre['runners'] as $r) {
+            if (empty($r['scr']) && is_numeric($r['odd'] ?? null) && (float) $r['odd'] > 1 && (float) $r['odd'] < $min) {
+                $min = (float) $r['odd'];
+                $fav = (string) $r['n'];
+            }
+        }
 
-        return $lines === [] ? '' : "Lessons from reviewing past decisions against results:\n" . implode("\n", $lines);
+        return ['baseline' => (string) ($pre['baseline'] ?? ''), 'favourite' => $fav, 'odds' => $fav === null ? null : $min];
     }
 
     /**
-     * Exact performance figures over the reviewed analyses, for the AI and the page:
-     * analysis AI (hit rate, top pick), tip decision model (green dot), and where they disagreed.
+     * Exact performance figures over the reviewed analyses, for the AI and the page: hit rate and pick 1,
+     * and against the market — does pick 1 beat backing the favourite, what happened when the AI moved
+     * pick 1 off the favourite, and how analyses made without odds did.
      */
     public function stats(array $rows): array
     {
         $n = $hits = $topWon = 0;
-        $d = ['races' => 0, 'won' => 0, 'probSum' => 0, 'agree' => 0, 'agreeWon' => 0, 'disagree' => 0,
-            'disagreeDotWon' => 0, 'disagreePick1Won' => 0, 'otherSum' => 0, 'otherN' => 0, 'untippedWon' => 0];
         $byType = [];
+        $m      = ['priced' => 0, 'favWon' => 0, 'p1Won' => 0, 'p1Fav' => 0, 'off' => 0, 'offP1Won' => 0, 'offFavWon' => 0,
+            'noOdds' => 0, 'noOddsP1Won' => 0, 'noOddsHits' => 0, 'noSnapshot' => 0, 'value' => 0, 'valueWon' => 0];
 
         foreach ($rows as $row) {
             $review   = json_decode((string) $row['review'], true) ?: [];
             $analysis = json_decode((string) $row['analysis'], true) ?: [];
             $hit      = ($review['verdict'] ?? '') === 'hit';
+            $won      = ! empty($review['topWon']);
             $n++;
             $hits   += $hit ? 1 : 0;
-            $topWon += ! empty($review['topWon']) ? 1 : 0;
+            $topWon += $won ? 1 : 0;
 
             $type = self::SCOPES[$row['discipline'] ?? ''] ?? 'Unknown';
-            $byType[$type] ??= ['races' => 0, 'hits' => 0];
+            $byType[$type] ??= ['races' => 0, 'hits' => 0, 'pick1_won' => 0];
             $byType[$type]['races']++;
-            $byType[$type]['hits'] += $hit ? 1 : 0;
+            $byType[$type]['hits']      += $hit ? 1 : 0;
+            $byType[$type]['pick1_won'] += $won ? 1 : 0;
 
-            $dec = $analysis['decision'] ?? null;
-            if (! is_array($dec) || ! isset($dec['likely']) || ! array_key_exists('likelyWon', $review) || $review['likelyWon'] === null) {
-                continue;
+            $winner = (string) ($review['winner']['number'] ?? '');
+            $market = self::market($row['pre_race'] ?? null);
+
+            if (! empty($analysis['value']['number'])) {
+                $m['value']++;
+                $m['valueWon'] += (string) $analysis['value']['number'] === $winner ? 1 : 0;
             }
 
-            $won   = (bool) $review['likelyWon'];
-            $pick1 = (string) ($analysis['picks'][0]['number'] ?? '');
-            $d['races']++;
-            $d['won']     += $won ? 1 : 0;
-            $d['probSum'] += (float) ($dec['probabilities'][$dec['likely']] ?? 0);
-
-            if ((string) $dec['likely'] === $pick1) {
-                $d['agree']++;
-                $d['agreeWon'] += $won ? 1 : 0;
+            if ($market === null) {
+                $m['noSnapshot']++;
+            } elseif ($market['baseline'] !== 'market' || $market['favourite'] === null) {
+                $m['noOdds']++;
+                $m['noOddsP1Won'] += $won ? 1 : 0;
+                $m['noOddsHits']  += $hit ? 1 : 0;
             } else {
-                $d['disagree']++;
-                $d['disagreeDotWon']   += $won ? 1 : 0;
-                $d['disagreePick1Won'] += ! empty($review['topWon']) ? 1 : 0;
-            }
-
-            if (isset($dec['other']) && is_numeric($dec['other'])) {
-                $d['otherSum'] += (float) $dec['other'];
-                $d['otherN']++;
-                $d['untippedWon'] += $hit ? 0 : 1;
+                $pick1  = (string) ($analysis['picks'][0]['number'] ?? '');
+                $favWon = $winner !== '' && $market['favourite'] === $winner;
+                $m['priced']++;
+                $m['p1Won']  += $won ? 1 : 0;
+                $m['favWon'] += $favWon ? 1 : 0;
+                if ($pick1 === $market['favourite']) {
+                    $m['p1Fav']++;
+                } else {
+                    $m['off']++;
+                    $m['offP1Won']  += $won ? 1 : 0;
+                    $m['offFavWon'] += $favWon ? 1 : 0;
+                }
             }
         }
 
@@ -258,20 +279,24 @@ class ReviewInsightsService
                 'hit_rate_pct'      => $pct($hits, $n),
                 'top_pick_won'      => $topWon,
                 'top_pick_rate_pct' => $pct($topWon, $n),
-                'by_race_type'      => array_map(static fn ($t) => $t + ['hit_rate_pct' => $pct($t['hits'], $t['races'])], $byType),
+                'by_race_type'      => array_map(static fn ($t) => $t + ['hit_rate_pct' => $pct($t['hits'], $t['races']), 'pick1_rate_pct' => $pct($t['pick1_won'], $t['races'])], $byType),
             ],
-            'decision' => [
-                'races_scored'               => $d['races'],
-                'likely_hit_won'             => $d['won'],
-                'likely_hit_rate_pct'        => $pct($d['won'], $d['races']),
-                'avg_likely_probability_pct' => $d['races'] ? round($d['probSum'] / $d['races']) : null, // vs actual rate = calibration
-                'agreed_with_pick1'          => $d['agree'],
-                'agreed_and_won'             => $d['agreeWon'],
-                'disagreed_with_pick1'       => $d['disagree'],
-                'disagreed_dot_won'          => $d['disagreeDotWon'],
-                'disagreed_pick1_won'        => $d['disagreePick1Won'],
-                'avg_untipped_probability_pct' => $d['otherN'] ? round($d['otherSum'] / $d['otherN']) : null,
-                'untipped_winner_rate_pct'   => $pct($d['untippedWon'], $d['otherN']),
+            'market' => [
+                'races_with_odds'                 => $m['priced'],
+                'pick1_won'                       => $m['p1Won'],
+                'pick1_rate_pct'                  => $pct($m['p1Won'], $m['priced']),
+                'favourite_won'                   => $m['favWon'],
+                'favourite_rate_pct'              => $pct($m['favWon'], $m['priced']),
+                'pick1_was_favourite'             => $m['p1Fav'],
+                'pick1_off_favourite'             => $m['off'],
+                'off_favourite_pick1_won'         => $m['offP1Won'],
+                'off_favourite_favourite_won'     => $m['offFavWon'],
+                'races_without_odds'              => $m['noOdds'],
+                'without_odds_pick1_rate_pct'     => $pct($m['noOddsP1Won'], $m['noOdds']),
+                'without_odds_hit_rate_pct'       => $pct($m['noOddsHits'], $m['noOdds']),
+                'races_before_odds_were_recorded' => $m['noSnapshot'],
+                'value_tips'                      => $m['value'],
+                'value_won'                       => $m['valueWon'],
             ],
         ];
     }
@@ -298,7 +323,7 @@ class ReviewInsightsService
         return [
             'stats'               => $stats,
             'analysis_assessment' => $str($data['analysis_assessment'] ?? '', 2000),
-            'decision_assessment' => $str($data['decision_assessment'] ?? '', 2000),
+            'market_assessment'   => $str($data['market_assessment'] ?? '', 2000),
             'improvements'        => $improvements,
         ];
     }
@@ -314,7 +339,7 @@ class ReviewInsightsService
     {
         $r   = json_decode((string) $row['review'], true) ?: [];
         $a   = json_decode((string) ($row['analysis'] ?? ''), true) ?: [];
-        $dec = $a['decision'] ?? null;
+        $mkt = self::market($row['pre_race'] ?? null);
         $pos = $r['positions'] ?? [];
         $tip = static fn ($x, $label) => ! empty($x['number'])
             ? "{$label} #{$x['number']} {$x['name']}" . (isset($x['win_chance']) && $x['win_chance'] !== '' ? " ({$x['win_chance']})" : '')
@@ -332,14 +357,11 @@ class ReviewInsightsService
                 $tip($a['value'] ?? null, 'value'),
                 $tip($a['roughie'] ?? null, 'roughie'),
             ])),
-            'decision_model'  => is_array($dec) && isset($dec['likely']) ? array_filter([
-                'model'          => $dec['model'] ?? null,
-                'green_dot'      => '#' . $dec['likely'] . ' at ' . ($dec['probabilities'][$dec['likely']] ?? '?') . '%',
-                'probabilities'  => $dec['probabilities'] ?? null,
-                'untipped_wins'  => isset($dec['other']) ? $dec['other'] . '%' : null,
-                'confidence'     => isset($dec['confidence']) ? $dec['confidence'] . '%' : null,
-                'green_dot_won'  => $r['likelyWon'] ?? null,
-            ], static fn ($v) => $v !== null) : 'not used for this race',
+            'market'          => match (true) {
+                $mkt === null                                                  => null, // analysed before odds were recorded
+                $mkt['baseline'] !== 'market' || $mkt['favourite'] === null => 'no odds at analysis time: tips were the AI\'s own estimate',
+                default => "favourite #{$mkt['favourite']} at \${$mkt['odds']}; pick 1 " . ((string) ($a['picks'][0]['number'] ?? '') === $mkt['favourite'] ? 'was' : 'was not') . ' the favourite',
+            },
             'verdict'         => $r['verdict'] ?? null,
             'caught_by'       => $r['caughtBy'] ?? null,
             'summary'         => $r['summary'] ?? null,
@@ -361,7 +383,7 @@ class ReviewInsightsService
             $scope = is_array($g) && is_scalar($g['applies_to'] ?? null) ? (string) $g['applies_to'] : 'all';
             $key   = mb_strtolower($text);
 
-            if ($text === '' || isset($seen[$key])) {
+            if ($text === '' || isset($seen[$key]) || $scope === self::REMOVED_SCOPE) {
                 continue;
             }
 

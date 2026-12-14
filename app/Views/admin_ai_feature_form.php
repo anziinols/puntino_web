@@ -41,10 +41,10 @@
             <?php elseif ($key === \App\Libraries\ReviewInsightsService::FEATURE): ?>
                 <p class="note">
                     "Analyse reviews" sends your prompt, the current guidelines and the newest <?= (int) $config->insightsMaxReviews ?> post-race reviews
-                    (all users) to the model, with performance stats the system measures for both the race analysis AI and the tip decision model.
-                    It returns an assessment of each AI, suggested system improvements and an updated list of up to <?= (int) $config->insightsMaxGuidelines ?> guidelines,
-                    saved together as a new version. While this feature is on, race-type guidelines are added to every
-                    <strong>Race analysis &amp; tips</strong> prompt and decision-model guidelines to the <strong>Tip decision model</strong>'s instructions.
+                    (all users) to the model, with performance stats the system measures, including how the tips compare with simply backing the favourite.
+                    It returns an assessment, suggested system improvements and an updated list of up to <?= (int) $config->insightsMaxGuidelines ?> guidelines,
+                    saved together as a new version. While this feature is on, the guidelines are added to every
+                    <strong>Race analysis &amp; tips</strong> prompt (by race type).
                 </p>
             <?php else: ?>
                 <p class="note">
@@ -90,17 +90,19 @@
             <?php if ($report = $guidelines['reportData'] ?? null): ?>
                 <?php
                 $a   = $report['stats']['analysis'] ?? [];
-                $d   = $report['stats']['decision'] ?? [];
+                $mk  = $report['stats']['market'] ?? null; // reports made before the market stats have none
                 $pct = static fn ($v) => $v === null ? '—' : $v . '%';
                 ?>
                 <h3 class="insights-sub">Performance</h3>
                 <div class="insights-stats">
                     <div class="insights-stat"><span class="fg-label">Tips hit</span><b><?= $pct($a['hit_rate_pct'] ?? null) ?></b><small><?= (int) ($a['hits'] ?? 0) ?> of <?= (int) ($a['reviews'] ?? 0) ?> races</small></div>
                     <div class="insights-stat"><span class="fg-label">Pick 1 won</span><b><?= $pct($a['top_pick_rate_pct'] ?? null) ?></b><small><?= (int) ($a['top_pick_won'] ?? 0) ?> races</small></div>
-                    <div class="insights-stat insights-stat-dot"><span class="fg-label"><span class="ai-likely-dot"></span>Green dot won</span><b><?= $pct($d['likely_hit_rate_pct'] ?? null) ?></b><small><?= (int) ($d['likely_hit_won'] ?? 0) ?> of <?= (int) ($d['races_scored'] ?? 0) ?> scored races</small></div>
-                    <div class="insights-stat"><span class="fg-label">Dot's avg probability</span><b><?= $pct($d['avg_likely_probability_pct'] ?? null) ?></b><small>vs <?= $pct($d['likely_hit_rate_pct'] ?? null) ?> actual (calibration)</small></div>
-                    <div class="insights-stat"><span class="fg-label">Dot vs pick 1</span><b><?= (int) ($d['disagreed_with_pick1'] ?? 0) ?> disagreements</b><small>dot won <?= (int) ($d['disagreed_dot_won'] ?? 0) ?> · pick 1 won <?= (int) ($d['disagreed_pick1_won'] ?? 0) ?></small></div>
-                    <div class="insights-stat"><span class="fg-label">Untipped winner</span><b><?= $pct($d['untipped_winner_rate_pct'] ?? null) ?></b><small>model said <?= $pct($d['avg_untipped_probability_pct'] ?? null) ?></small></div>
+                    <?php if ($mk): ?>
+                        <div class="insights-stat"><span class="fg-label">Pick 1 vs favourite</span><b><?= $pct($mk['pick1_rate_pct']) ?> vs <?= $pct($mk['favourite_rate_pct']) ?></b><small>over <?= (int) $mk['races_with_odds'] ?> races with odds recorded</small></div>
+                        <div class="insights-stat"><span class="fg-label">Pick 1 off the favourite</span><b><?= (int) $mk['pick1_off_favourite'] ?> races</b><small>pick 1 won <?= (int) $mk['off_favourite_pick1_won'] ?> · favourite won <?= (int) $mk['off_favourite_favourite_won'] ?></small></div>
+                        <div class="insights-stat"><span class="fg-label">No odds at analysis</span><b><?= (int) $mk['races_without_odds'] ?> races</b><small>pick 1 won <?= $pct($mk['without_odds_pick1_rate_pct']) ?> · hit <?= $pct($mk['without_odds_hit_rate_pct']) ?></small></div>
+                        <div class="insights-stat"><span class="fg-label">Value tip won</span><b><?= (int) $mk['value_won'] ?> of <?= (int) $mk['value_tips'] ?></b><small>value is named only when the price beats the rated chance</small></div>
+                    <?php endif; ?>
                 </div>
                 <?php if (! empty($a['by_race_type'])): ?>
                     <p class="note">By race type:
@@ -113,10 +115,12 @@
                         <h3 class="insights-sub">Race analysis AI</h3>
                         <p><?= esc($report['analysis_assessment'] ?: 'No assessment.') ?></p>
                     </div>
-                    <div>
-                        <h3 class="insights-sub">Tip decision model (green dot)</h3>
-                        <p><?= esc($report['decision_assessment'] ?: 'No assessment.') ?></p>
-                    </div>
+                    <?php if (! empty($report['market_assessment'])): ?>
+                        <div>
+                            <h3 class="insights-sub">Against the market</h3>
+                            <p><?= esc($report['market_assessment']) ?></p>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
                 <?php if (! empty($report['improvements'])): ?>
@@ -133,7 +137,7 @@
                 <?php endif; ?>
 
                 <h3 class="insights-sub">Guidelines</h3>
-                <p class="note">Race-type guidelines are added to the race analysis prompt; <span class="badge insights-scope">Decision model</span> ones to the tip decision model's instructions.</p>
+                <p class="note">Guidelines are added to the race analysis prompt: general ones for every race, race-type ones for that type only.</p>
             <?php endif; ?>
 
             <?php if ($guidelines && $guidelines['list']): ?>
@@ -148,7 +152,7 @@
                 <summary class="link">Edit guidelines by hand</summary>
                 <form action="<?= site_url('admin/ai/insights') ?>" method="post" class="mt">
                     <?= csrf_field() ?>
-                    <label class="block-label">One guideline per line. Start a line with [T], [H] or [G] for thoroughbred, harness or greyhound races only, or [D] for the tip decision model.
+                    <label class="block-label">One guideline per line. Start a line with [T], [H] or [G] for thoroughbred, harness or greyhound races only.
                         <textarea name="guidelines" class="sys-input wide" rows="12" maxlength="20000"><?= esc(\App\Libraries\ReviewInsightsService::toText($guidelines['list'] ?? [])) ?></textarea>
                     </label>
                     <button type="submit" class="btn-ghost">Save as new version</button>

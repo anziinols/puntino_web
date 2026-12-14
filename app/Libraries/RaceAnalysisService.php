@@ -19,6 +19,9 @@ class RaceAnalysisService
 
     private const CACHE_TTL = 600; // 10 minutes: same race, prompt, files and model → same answer
 
+    /** First warning on an analysis made without odds (rate() fell back to the AI's own chances). */
+    public const NO_MARKET_WARNING = 'No odds yet: these tips are the AI\'s own estimate, without the market baseline, and are much less reliable. Re-run once prices are up (for UK/Irish greyhounds and European harness, usually only in the last 5-10 minutes).';
+
     /**
      * Appended to the admin's prompt so the page can always render the reply. {max} is Config\Ai::$raceAnalysisMaxAdjust.
      *
@@ -147,8 +150,6 @@ class RaceAnalysisService
             'preRace'     => $this->preRace($race, $rating),
         ];
 
-        $result = $this->withDecision($result, $context);
-
         cache()->save($cacheKey, $result, self::CACHE_TTL);
 
         return ['cached' => false] + $result;
@@ -165,44 +166,13 @@ class RaceAnalysisService
         return is_array($hit) ? $hit : null;
     }
 
-    /**
-     * Adds the tip decision model's verdict (analysis.decision) when that feature is on.
-     * It is optional: if it fails, the analysis is still shown, just without the green dot.
-     */
-    private function withDecision(array $result, array $context): array
-    {
-        $decider = new TipDecisionService($this->ai, $this->features);
-
-        if (! $decider->ready()) {
-            return $result;
-        }
-
-        try {
-            $d = $decider->decide($context, $result['analysis']);
-        } catch (\Throwable $e) {
-            log_message('error', 'AI tip decision failed: {msg}', ['msg' => $e->getMessage()]);
-
-            return $result;
-        }
-
-        $result['analysis']['decision'] = $d['decision'];
-        $result['tokens'] += $d['tokens'];
-        if ($d['cost'] !== null) {
-            $result['cost'] = ($result['cost'] ?? 0) + $d['cost'];
-        }
-
-        return $result;
-    }
-
     private function cacheKey(string $source, string $raceId, string $date): string
     {
-        $model    = service('aiSettings')->modelFor(self::FEATURE) ?? '';
-        $config   = config('Ai');
-        $decision = (service('aiSettings')->modelFor(TipDecisionService::FEATURE) ?? '') . $this->features->fingerprint(TipDecisionService::FEATURE)
-            . "|cal:{$config->decisionModelWeight}/{$config->decisionMaxProbability}/{$config->decisionThinDataCap}"
-            . "|mb1:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
+        $model  = service('aiSettings')->modelFor(self::FEATURE) ?? '';
+        $config = config('Ai');
+        $rules  = "mb2:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
 
-        return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $decision,
+        return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $rules,
             (new ReviewInsightsService())->fingerprint()]));
     }
 
@@ -437,15 +407,24 @@ class RaceAnalysisService
 
         $list = static fn ($v, int $max) => array_values(array_filter(array_map(static fn ($s) => self::text($s, 300), array_slice((array) $v, 0, $max))));
 
+        $warnings = $list($data['warnings'] ?? [], 6);
+        if ($rating['baseline'] !== 'market') {
+            // Reviews: tips without the market baseline won far less often. Some feeds (UK/Irish greyhounds,
+            // European harness) only price a race in the last few minutes before the start.
+            array_unshift($warnings, self::NO_MARKET_WARNING);
+        }
+
         return [
             'summary'  => self::text($data['summary'] ?? '', 1200),
             'baseline' => $rating['baseline'],
             'picks'    => $rating['picks'],
             'value'    => $rating['value'],
             'roughie'  => $runner($data['roughie'] ?? null),
-            'avoid'    => array_values(array_filter(array_map($runner, array_slice((array) ($data['avoid'] ?? []), 0, 4)))),
+            // the system ranks the picks, so the AI's avoid list can name one of them: reviews flagged that contradiction
+            'avoid'    => array_values(array_filter(array_map($runner, array_slice((array) ($data['avoid'] ?? []), 0, 4)),
+                static fn ($x) => $x !== null && ! in_array($x['number'], array_column($rating['picks'], 'number'), true))),
             'bets'     => $list($data['bets'] ?? [], 6),
-            'warnings' => $list($data['warnings'] ?? [], 6),
+            'warnings' => $warnings,
         ];
     }
 

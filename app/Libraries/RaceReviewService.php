@@ -88,6 +88,7 @@ class RaceReviewService
         }
 
         $analysis = json_decode($row['analysis'], true) ?: [];
+        unset($analysis['decision']); // the tip decision model was removed: older analyses still carry its verdict
         $result   = $this->result($race);
         $verdict  = $this->verdict($analysis, $result);
 
@@ -145,7 +146,7 @@ class RaceReviewService
 
     /**
      * HIT when the winner was named by the analysis (same rule as AnalysisStats), plus the
-     * finishing position of every tipped runner and whether the decision model's likely hit won.
+     * finishing position of every tipped runner.
      */
     public function verdict(array $analysis, array $result): array
     {
@@ -169,14 +170,11 @@ class RaceReviewService
             $caughtBy      ??= $number === $winner && $winner !== '' ? $role : null;
         }
 
-        $likely = (string) ($analysis['decision']['likely'] ?? '');
-
         return [
             'verdict'   => $caughtBy !== null ? 'hit' : 'miss',
             'caughtBy'  => $caughtBy,
             'topWon'    => $caughtBy === 'pick 1',
-            'positions' => $tipped,                                          // tipped runner number => finishing position (null = unplaced)
-            'likelyWon' => $likely !== '' ? $likely === $winner : null,      // null = no decision model verdict
+            'positions' => $tipped, // tipped runner number => finishing position (null = unplaced)
         ];
     }
 

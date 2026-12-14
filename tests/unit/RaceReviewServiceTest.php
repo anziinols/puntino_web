@@ -19,7 +19,6 @@ final class RaceReviewServiceTest extends CIUnitTestCase
             'picks'    => [['number' => '4', 'name' => 'Alpha'], ['number' => '7', 'name' => 'Bravo']],
             'value'    => ['number' => '9', 'name' => 'Delta'],
             'roughie'  => null,
-            'decision' => ['likely' => '4'],
         ];
     }
 
@@ -38,7 +37,7 @@ final class RaceReviewServiceTest extends CIUnitTestCase
         $this->assertSame('hit', $v['verdict']);
         $this->assertSame('value', $v['caughtBy']);
         $this->assertFalse($v['topWon']);
-        $this->assertFalse($v['likelyWon']);
+        $this->assertArrayNotHasKey('likelyWon', $v);
         $this->assertSame(2, $v['positions'][4]);
         $this->assertNull($v['positions'][7]);
     }

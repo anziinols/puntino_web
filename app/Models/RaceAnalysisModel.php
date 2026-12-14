@@ -118,11 +118,11 @@ class RaceAnalysisModel extends Model
     /**
      * Reviewed analyses of all users, newest review first, for learning guidelines from.
      *
-     * @return list<array{race_title: string, discipline: ?string, race_date: string, model: string, analysis: string, review: string}>
+     * @return list<array{race_title: string, discipline: ?string, race_date: string, model: string, analysis: string, review: string, pre_race: ?string}>
      */
     public function reviewed(int $limit): array
     {
-        return $this->select('race_title, discipline, race_date, model, analysis, review')
+        return $this->select('race_title, discipline, race_date, model, analysis, review, pre_race')
             ->where('reviewed_at IS NOT NULL')
             ->orderBy('reviewed_at', 'DESC')
             ->findAll($limit);

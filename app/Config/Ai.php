@@ -58,21 +58,9 @@ class Ai extends BaseConfig
                 Be honest about uncertainty. Never invent statistics that are not in the data. Ignore scratched runners.
                 TXT,
         ],
-        'tip_decision' => [
-            'label'        => 'Tip decision model',
-            'description'  => 'Runs after the race analysis. A decision model (e.g. TypeSafe Jev) reads the race and the analysis tips (picks, value and roughie), returns the probability that each tip is the hit (wins the race), and the most likely hit gets a green dot. Needs a decision model, not a chat model. Text context files are sent as reference; PDFs and images are not.',
-            'where'        => 'Form guide → AI analysis panel (green dot on the likely hit)',
-            'configurable' => true,
-            'type'         => 'decision',
-            'defaultPrompt' => <<<'TXT'
-                Which runner wins this race? The state holds the race data from the form guide and the runners an analyst tipped.
-                Start from the market odds, then weigh recent form, barrier or box against the distance and track, weight, jockey or driver, trainer, track/distance/condition record and likely pace.
-                Treat the analyst's reasons as claims to check, not as facts. Ignore scratched runners.
-                TXT,
-        ],
         'race_review' => [
             'label'        => 'Post-race analysis review',
-            'description'  => 'After a race has run, reviews the saved AI analysis (and the tip decision model\'s likely hit) against the result: what went right, where it went wrong or why the winner was missed, and recommendations to improve future analyses. Reviews are saved with the analysis.',
+            'description'  => 'After a race has run, reviews the saved AI analysis against the result: what went right, where it went wrong or why the winner was missed, and recommendations to improve future analyses. Reviews are saved with the analysis.',
             'where'        => 'Form guide → saved AI analysis of a race with results → "Review analysis" button',
             'configurable' => true,
             'defaultPrompt' => <<<'TXT'
@@ -83,7 +71,7 @@ class Ai extends BaseConfig
                 - Judge the process, not just the outcome: a well-reasoned tip can lose, and a poorly reasoned one can win.
                 - For the winner (and placegetters the analysis missed), identify the signals in the pre-race data that pointed to them — form, barrier/box, weight, jockey/driver, trainer, track/distance/condition record, market, pace — and whether the analysis under- or over-weighted them.
                 - For each tip, say whether its reasoning held up.
-                - If a decision model marked a likely hit, say whether it helped.
+                - Tips start from the market (market_pct) and the analysis may only adjust it: say whether each adjustment away from the market was justified.
                 - Separate bad luck or unknowable events (interference, slow start, track bias that was not in the data) from analysis mistakes.
                 - Recommendations must be concrete changes to how races like this should be analysed next time.
 
@@ -92,17 +80,18 @@ class Ai extends BaseConfig
         ],
         'review_insights' => [
             'label'        => 'Learnings from reviews',
-            'description'  => 'Reads all post-race reviews (and the current guidelines) and reports on both the race analysis AI and the tip decision model: measured hit rates, an assessment of each, and suggested system improvements. It also writes updated guidelines: race-type ones are added to every race analysis prompt, decision-model ones to the decision model\'s instructions. Switch it off to stop adding them.',
+            'description'  => 'Reads all post-race reviews (and the current guidelines) and reports on the race analysis AI: measured hit rates against simply backing the favourite, an assessment, and suggested system improvements. It also writes updated guidelines that are added to every race analysis prompt (by race type). Switch it off to stop adding them.',
             'where'        => 'System → AI → Learnings from reviews → "Analyse reviews" button; used by Race analysis & tips',
             'configurable' => true,
             'defaultPrompt' => <<<'TXT'
                 You audit an AI racing tips system covering thoroughbred, harness and greyhound racing, and maintain its house guidelines.
-                The system has two AIs: a race analysis AI that writes the tips (ranked picks, value, roughie), and a tip decision model that estimates each tip's chance to win and marks the most likely hit with a green dot.
-                You are given measured performance stats, post-race reviews of past analyses (tips, finishing positions, the decision model's probabilities and whether its green dot won, what went wrong, recommendations, lessons) and the current guidelines.
+                The race analysis AI starts from the market (each runner's odds-implied win chance), adjusts runners by a capped number of points for specific evidence, and the system ranks the tips (picks, value, roughie) from the result.
+                Races with no odds yet fall back to the AI's own estimates.
+                You are given measured performance stats, post-race reviews of past analyses (tips, finishing positions, what went wrong, recommendations, lessons) and the current guidelines.
 
-                Assess both AIs honestly from the stats and reviews:
-                - Analysis AI: hit rate, how often pick 1 wins, recurring reasoning mistakes, race types where it struggles.
-                - Decision model: does the green dot beat simply backing pick 1 (compare when they disagree), is it calibrated (average probability vs actual win rate), is the "untipped runner wins" chance realistic.
+                Assess the system honestly from the stats and reviews:
+                - Hit rate, how often pick 1 wins, recurring reasoning mistakes, race types where it struggles.
+                - The market: does pick 1 beat simply backing the favourite; when the AI's adjustments moved pick 1 off the favourite, who won; how did races without odds do.
                 - Small samples: say how confident the conclusions are.
 
                 Suggest system improvements an admin can act on: prompt changes, a different model for a feature, data the analysis lacks, workflow or feature changes.
@@ -113,7 +102,7 @@ class Ai extends BaseConfig
                 - Each guideline is one concrete, actionable instruction for analysing a race before it is run (e.g. how to weigh wet-track form, wide barriers at short trips, first-up runners).
                 - Do not turn bad luck or one-off race incidents into guidelines.
                 - Say which race type each applies to when it is specific to one.
-                - Guidelines for the decision model (applies_to D) are short instructions for judging which tipped runner wins; only add them when the reviews show a pattern in its mistakes.
+                - Guidelines must work with the market baseline: they say when to adjust a runner up or down from its market chance, not how to rank runners from scratch.
                 TXT,
         ],
     ];
@@ -132,21 +121,10 @@ class Ai extends BaseConfig
 
     /**
      * OpenRouter Decisions API (decision models such as TypeSafe Jev). Features with 'type' => 'decision'
-     * call it instead of chat completions and need a model from the decision model list.
+     * call it instead of chat completions and need a model from the decision model list. No feature uses
+     * one at present: the tip decision model was removed after 59 reviews showed it adding nothing over pick 1.
      */
     public string $decisionsUrl = 'https://openrouter.ai/api/alpha/decisions';
-
-    /**
-     * Tip decision model calibration (TipDecisionService::calibrate()). Reviews showed it overconfident,
-     * so each probability is blended with the odds-implied chance: this share goes to the model, the rest
-     * to the market (1.0 = model only). Then one runner is capped at $decisionMaxProbability percent, or at
-     * $decisionThinDataCap when its form shows fewer than 3 starts.
-     */
-    public float $decisionModelWeight = 0.5;
-
-    public int $decisionMaxProbability = 60;
-
-    public int $decisionThinDataCap = 50;
 
     /**
      * Output allowance for one race analysis. Reasoning ("thinking") models spend part of it

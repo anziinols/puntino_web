@@ -89,6 +89,23 @@ final class RaceAnalysisServiceTest extends CIUnitTestCase
         $this->assertNull($out['value']);
     }
 
+    public function testNoOddsAddsWarningAndAvoidNeverNamesAPick(): void
+    {
+        $runners = [];
+        foreach ([1 => null, 3 => null, 6 => null, 7 => null] as $n => $o) {
+            $runners[] = ['number' => (string) $n, 'name' => "R{$n}", 'odds' => $o];
+        }
+        $data    = ['ratings' => [['number' => 3, 'chance' => 40], ['number' => 1, 'chance' => 30]],
+            'avoid' => [['number' => 3, 'reason' => 'x'], ['number' => 7, 'reason' => 'y']], 'warnings' => ['Wet track']];
+        $service = (new ReflectionClass(RaceAnalysisService::class))->newInstanceWithoutConstructor();
+        $config  = new \Config\Ai();
+        $out     = (new ReflectionMethod($service, 'clean'))->invoke($service, $data, $runners, $service->rate($data, $runners, $config));
+
+        $this->assertSame([RaceAnalysisService::NO_MARKET_WARNING, 'Wet track'], $out['warnings']);
+        // #3 is pick 1 so it is dropped; #6 and #7 tie on 15% and #6 takes pick 3, so #7 may stay
+        $this->assertSame(['7'], array_column($out['avoid'], 'number'));
+    }
+
     public function testRatingsForUnknownOrScratchedRunnersAreIgnored(): void
     {
         $this->expectException(RuntimeException::class);
