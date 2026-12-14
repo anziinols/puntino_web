@@ -52,7 +52,6 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             <select name="source">
                 <option value="">All sources</option>
                 <option value="ladbrokes" <?= $filters['source'] === 'ladbrokes' ? 'selected' : '' ?>>Ladbrokes</option>
-                <option value="pmu" <?= $filters['source'] === 'pmu' ? 'selected' : '' ?>>PMU</option>
             </select>
         </label>
         <label class="an-field an-field-wide"><span class="an-label">AI model</span>

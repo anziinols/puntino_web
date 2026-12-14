@@ -5,7 +5,6 @@
 <?= $this->section('content') ?>
 <section class="panel racing fg" id="formGuide"
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
-         data-pdf-url="<?= esc(site_url('racing/formguide-pdf'), 'attr') ?>"
          data-ai-url="<?= esc(site_url('racing/ai-analysis'), 'attr') ?>"
          data-ai-save-url="<?= esc(site_url('racing/ai-analysis/save'), 'attr') ?>"
          data-ai-saved-url="<?= esc(site_url('racing/ai-analysis/saved'), 'attr') ?>"
@@ -25,16 +24,8 @@
     </div>
 
     <div class="rc-controls fg-controls">
-        <?php /* Opened from a dashboard record the source, date and type are fixed: keep the inputs for the script but hide them */ ?>
+        <?php /* Opened from a dashboard record the date and type are fixed: keep the inputs for the script but hide them */ ?>
         <div class="fg-source-inputs"<?= $fromRecord ? ' hidden' : '' ?>>
-            <div class="rc-source">
-                <label for="source">Source</label>
-                <select id="source">
-                    <option value="ladbrokes">Ladbrokes (AU + intl, full form)</option>
-                    <option value="pmu">PMU (France + intl, full form)</option>
-                    <option value="ras">Racing and Sports (links / PDF)</option>
-                </select>
-            </div>
             <input id="date" type="date" class="rc-input" title="Race date">
             <select id="category" title="Race type">
                 <option value="T">Thoroughbred</option>

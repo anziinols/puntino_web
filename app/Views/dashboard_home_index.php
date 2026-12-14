@@ -16,16 +16,9 @@
 
     <div class="rc-controls db-controls">
         <div class="rc-source db-source">
-            <label for="apiSelect">Source</label>
-            <select id="apiSelect">
-                <option value="ladbrokes" selected>Ladbrokes (AU + Global)</option>
-                <option value="ras">Racing and Sports (AU)</option>
-                <option value="pmu">PMU (France + Global)</option>
-                <option value="betfair">Betfair Exchange (Global)</option>
-            </select>
             <button type="button" id="fetchBtn" class="btn-gold btn-inline db-fetch">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
-                <span>Fetch<span class="db-fetch-long"> data</span></span>
+                <span>Refresh<span class="db-fetch-long"> races</span></span>
             </button>
         </div>
 
@@ -46,7 +39,7 @@
     </div>
 
     <div id="results" class="rc-results">
-        <p class="rc-empty">Choose a source and press <strong>Fetch data</strong> to load today's meetings.</p>
+        <p class="rc-empty">Loading today's meetings…</p>
     </div>
 
     <details class="rc-raw">

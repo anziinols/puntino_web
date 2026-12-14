@@ -63,7 +63,7 @@ class RaceAnalysis extends BaseController
         $source = (string) $this->request->getGet('source');
         $race   = (string) $this->request->getGet('race');
 
-        if (! in_array($source, ['ladbrokes', 'pmu'], true) || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $race)) {
+        if (! $source === 'ladbrokes' || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $race)) {
             return $this->reply(422, ['error' => 'Unknown race.']);
         }
 
@@ -135,7 +135,7 @@ class RaceAnalysis extends BaseController
         $source = (string) $this->request->getGet('source');
         $date   = (string) $this->request->getGet('date');
 
-        if (! in_array($source, ['ladbrokes', 'pmu'], true)) {
+        if (! $source === 'ladbrokes') {
             return $this->reply(422, ['error' => 'Unknown source.']);
         }
         if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || strtotime($date) === false) {
@@ -162,7 +162,7 @@ class RaceAnalysis extends BaseController
         $race   = (string) ($in['race'] ?? '');
         $date   = (string) ($in['date'] ?? '');
 
-        if (! in_array($source, ['ladbrokes', 'pmu'], true) || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $race)) {
+        if (! $source === 'ladbrokes' || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $race)) {
             return $this->reply(422, ['error' => 'Unknown race.']);
         }
         if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {

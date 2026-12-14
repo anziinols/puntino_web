@@ -9,9 +9,8 @@ use RuntimeException;
 /**
  * JSON endpoints for the dashboard race viewer and the form guide (signed-in users only — see Routes.php).
  *
- * GET racing/feed?source=ras|betfair|lad_meetings|pmu_meetings|lad_race|pmu_race|lad_odds|pmu_odds
- *                 [&date=YYYY-MM-DD][&category=T|H|G][&id=<race id>]
- * GET racing/formguide-pdf?path=/form-guide/GenerateRaceField/...
+ * GET racing/feed?source=lad_meetings|lad_race|lad_odds [&date=YYYY-MM-DD][&category=T|H|G][&id=<race id>]
+ * Ladbrokes is the only racing feed.
  */
 class RacingFeed extends BaseController
 {
@@ -26,35 +25,13 @@ class RacingFeed extends BaseController
 
         try {
             $data = match ($source) {
-                'ras'          => $feeds->ras(),
-                'betfair'      => $feeds->betfair(),
                 'lad_meetings' => $feeds->ladbrokesMeetings($this->date(), strtoupper((string) ($this->request->getGet('category') ?: 'T'))),
-                'pmu_meetings' => $feeds->pmuMeetings($this->date()),
                 'lad_race'     => $feeds->ladbrokesRace($id),
-                'pmu_race'     => $feeds->pmuRace($this->date(), $id),
                 'lad_odds'     => $this->odds($feeds->ladbrokesRace($id)),
-                'pmu_odds'     => $this->odds($feeds->pmuRace($this->date(), $id)),
-                default        => throw new RuntimeException('Unknown source. Use ras, betfair, lad_meetings, pmu_meetings, lad_race, pmu_race, lad_odds or pmu_odds.', 400),
+                default        => throw new RuntimeException('Unknown source. Use lad_meetings, lad_race or lad_odds.', 400),
             };
 
             return $this->response->setHeader('Cache-Control', 'no-store')->setJSON($data);
-        } catch (RuntimeException $e) {
-            return $this->jsonError($e);
-        }
-    }
-
-    public function formguidePdf()
-    {
-        session()->close();
-
-        try {
-            $path = (string) $this->request->getGet('path');
-            $pdf  = (new RacingFeeds())->rasFormGuidePdf($path);
-
-            return $this->response
-                ->setContentType('application/pdf')
-                ->setHeader('Content-Disposition', 'inline; filename="' . basename($path) . '-field.pdf"')
-                ->setBody($pdf);
         } catch (RuntimeException $e) {
             return $this->jsonError($e);
         }

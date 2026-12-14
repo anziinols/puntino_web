@@ -10,11 +10,9 @@
     const FEED_URL = root.dataset.feedUrl;
     const FORM_URL = root.dataset.formUrl;
     const AI_IDS_URL = root.dataset.aiSavedIdsUrl;
-    const RAS_BASE = 'https://www.racingandsports.com.au';
     const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
     const DONE_STATUS = /final|closed|abandon|resulted|interrupted|arriv|fin_course|annul/i;
 
-    const apiSelect  = document.getElementById('apiSelect');
     const fetchBtn   = document.getElementById('fetchBtn');
     const results    = document.getElementById('results');
     const raw        = document.getElementById('raw');
@@ -27,11 +25,10 @@
     const todayLabel = document.getElementById('todayLabel');
     if (todayLabel) todayLabel.textContent = '· ' + new Date().toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 
-    // Restore the user's race-type choice (per browser). The source always starts on the default (Ladbrokes).
+    // Restore the user's race-type choice (per browser)
     try {
         const saved = JSON.parse(localStorage.getItem('puntino_race_types') || 'null');
         if (Array.isArray(saved)) typeBoxes.forEach(b => { b.checked = saved.includes(b.value); });
-        localStorage.removeItem('puntino_race_source'); // clear the old remembered source
     } catch {}
 
     // --- Helpers ---
@@ -39,19 +36,10 @@
         return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
-    function link(url, label) {
-        if (!url) return '';
-        const full = url.startsWith('/') ? RAS_BASE + url : url;
-        if (!/^https?:\/\//i.test(full)) return '';
-        return `<a href="${esc(full)}" target="_blank" rel="noopener" class="link">${esc(label)}</a>`;
-    }
-
     function showError(msg) {
         results.innerHTML = `<div class="flash flash-error rc-error">${esc(msg)}</div>`;
         status.textContent = 'Failed';
     }
-
-    const price = p => (p == null ? '—' : Number(p).toFixed(2));
 
     function localDate() {
         const d = new Date();
@@ -133,31 +121,24 @@
         return payload;
     }
 
-    // Ladbrokes: one call per race type (T/H/G). PMU: one call; TROT = harness, flat/jumps = thoroughbred.
+    // Ladbrokes (the only racing feed): one call per race type (T/H/G)
     async function fetchFeed(source) {
         const date = localDate();
-        let meetings = [];
+        const meetings = [];
         const notes = [];
-
-        if (source === 'ladbrokes') {
-            const cats = ['T', 'H', 'G'];
-            const res  = await Promise.allSettled(cats.map(c => getFeed({ source: 'lad_meetings', date, category: c })));
-            const raws = {};
-            res.forEach((r, i) => {
-                if (r.status === 'fulfilled') {
-                    raws[cats[i]] = r.value;
-                    meetings.push(...(r.value.meetings || []).map(m => ({ ...m, disc: cats[i] })));
-                } else {
-                    notes.push(`${TYPE_LABEL[cats[i]]}: ${r.reason.message}`);
-                }
-            });
-            if (notes.length === cats.length) throw new Error(notes.join('\n'));
-            raw.textContent = JSON.stringify(raws, null, 2);
-        } else {
-            const payload = await getFeed({ source: 'pmu_meetings', date });
-            raw.textContent = JSON.stringify(payload, null, 2);
-            meetings = (payload.meetings || []).map(m => ({ ...m, disc: /TROT/i.test(m.group) ? 'H' : 'T' }));
-        }
+        const cats = ['T', 'H', 'G'];
+        const res  = await Promise.allSettled(cats.map(c => getFeed({ source: 'lad_meetings', date, category: c })));
+        const raws = {};
+        res.forEach((r, i) => {
+            if (r.status === 'fulfilled') {
+                raws[cats[i]] = r.value;
+                meetings.push(...(r.value.meetings || []).map(m => ({ ...m, disc: cats[i] })));
+            } else {
+                notes.push(`${TYPE_LABEL[cats[i]]}: ${r.reason.message}`);
+            }
+        });
+        if (notes.length === cats.length) throw new Error(notes.join('\n'));
+        raw.textContent = JSON.stringify(raws, null, 2);
 
         renderFeed(source, meetings, date);
         loadAiSaved(source, date);
@@ -166,28 +147,15 @@
     }
 
     async function fetchData() {
-        const source = apiSelect.value;
+        const source = 'ladbrokes';
         Puntino.busy(fetchBtn, true);
         status.textContent = 'Fetching…';
         results.innerHTML = '<p class="rc-empty">Loading…</p>';
         filterBox.value = '';
-        ai = { source: null, date: null, ids: null }; // only Ladbrokes and PMU races can be analysed
+        ai = { source: null, date: null, ids: null };
 
         try {
-            if (source === 'ladbrokes' || source === 'pmu') {
-                await fetchFeed(source);
-            } else {
-                const payload = await getFeed({ source });
-                raw.textContent = JSON.stringify(payload, null, 2);
-
-                if (source === 'ras') {
-                    renderRas(payload.data, Number(payload.age) || 0);
-                    status.textContent = payload.cached ? 'Updated (cached < 1 min)' : 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                } else {
-                    renderBetfair(payload.markets);
-                    status.textContent = 'Updated';
-                }
-            }
+            await fetchFeed(source);
             tickCountdowns();
         } catch (err) {
             console.error('[Racing Error]', err);
@@ -197,64 +165,7 @@
         }
     }
 
-    // --- Render: Racing and Sports ---
-    // Shape: [ { Discipline, Countries: [ { CountryName, Meetings: [ { Course, RaceNumber, Remaining, ... } ] } ] } ]
-    // ageSec: how old the (possibly cached) feed is, so "Remaining" is measured from fetch time
-    function renderRas(data, ageSec = 0) {
-        const fetchedAt = Date.now() - ageSec * 1000;
-        if (!Array.isArray(data) || data.length === 0) {
-            hideFilters();
-            results.innerHTML = '<p class="rc-empty">No meetings returned for today.</p>';
-            return;
-        }
-
-        const rows = [];
-        const done = [];
-        for (const d of data) {
-            for (const c of d.Countries || []) {
-                for (const m of c.Meetings || []) {
-                    const badge = m.MeetingClosed
-                        ? '<span class="badge rc-b-closed">Closed</span>'
-                        : m.HasResults
-                            ? '<span class="badge rc-b-results">Results in</span>'
-                            : '<span class="badge rc-b-open">Open</span>';
-                    // RAS "Remaining" = minutes until the meeting's next race
-                    const mins = Number(m.Remaining);
-                    const startMs = !m.MeetingClosed && m.Remaining !== null && m.Remaining !== '' && Number.isFinite(mins)
-                        ? Math.round(fetchedAt + mins * 60000) : NaN;
-                    const fgUrl = m.FormGuideUrl || m.PreMeetingUrl;
-                    const href  = fgUrl ? `${FORM_URL}?${new URLSearchParams({ source: 'ras', meeting: String(fgUrl).replace(/\/R\d+\/?$/i, '') })}` : '';
-                    rows.push({
-                        disc: d.Discipline,
-                        country: c.CountryName,
-                        course: m.Course,
-                        race: m.RaceNumber != null ? 'R' + esc(m.RaceNumber) : '—',
-                        startMs,
-                        badge,
-                        href,
-                        links: link(m.FormGuideUrl, 'Form guide ↗') + link(m.PDFUrl, 'PDF ↗') + link(m.ResultsUrl || m.PostMeetingUrl, 'Results ↗'),
-                    });
-
-                    // RAS only reports results per meeting, so a meeting with results is one "Results" row
-                    if (m.HasResults || m.MeetingClosed) {
-                        done.push({
-                            disc: d.Discipline,
-                            country: c.CountryName,
-                            course: m.Course,
-                            race: 'All races',
-                            timeMs: NaN,
-                            badge: m.MeetingClosed ? '<span class="badge rc-b-results">Final</span>' : '<span class="badge rc-b-open">In progress</span>',
-                            href,
-                            links: link(m.ResultsUrl || m.PostMeetingUrl, 'Results ↗'),
-                        });
-                    }
-                }
-            }
-        }
-        setData(rows, done);
-    }
-
-    // --- Render: Ladbrokes / PMU (normalised meetings from the server) ---
+    // --- Render: Ladbrokes meetings (normalised by the server) ---
     // meetings: [{ id, name, country, state, disc, races: [{ id, number, start, status }] }]
     function renderFeed(source, meetings, date) {
         odds = { source, date, byId: {} };
@@ -286,7 +197,6 @@
                 timeMs: r.start ? Date.parse(r.start) : NaN,
                 badge: resultBadge(r.status),
                 href: formHref(r.id),
-                links: '',
                 aiId: r.id,
             }));
 
@@ -295,11 +205,10 @@
                 disc: m.disc,
                 country,
                 course: m.name,
-                // "/N" = last race number (PMU lists only the races it covers, e.g. R4–R10)
+                // "/N" = last race number
                 race: next ? `R${esc(next.number)}<span class="muted-cell">/${esc(races.at(-1)?.number ?? races.length)}</span>` : '—',
                 startMs: next?.start ? Date.parse(next.start) : NaN,
                 badge,
-                links: '',
                 aiId: next?.id ?? '',                       // the race the row opens
                 oddsId: next?.id ?? '',                     // checked for odds when it is close to the start
                 aiMeeting: races.map(r => r.id).filter(Boolean), // every race at the meeting
@@ -406,8 +315,6 @@
                 <span class="rc-off">Off ${off}</span>`;
         };
 
-        const hasLinks = rows.some(r => r.links);
-        const hasAi = rows.some(r => 'aiId' in r); // Ladbrokes / PMU only
         const aiCell = r => `<td class="rc-c-ai" data-ai-id="${esc(r.aiId ?? '')}"${r.aiMeeting ? ` data-ai-meeting="${esc(r.aiMeeting.join(','))}"` : ''}></td>`;
         const go = isResults ? 'Result' : 'Form';
         const body = rows.map(r => `<tr data-disc="${esc(r.disc)}" data-search="${esc((r.country + ' ' + r.course).toLowerCase())}"${r.href ? ` data-href="${esc(r.href)}" class="rc-row-link" tabindex="0" title="Open the ${isResults ? 'result' : 'form guide'} for ${esc(r.course)}"` : ''}>
@@ -417,8 +324,7 @@
                 <td class="rc-c-race${isResults ? '' : ' num'}">${r.race}</td>
                 <td class="rc-c-time num">${isResults ? timeCell(r) : countdownCell(r.startMs)}</td>
                 <td class="rc-c-status"${!isResults && r.oddsId ? ` data-odds-id="${esc(r.oddsId)}"` : ''}>${r.badge}</td>
-                ${hasAi ? aiCell(r) : ''}
-                ${hasLinks ? `<td class="rc-links">${r.links}</td>` : ''}
+                ${aiCell(r)}
                 <td class="rc-go">${r.href ? `${go} <span aria-hidden="true">→</span>` : ''}</td>
             </tr>`).join('');
 
@@ -427,7 +333,7 @@
             : `
             <h2 class="rc-title">${isResults ? 'Finished races' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
             <div class="table-wrap"><table class="table rc-table">
-                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${hasAi ? '<th>AI</th>' : ''}${hasLinks ? '<th>Links</th>' : ''}<th><span class="sr-only">${go}</span></th></tr></thead>
+                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th><th>AI</th><th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
             </table></div>
             <p id="noTypes" class="rc-empty" hidden>Nothing to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;
@@ -436,7 +342,7 @@
         typeFilter.hidden = false;
         typeFilter.querySelectorAll('[data-n]').forEach(el => {
             el.textContent = counts[el.dataset.n] || 0;
-            // hide a type this source never has (e.g. PMU has no greyhounds)
+            // hide a type with no meetings today
             el.closest('label').hidden = !counts[el.dataset.n];
         });
         applyTypeFilter();
@@ -466,7 +372,7 @@
         const worker = async () => {
             for (let r; (r = queue.shift());) {
                 try {
-                    const o = await getFeed({ source: source === 'pmu' ? 'pmu_odds' : 'lad_odds', date, id: r.oddsId });
+                    const o = await getFeed({ source: 'lad_odds', id: r.oddsId });
                     if (odds.source !== source) return; // the user switched source meanwhile
                     odds.byId[r.oddsId] = { ...o, at: Date.now() };
                 } catch (err) {
@@ -489,50 +395,6 @@
     }
     setInterval(checkOdds, 30000);
 
-    // --- Render: Betfair ---
-    function renderBetfair(markets) {
-        filterBox.hidden = false;
-        typeFilter.hidden = true; // Betfair markets here are horse racing only
-        viewTabs.hidden = true;   // upcoming markets only — no results
-        if (!Array.isArray(markets) || markets.length === 0) {
-            results.innerHTML = '<p class="rc-empty">No upcoming WIN markets found.</p>';
-            return;
-        }
-
-        results.innerHTML = markets.map(m => {
-            const when = m.startTime
-                ? new Date(m.startTime).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-                : '';
-            const runners = [...(m.runners || [])]
-                .sort((a, b) => (a.sortPriority ?? 99) - (b.sortPriority ?? 99))
-                .map(r => `<tr>
-                    <td>${esc(r.name)}</td>
-                    <td class="num rc-back">${price(r.back)}</td>
-                    <td class="num rc-lay">${price(r.lay)}</td>
-                    <td>${esc(r.status)}</td>
-                </tr>`).join('');
-
-            return `<div class="rc-market" data-search="${esc((m.venue + ' ' + m.country).toLowerCase())}">
-                <div class="rc-market-head">
-                    <strong>${esc(m.venue)} (${esc(m.country)})</strong>
-                    <span>${esc(m.marketName)}</span>
-                    <span class="muted-cell">${esc(when)}</span>
-                    <span class="badge rc-b-open">${esc(m.status || 'OPEN')}</span>
-                    ${countdownCell(m.startTime ? Date.parse(m.startTime) : NaN)}
-                </div>
-                <div class="table-wrap"><table class="table rc-runners">
-                    <thead><tr><th>Runner</th><th class="num">Back</th><th class="num">Lay</th><th>Status</th></tr></thead>
-                    <tbody>${runners || '<tr><td colspan="4" class="muted-cell">No runners</td></tr>'}</tbody>
-                </table></div>
-            </div>`;
-        }).join('');
-    }
-
-    function hideFilters() {
-        filterBox.hidden = true;
-        typeFilter.hidden = true;
-        viewTabs.hidden = true;
-    }
 
     // --- Events ---
     filterBox.addEventListener('input', () => {
@@ -556,7 +418,6 @@
     results.addEventListener('keydown', openRow);
 
     fetchBtn.addEventListener('click', fetchData);
-    apiSelect.addEventListener('change', hideFilters);
     viewTabs.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
     typeBoxes.forEach(b => b.addEventListener('change', applyTypeFilter));
 

@@ -25,7 +25,7 @@ class Analysis extends BaseController
         $filters = [
             'from'       => $date($get('from')),
             'to'         => $date($get('to')),
-            'source'     => in_array($get('source'), ['ladbrokes', 'pmu'], true) ? $get('source') : '',
+            'source'     => $get('source') === 'ladbrokes' ? 'ladbrokes' : '',
             'discipline' => isset(AnalysisStats::DISCIPLINES[$get('discipline')]) ? $get('discipline') : '',
             'model'      => in_array($get('model'), $models, true) ? $get('model') : '',
         ];

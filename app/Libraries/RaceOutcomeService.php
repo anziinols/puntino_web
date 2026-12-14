@@ -47,9 +47,8 @@ class RaceOutcomeService
         $tooOld = strtotime($row['race_date']) < strtotime('-' . self::GIVE_UP_DAYS . ' days', strtotime(date('Y-m-d')));
 
         try {
-            $race = ($row['source'] === 'ladbrokes'
-                ? $this->feeds->ladbrokesRace($row['race_id'])
-                : $this->feeds->pmuRace($row['race_date'], $row['race_id']))['race'] ?? [];
+            // Ladbrokes is the only feed: analyses from removed sources (PMU) can't be checked and are given up on
+            $race = $row['source'] === 'ladbrokes' ? ($this->feeds->ladbrokesRace($row['race_id'])['race'] ?? []) : null;
         } catch (Throwable $e) {
             log_message('warning', 'Analysis: could not check race {src} {race}: {msg}', ['src' => $row['source'], 'race' => $row['race_id'], 'msg' => $e->getMessage()]);
             $race = null;

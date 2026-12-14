@@ -97,8 +97,8 @@ class RaceAnalysisService
             throw new InvalidArgumentException('AI race analysis is switched off. An admin can turn it on under System → AI.');
         }
 
-        if (! in_array($source, ['ladbrokes', 'pmu'], true) || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $raceId)) {
-            throw new InvalidArgumentException('AI analysis works on Ladbrokes and PMU races only.');
+        if ($source !== 'ladbrokes' || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $raceId)) {
+            throw new InvalidArgumentException('AI analysis works on Ladbrokes races only.');
         }
 
         if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
@@ -111,9 +111,7 @@ class RaceAnalysisService
             return ['cached' => true] + $hit;
         }
 
-        $race = ($source === 'ladbrokes'
-            ? $this->feeds->ladbrokesRace($raceId)
-            : $this->feeds->pmuRace($date, $raceId))['race'] ?? null;
+        $race = $this->feeds->ladbrokesRace($raceId)['race'] ?? null;
 
         if (! is_array($race) || empty($race['runners'])) {
             throw new RuntimeException('The race has no runners to analyse.');
@@ -126,7 +124,7 @@ class RaceAnalysisService
 
         $context   = $this->raceContext($race);
         $userParts = [
-            ['type' => 'text', 'text' => "Race data (" . ($source === 'ladbrokes' ? 'Ladbrokes' : 'PMU France') . "), as shown on the form guide:\n"
+            ['type' => 'text', 'text' => "Race data (Ladbrokes), as shown on the form guide:\n"
                 . json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)],
             ...$this->features->contextParts(self::FEATURE),
             ['type' => 'text', 'text' => 'Analyse this race and give your tips in the JSON format described.'],

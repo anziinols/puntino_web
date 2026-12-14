@@ -70,7 +70,7 @@ class RaceReviewService
             throw new InvalidArgumentException($reason);
         }
 
-        if (! in_array($source, ['ladbrokes', 'pmu'], true) || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $raceId)) {
+        if ($source !== 'ladbrokes' || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $raceId)) {
             throw new InvalidArgumentException('Unknown race.');
         }
 
@@ -79,9 +79,7 @@ class RaceReviewService
             throw new InvalidArgumentException('Save an AI analysis for this race first: only saved analyses can be reviewed.');
         }
 
-        $race = ($source === 'ladbrokes'
-            ? $this->feeds->ladbrokesRace($raceId)
-            : $this->feeds->pmuRace($row['race_date'], $raceId))['race'] ?? null;
+        $race = $this->feeds->ladbrokesRace($raceId)['race'] ?? null;
 
         if (! is_array($race) || empty($race['resulted'])) {
             throw new InvalidArgumentException('The race has no result yet. The review is available once results are in.');

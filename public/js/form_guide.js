@@ -1,31 +1,23 @@
 /**
  * Form guide viewer.
  * Ported from dev_guide/bet_data/form_guide.html. Data comes from the app's own
- * racing/feed and racing/formguide-pdf endpoints (app/Controllers/RacingFeed.php).
- * Opened from a dashboard row with ?source=&date=&category=&meeting=&race=
+ * racing/feed endpoint (app/Controllers/RacingFeed.php). Ladbrokes is the only source.
+ * Opened from a dashboard row with ?date=&category=&meeting=&race= (source=ladbrokes is kept in the link)
  */
 (() => {
     const root = document.getElementById('formGuide');
     if (!root) return;
 
     const FEED_URL  = root.dataset.feedUrl;
-    const PDF_URL   = root.dataset.pdfUrl;
     const AI_URL    = root.dataset.aiUrl;
     const SAVE_URL  = root.dataset.aiSaveUrl;
     const SAVED_URL = root.dataset.aiSavedUrl;
     const AI_REASON = root.dataset.aiReason || ''; // empty = AI analysis available
     const REVIEW_URL    = root.dataset.aiReviewUrl;
     const REVIEW_REASON = root.dataset.aiReviewReason || ''; // empty = post-race review available
-    const RAS_BASE  = 'https://www.racingandsports.com.au';
-    const MAX_RACES = 12; // RAS feed has no race count, so offer R1..R12
+    const SOURCE    = 'ladbrokes'; // the only racing feed
+    const NOTE      = 'Ladbrokes: runners, barrier, jockey, trainer, weight, last 20 starts, form comments and odds. Times are in your local time zone.';
 
-    const NOTES = {
-        ladbrokes: 'Ladbrokes: runners, barrier, jockey, trainer, weight, last 20 starts, form comments and odds. Times are in your local time zone.',
-        pmu: 'PMU (France): runners, jockey/driver, trainer, weight, form string (musique: place + race type, e.g. 1p = 1st on flat, D = disqualified), career stats and recent runs.',
-        ras: 'Racing and Sports: today only. Race buttons open the form guide on the RAS site; the meeting PDF is shown here if the server can fetch it.',
-    };
-
-    const sourceSel  = document.getElementById('source');
     const dateInput  = document.getElementById('date');
     const catSel     = document.getElementById('category');
     const meetingSel = document.getElementById('meeting');
@@ -36,22 +28,13 @@
     const sourceSummary = document.getElementById('sourceSummary'); // only when opened from a record
 
     let meetings = [];
-    let currentBlobUrl = null;
     let loadToken = 0; // ignore responses that arrive after the user moved on
 
     // --- Helpers ---
     function esc(v) {
         return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
-    function abs(url) {
-        if (!url) return '';
-        const full = url.startsWith('/') ? RAS_BASE + url : url;
-        return /^https?:\/\//i.test(full) ? full : '';
-    }
     const safeImg = url => (/^https:\/\//i.test(url || '') ? url : '');
-    function pathOf(url) {
-        try { return new URL(abs(url)).pathname.replace(/\/+$/, ''); } catch { return ''; }
-    }
     function todayStr() {
         const d = new Date();
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -78,58 +61,32 @@
     }
     // Keep the address bar in step so the page can be refreshed, bookmarked or shared
     function setUrl(extra) {
-        const p = new URLSearchParams({ source: sourceSel.value });
-        if (sourceSel.value !== 'ras') p.set('date', dateInput.value);
-        if (sourceSel.value === 'ladbrokes') p.set('category', catSel.value);
+        const p = new URLSearchParams({ source: SOURCE, date: dateInput.value, category: catSel.value });
         for (const [k, v] of Object.entries(extra || {})) if (v) p.set(k, v);
         history.replaceState(null, '', '?' + p);
     }
 
     // --- Source / controls ---
     function syncControls() {
-        const s = sourceSel.value;
-        dateInput.hidden = s === 'ras';
-        catSel.hidden = s !== 'ladbrokes';
-        sourceNote.textContent = NOTES[s];
+        sourceNote.textContent = NOTE;
         if (sourceSummary) {
-            const opt = el => el.options[el.selectedIndex]?.text.replace(/\s*\(.*\)$/, '') || '';
-            const date = s === 'ras' ? '' : new Date(dateInput.value + 'T00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-            sourceSummary.textContent = [opt(sourceSel), date, s === 'ladbrokes' ? opt(catSel) : ''].filter(Boolean).join(' · ');
+            const date = new Date(dateInput.value + 'T00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+            sourceSummary.textContent = ['Ladbrokes', date, catSel.options[catSel.selectedIndex]?.text || ''].filter(Boolean).join(' · ');
         }
     }
 
     async function loadMeetings(wanted) {
         const token = ++loadToken;
-        if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
         Puntino.busy(reloadBtn, true);
         meetingSel.disabled = true;
         meetingSel.innerHTML = '<option>Loading meetings…</option>';
         content.innerHTML = '<p class="rc-empty">Select a meeting to view its form guide.</p>';
         status.textContent = 'Loading meetings…';
-        const s = sourceSel.value;
         try {
-            if (s === 'ras') {
-                const payload = await getJson({ source: 'ras' });
-                if (token !== loadToken) return;
-                meetings = [];
-                for (const d of payload.data || []) {
-                    for (const c of d.Countries || []) {
-                        for (const m of c.Meetings || []) {
-                            if (!m.FormGuideUrl && !m.PreMeetingUrl) continue;
-                            meetings.push({ ...m, key: pathOf(rasBase(m)), name: m.Course,
-                                group: d.DisciplineFullText || d.Discipline, country: c.CountryName });
-                        }
-                    }
-                }
-            } else {
-                const params = { source: s === 'ladbrokes' ? 'lad_meetings' : 'pmu_meetings', date: dateInput.value };
-                if (s === 'ladbrokes') params.category = catSel.value;
-                const payload = await getJson(params);
-                if (token !== loadToken) return;
-                meetings = (payload.meetings || []).map(m => ({ ...m, key: m.id,
-                    group: s === 'ladbrokes' ? m.country : (m.group || 'Other') }));
-                meetings.sort((a, b) => String(a.group).localeCompare(b.group) || String(a.name).localeCompare(b.name));
-            }
+            const payload = await getJson({ source: 'lad_meetings', date: dateInput.value, category: catSel.value });
+            if (token !== loadToken) return;
+            meetings = (payload.meetings || []).map(m => ({ ...m, key: m.id, group: m.country }));
+            meetings.sort((a, b) => String(a.group).localeCompare(b.group) || String(a.name).localeCompare(b.name));
             fillSelect(wanted);
             status.textContent = `${meetings.length} meetings`;
         } catch (err) {
@@ -142,9 +99,7 @@
     function fillSelect(wanted) {
         const groups = {};
         meetings.forEach((m, i) => {
-            const label = sourceSel.value === 'ras'
-                ? `${m.country} – ${m.name}${m.MeetingClosed ? ' (closed)' : ''}`
-                : `${m.name}${m.state && m.state !== m.country ? ' (' + m.state + ')' : ''}${m.country && sourceSel.value === 'pmu' ? ' · ' + m.country : ''}`;
+            const label = `${m.name}${m.state && m.state !== m.country ? ' (' + m.state + ')' : ''}`;
             (groups[m.group] ??= []).push(`<option value="${i}">${esc(label)}</option>`);
         });
         meetingSel.innerHTML = '<option value="">— Select a meeting —</option>' +
@@ -152,19 +107,13 @@
         meetingSel.disabled = meetings.length === 0;
 
         if (wanted?.meeting) {
-            const key = sourceSel.value === 'ras' ? pathOf(wanted.meeting) : wanted.meeting;
-            const idx = meetings.findIndex(m => m.key === key);
-            if (idx >= 0) { meetingSel.value = String(idx); openMeeting(meetings[idx], wanted.race); return; }
+            const idx = meetings.findIndex(m => m.key === wanted.meeting);
+            if (idx >= 0) { meetingSel.value = String(idx); showFeedMeeting(meetings[idx], wanted.race); return; }
         }
         setUrl();
     }
 
-    function openMeeting(m, race) {
-        if (sourceSel.value === 'ras') showRasMeeting(m);
-        else showFeedMeeting(m, race);
-    }
-
-    // ================= Ladbrokes / PMU (full form guide) =================
+    // ================= Meeting and race form guide =================
     function showFeedMeeting(m, wantedRace) {
         const now = Date.now();
         const races = m.races || [];
@@ -201,9 +150,7 @@
         status.textContent = `Loading R${race.number}…`;
         const token = loadToken;
         try {
-            const payload = await getJson(sourceSel.value === 'ladbrokes'
-                ? { source: 'lad_race', id: race.id }
-                : { source: 'pmu_race', id: race.id, date: dateInput.value });
+            const payload = await getJson({ source: 'lad_race', id: race.id });
             if (token !== loadToken || !document.body.contains(area)) return;
             renderRace(area, { ...payload.race, id: race.id });
             status.textContent = 'Form guide loaded';
@@ -364,7 +311,7 @@
         Puntino.busy(btn, true);
         box.innerHTML = `<div class="ai-panel ai-loading"><span class="ai-spinner" aria-hidden="true"></span>
             Analysing ${esc(r.title)}… this can take up to a minute.</div>`;
-        const race = { source: sourceSel.value, race: r.id, date: dateInput.value };
+        const race = { source: SOURCE, race: r.id, date: dateInput.value };
 
         try {
             const data = await postJson(AI_URL, { ...race, force });
@@ -381,7 +328,7 @@
 
     // Re-run and Save buttons of a rendered analysis panel
     function wirePanel(box, area, r, isResulted) {
-        const race = { source: sourceSel.value, race: r.id, date: dateInput.value };
+        const race = { source: SOURCE, race: r.id, date: dateInput.value };
         box.querySelector('[data-ai-rerun]')?.addEventListener('click', e => {
             Puntino.busy(e.currentTarget, true);
             runAnalysis(area, r, isResulted, true);
@@ -399,7 +346,7 @@
         const box = area.querySelector('#aiArea');
         const reveal = () => area.querySelectorAll('#aiBtn, #aiReason').forEach(el => { el.hidden = false; });
         try {
-            const res = await fetch(`${SAVED_URL}?${new URLSearchParams({ source: sourceSel.value, race: r.id })}`, {
+            const res = await fetch(`${SAVED_URL}?${new URLSearchParams({ source: SOURCE, race: r.id })}`, {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             });
             const data = await res.json();
@@ -541,7 +488,7 @@
         const slot = box.querySelector('.ai-review-slot');
         Puntino.busy(btn, true);
         try {
-            const data = await postJson(REVIEW_URL, { source: sourceSel.value, race: r.id });
+            const data = await postJson(REVIEW_URL, { source: SOURCE, race: r.id });
             if (!document.body.contains(slot)) return;
             slot.innerHTML = reviewHtml(data.review);
             slot.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r));
@@ -556,85 +503,13 @@
         }
     }
 
-    // ================= Racing and Sports (links + PDF) =================
-    function rasBase(m) {
-        return (abs(m.FormGuideUrl) || abs(m.PreMeetingUrl)).replace(/\/R\d+\/?$/i, '');
-    }
-    function rasNextRace(m) {
-        const match = /\/R(\d+)\/?$/i.exec(m.FormGuideUrl || '');
-        return match ? Number(match[1]) : (Number(m.RaceNumber) || null);
-    }
-
-    function showRasMeeting(m) {
-        if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
-        const base = rasBase(m);
-        const next = rasNextRace(m);
-        const badge = m.MeetingClosed ? '<span class="badge rc-b-closed">Closed</span>'
-            : m.HasResults ? '<span class="badge rc-b-results">Results in</span>'
-            : '<span class="badge rc-b-open">Open</span>';
-
-        const races = Array.from({ length: Math.max(MAX_RACES, next || 0) }, (_, i) => {
-            const n = i + 1;
-            const cls = n === next ? 'fg-race active' : (next && n < next ? 'fg-race past' : 'fg-race');
-            return `<a class="${cls}" href="${esc(base + '/R' + n)}" target="_blank" rel="noopener"
-                       title="Open race ${n} form guide on Racing and Sports">R${n}</a>`;
-        }).join('');
-
-        const results = abs(m.ResultsUrl || m.PostMeetingUrl);
-        const pdf = abs(m.PDFUrl);
-        content.innerHTML = `
-            <div class="fg-meeting-head">
-                <strong>${esc(m.name)}</strong>
-                <span class="muted-cell">${esc(m.country)} · ${esc(m.group)}</span>
-                ${badge}
-                ${next ? `<span class="fg-next">Next race: <b>R${esc(next)}</b></span>` : ''}
-            </div>
-            <div class="fg-races"><span class="fg-label">Race form</span>${races}</div>
-            <div class="fg-actions">
-                <a class="btn-ghost" href="${esc(base)}" target="_blank" rel="noopener">Open meeting on website ↗</a>
-                ${pdf ? `<a class="btn-ghost" href="${esc(pdf)}" target="_blank" rel="noopener">Open PDF on website ↗</a>` : ''}
-                ${results ? `<a class="btn-ghost" href="${esc(results)}" target="_blank" rel="noopener">Results ↗</a>` : ''}
-            </div>
-            <div id="pdfArea"><div class="fg-placeholder">${pdf ? 'Loading race field PDF…' : 'No printable form guide for this meeting.'}</div></div>`;
-
-        setUrl({ meeting: m.key });
-        if (pdf) loadPdf(pdf, m);
-    }
-
-    async function loadPdf(pdfUrl, m) {
-        const area = document.getElementById('pdfArea');
-        const token = loadToken;
-        status.textContent = 'Loading form guide…';
-        try {
-            const res = await fetch(`${PDF_URL}?path=${encodeURIComponent(pathOf(pdfUrl))}`);
-            const type = res.headers.get('Content-Type') || '';
-            if (!res.ok || !type.includes('pdf')) {
-                let msg = `HTTP ${res.status}`;
-                try { msg = (await res.json()).error || msg; } catch {}
-                throw new Error(msg);
-            }
-            const blob = await res.blob();
-            if (token !== loadToken || meetings[meetingSel.value] !== m) return;
-            currentBlobUrl = URL.createObjectURL(blob);
-            area.innerHTML = `<iframe class="fg-viewer" src="${currentBlobUrl}" title="Form guide for ${esc(m.name)}"></iframe>`;
-            status.textContent = 'Form guide loaded';
-        } catch (err) {
-            if (token !== loadToken) return;
-            console.error('[Form guide Error]', err);
-            area.innerHTML = `<div class="flash flash-error rc-error">Could not load the form guide here: ${esc(err.message)}</div>
-                <p class="fg-hint">Use the race buttons or “Open PDF on website” above, or switch Source to Ladbrokes or PMU for a full form guide.</p>`;
-            status.textContent = 'PDF unavailable';
-        }
-    }
-
     // --- Events / init ---
     meetingSel.addEventListener('change', () => {
         loadToken++;
         const m = meetings[meetingSel.value];
-        if (m) openMeeting(m);
+        if (m) showFeedMeeting(m);
         else { content.innerHTML = '<p class="rc-empty">Select a meeting to view its form guide.</p>'; setUrl(); }
     });
-    sourceSel.addEventListener('change', () => { syncControls(); loadMeetings(); });
     dateInput.addEventListener('change', () => loadMeetings());
     catSel.addEventListener('change', () => loadMeetings());
     reloadBtn.addEventListener('click', () => {
@@ -644,8 +519,6 @@
 
     (function init() {
         const q = new URLSearchParams(location.search);
-        const src = q.get('source') || (q.get('meeting') ? 'ras' : 'ladbrokes');
-        if ([...sourceSel.options].some(o => o.value === src)) sourceSel.value = src;
         dateInput.value = /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '') ? q.get('date') : todayStr();
         if (['T', 'H', 'G'].includes(q.get('category'))) catSel.value = q.get('category');
         syncControls();

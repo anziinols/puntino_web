@@ -48,7 +48,7 @@ class Ai extends BaseConfig
                 Analyse the race using only the data provided and any reference material attached.
 
                 Weigh up:
-                - Recent form: the form string (Ladbrokes: placings newest on the right, 0 = 10th or worse, x = spell; PMU "musique": placing then race type, newest on the left).
+                - Recent form: the form string (placings newest on the right, 0 = 10th or worse, x = spell).
                 - Barrier or box draw against the distance and track (inside draws suit short trips and greyhounds).
                 - Weight, jockey or driver, trainer, and the runner's track/distance/condition record.
                 - Track condition, weather and rail position.

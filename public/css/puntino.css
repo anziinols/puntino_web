@@ -721,7 +721,6 @@ h1 {
 
 .table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .rc-course { color: #fff; font-weight: 600; }
-.rc-links { display: flex; gap: 14px; }
 
 .rc-type::before {
     content: '';
@@ -747,30 +746,6 @@ h1 {
 .cd-soon     { color: #FFB65C; }
 .cd-imminent { color: #FF7A66; }
 .cd-started  { color: var(--text-muted); font-weight: 500; }
-
-.rc-market {
-    margin-bottom: 18px;
-    border-radius: var(--radius);
-    overflow: hidden;
-    border: 1px solid rgba(233, 185, 73, .18);
-}
-
-.rc-market .table-wrap { border: 0; border-radius: 0; }
-
-.rc-market-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 12px;
-    padding: 14px 18px;
-    background: rgba(233, 185, 73, .06);
-    border-bottom: 1px solid rgba(233, 185, 73, .18);
-}
-
-.rc-market-head strong { color: #fff; font-size: 1.05rem; }
-.rc-market-head .countdown { margin-left: auto; }
-.rc-back { color: #7FC8F8; font-weight: 600; }
-.rc-lay  { color: #F5A3C7; font-weight: 600; }
 
 .rc-raw { margin-top: 28px; }
 .rc-raw summary { color: var(--text-muted); cursor: pointer; font-size: .9rem; }
@@ -947,9 +922,7 @@ h1 {
     .racing .rc-table .rc-c-country { grid-area: country; font-size: .82rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .racing .rc-table .rc-c-race { grid-area: race; max-width: 48vw; overflow: hidden; text-overflow: ellipsis; text-align: right; font-size: .88rem; font-weight: 600; white-space: nowrap; }
     .racing .rc-table .rc-c-status { grid-area: status; }
-    /* AI marker (Ladbrokes/PMU) and external links (Racing and Sports) never share a row */
     .racing .rc-table .rc-c-ai { grid-area: ai; }
-    .racing .rc-table .rc-links { grid-area: ai; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem; }
     .racing .rc-table .rc-go { grid-area: go; }
     .racing .rc-table .rc-go:empty { display: none; }
     .racing .rc-table .rc-c-race .muted-cell { font-weight: 500; }
@@ -963,12 +936,6 @@ h1 {
         color: var(--gold);
         font-size: .8rem;
     }
-
-    /* Betfair markets */
-    .racing .rc-market-head { gap: 6px 10px; padding: 12px 14px; }
-    .racing .rc-market-head strong { flex-basis: 100%; }
-    .racing .rc-runners th, .racing .rc-runners td { padding: 10px 12px; }
-    .racing .rc-runners td:first-child { white-space: normal; }
 
     .racing .rc-raw pre { max-height: 320px; font-size: .72rem; }
 }
@@ -1043,9 +1010,6 @@ h1 {
 .fg-race.past { color: var(--text-muted); font-weight: 500; }
 .fg-race.next { border-color: var(--gold); }
 .fg-race.active { background: linear-gradient(180deg, var(--gold-light), var(--gold) 60%, var(--gold-dark)); border-color: var(--gold); color: var(--green-night); }
-
-.fg-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
-.fg-actions .btn-ghost { text-decoration: none; }
 
 .fg-race-head h2 { margin: 0 0 10px; color: #fff; font-size: 1.3rem; font-weight: 700; }
 
@@ -1165,22 +1129,6 @@ h1 {
 .fg-top-1 .fg-fin { color: var(--gold-light); }
 .fg-top-2 .fg-fin { color: #D9DEE3; }
 .fg-top-3 .fg-fin { color: #E0A16B; }
-
-.fg-placeholder {
-    padding: 48px 20px;
-    border: 1px dashed rgba(255, 255, 255, .18);
-    border-radius: var(--radius);
-    color: var(--text-muted);
-    text-align: center;
-}
-
-.fg-viewer {
-    width: 100%;
-    height: 80vh;
-    border: 1px solid rgba(233, 185, 73, .25);
-    border-radius: var(--radius);
-    background: #fff;
-}
 
 @media (max-width: 760px) {
     .hide-sm { display: none; }
@@ -1320,8 +1268,6 @@ h1 {
     .ai-pick { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; padding: 10px 12px; }
     .ai-rank { width: 28px; height: 28px; }
     .ai-specials, .ai-lists { grid-template-columns: minmax(0, 1fr); }
-
-    .fg-viewer { height: 70vh; }
 }
 
 @media (max-width: 400px) {
