@@ -17,7 +17,7 @@ class RaceAnalysisModel extends Model
     protected $primaryKey    = 'id';
     protected $returnType    = 'array';
     protected $allowedFields = ['id', 'user_id', 'source', 'race_id', 'race_date', 'race_title', 'discipline', 'meeting', 'model',
-        'analysis', 'tokens', 'cost', 'generated_at', 'outcome', 'settled_at', 'checked_at',
+        'analysis', 'tokens', 'cost', 'generated_at', 'pre_race', 'minutes_to_jump', 'outcome', 'settled_at', 'checked_at',
         'review', 'review_model', 'review_tokens', 'review_cost', 'reviewed_at'];
     protected $useTimestamps = true;
 
@@ -162,6 +162,9 @@ class RaceAnalysisModel extends Model
             'tokens'       => $result['tokens'],
             'cost'         => $result['cost'],
             'generated_at' => date('Y-m-d H:i:s', strtotime($result['generatedAt'])),
+            // the odds and chances the analysis was made on (absent from analyses cached before it existed)
+            'pre_race'        => isset($result['preRace']) ? json_encode($result['preRace'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+            'minutes_to_jump' => $result['preRace']['minutes_to_jump'] ?? null,
             // a review belongs to the analysis it reviewed: a new analysis starts without one
             'review'        => null,
             'review_model'  => null,
@@ -169,6 +172,13 @@ class RaceAnalysisModel extends Model
             'review_cost'   => null,
             'reviewed_at'   => null,
         ];
+
+        // known before the race, so unsettled analyses can be grouped too (settling fills them otherwise)
+        foreach (['discipline' => 1, 'meeting' => 120] as $key => $len) {
+            if (($result[$key] ?? '') !== '') {
+                $row[$key] = mb_substr($result[$key], 0, $len);
+            }
+        }
 
         $existing = $this->findFor($userId, $source, $raceId);
         $existing ? $this->update($existing['id'], $row) : $this->insert($row);
