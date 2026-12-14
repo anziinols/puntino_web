@@ -58,8 +58,10 @@ class TipDecisionService
 
         $usage = $reply['usage'];
 
+        $decision = $this->calibrate($this->clean($reply['answers'][self::QUESTION] ?? null, $tips), $race, config('Ai'));
+
         return [
-            'decision' => $this->clean($reply['answers'][self::QUESTION] ?? null, $tips) + ['model' => $reply['model']],
+            'decision' => $decision + ['model' => $reply['model']],
             'tokens'   => (int) ($usage['input_tokens'] ?? 0) + (int) ($usage['output_tokens'] ?? 0),
             'cost'     => isset($usage['cost']) ? (float) $usage['cost'] : null,
         ];
@@ -151,5 +153,132 @@ class TipDecisionService
             'other'         => is_numeric($other) ? max(0, min(100, (int) round((float) $other * 100))) : null,
             'confidence'    => is_numeric($confidence) ? max(0, min(100, (int) round((float) $confidence * 100))) : null,
         ];
+    }
+
+    /**
+     * Reviews showed the model overconfident (its green dot averaged 65% but won 33%), so its numbers are
+     * pulled toward the market and capped:
+     *  1. blend each tip with the chance implied by the win odds (overround removed), $decisionModelWeight to the model;
+     *  2. cap one runner at $decisionMaxProbability, or $decisionThinDataCap when its form shows few starts,
+     *     handing the excess to the other options in proportion.
+     * The model's own numbers are kept in 'raw', the market's in 'market'. The likely hit is the top tip after this.
+     */
+    public function calibrate(array $decision, array $race, \Config\Ai $config): array
+    {
+        $raw   = $decision['probabilities'];
+        $other = $decision['other'] ?? max(0, 100 - array_sum($raw));
+
+        // the model's options as fractions summing to 1 (tips + "other")
+        $p     = array_map(static fn ($v) => $v / 100, $raw) + [self::OTHER => $other / 100];
+        $total = array_sum($p);
+        if ($total <= 0) {
+            return $decision;
+        }
+        $p = array_map(static fn ($v) => $v / $total, $p);
+
+        $market = $this->marketChances($race);
+        $w      = max(0.0, min(1.0, $config->decisionModelWeight));
+
+        if ($market !== null) {
+            $tipMarket = 0.0;
+            foreach (array_keys($raw) as $n) {
+                if (isset($market[$n])) {
+                    $p[$n]      = $w * $p[$n] + (1 - $w) * $market[$n];
+                    $tipMarket += $market[$n];
+                }
+            }
+            $p[self::OTHER] = $w * $p[self::OTHER] + (1 - $w) * max(0.0, 1 - $tipMarket);
+            $total          = array_sum($p);
+            $p              = array_map(static fn ($v) => $v / $total, $p);
+        }
+
+        $caps = [];
+        foreach (array_keys($raw) as $n) {
+            $caps[$n] = ($this->starts($race, (string) $n) < 3 ? $config->decisionThinDataCap : $config->decisionMaxProbability) / 100;
+        }
+        $p = $this->capAndSpread($p, $caps);
+
+        $probabilities = [];
+        foreach (array_keys($raw) as $n) {
+            $probabilities[$n] = (int) round($p[$n] * 100);
+        }
+        arsort($probabilities);
+
+        return [
+            'likely'        => (string) array_key_first($probabilities),
+            'probabilities' => $probabilities,
+            'other'         => (int) round($p[self::OTHER] * 100),
+            'raw'           => ['probabilities' => $raw, 'other' => $decision['other'] ?? null],
+            'market'        => $market === null ? null : array_map(static fn ($v) => (int) round($v * 100),
+                array_intersect_key($market, $raw)),
+        ] + $decision;
+    }
+
+    /**
+     * Win chance implied by each runner's decimal odds, overround removed, keyed by number.
+     * Null when too few runners have a price for the market to mean anything.
+     */
+    private function marketChances(array $race): ?array
+    {
+        $field = $implied = [];
+
+        foreach ($race['runners'] ?? [] as $r) {
+            if (! empty($r['scratched']) || ! isset($r['number'])) {
+                continue;
+            }
+            $field[] = $r['number'];
+            $odds    = is_numeric($r['odds'] ?? null) ? (float) $r['odds'] : 0;
+            if ($odds > 1) {
+                $implied[(string) $r['number']] = 1 / $odds;
+            }
+        }
+
+        if ($field === [] || count($implied) < 0.75 * count($field)) {
+            return null;
+        }
+
+        $book = array_sum($implied);
+
+        return array_map(static fn ($v) => $v / $book, $implied);
+    }
+
+    /** Past starts in a runner's form string (Ladbrokes "x1234", PMU musique "1a2a(23)3a"): digits outside year brackets. */
+    private function starts(array $race, string $number): int
+    {
+        foreach ($race['runners'] ?? [] as $r) {
+            if ((string) ($r['number'] ?? '') === $number) {
+                return preg_match_all('/\d/', preg_replace('/\(\d+\)/', '', (string) ($r['form'] ?? '')));
+            }
+        }
+
+        return 0;
+    }
+
+    /** Caps options (fractions summing to 1) and spreads the excess over the uncapped ones in proportion. */
+    private function capAndSpread(array $p, array $caps): array
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $excess = 0.0;
+            $capped = [];
+            foreach ($caps as $k => $cap) {
+                if ($p[$k] > $cap + 1e-9) {
+                    $excess += $p[$k] - $cap;
+                    $p[$k]   = $cap;
+                }
+                if ($p[$k] >= $cap - 1e-9) {
+                    $capped[$k] = true;
+                }
+            }
+            $free = array_diff_key($p, $capped);
+            $sum  = array_sum($free);
+            if ($excess <= 1e-9 || $sum <= 0) {
+                break;
+            }
+            foreach ($free as $k => $v) {
+                $p[$k] += $excess * $v / $sum;
+            }
+        }
+
+        return $p;
     }
 }

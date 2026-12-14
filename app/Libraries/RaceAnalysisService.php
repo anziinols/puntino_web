@@ -172,7 +172,9 @@ class RaceAnalysisService
     private function cacheKey(string $source, string $raceId, string $date): string
     {
         $model    = service('aiSettings')->modelFor(self::FEATURE) ?? '';
-        $decision = (service('aiSettings')->modelFor(TipDecisionService::FEATURE) ?? '') . $this->features->fingerprint(TipDecisionService::FEATURE);
+        $config   = config('Ai');
+        $decision = (service('aiSettings')->modelFor(TipDecisionService::FEATURE) ?? '') . $this->features->fingerprint(TipDecisionService::FEATURE)
+            . "|cal:{$config->decisionModelWeight}/{$config->decisionMaxProbability}/{$config->decisionThinDataCap}";
 
         return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $decision,
             (new ReviewInsightsService())->fingerprint()]));

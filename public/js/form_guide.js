@@ -464,7 +464,7 @@
         const special = (label, x, cls) => x ? `<div class="ai-special ${cls}"><span class="fg-label">${label}</span>${likely(x)}${runner(x)} ${hitPct(x)}<p>${esc(x.reason)}</p></div>` : '';
         const decision = dec ? `<p class="ai-decision"><span class="ai-likely-dot"></span>
             <span><b>Likely hit:</b> #${esc(dec.likely)} · ${esc(dec.probabilities[dec.likely])}% chance to win${dec.other != null ? ` · ${esc(dec.other)}% an untipped runner wins` : ''}
-            <span class="muted-cell">(decision model: ${esc(dec.model)}${dec.confidence != null ? `, ${esc(dec.confidence)}% confidence` : ''})</span></span></p>` : '';
+            <span class="muted-cell">(decision model: ${esc(dec.model)}${dec.confidence != null ? `, ${esc(dec.confidence)}% confidence` : ''}${dec.raw?.probabilities?.[dec.likely] != null ? `; calibrated from ${esc(dec.raw.probabilities[dec.likely])}%${dec.market?.[dec.likely] != null ? `, market ${esc(dec.market[dec.likely])}%` : ''}` : ''})</span></span></p>` : '';
         const list = (title, items, cls) => items.length ? `<div class="ai-list ${cls}"><h4>${title}</h4><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul></div>` : '';
         const when = savedView
             ? new Date(d.generatedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })

@@ -137,6 +137,18 @@ class Ai extends BaseConfig
     public string $decisionsUrl = 'https://openrouter.ai/api/alpha/decisions';
 
     /**
+     * Tip decision model calibration (TipDecisionService::calibrate()). Reviews showed it overconfident,
+     * so each probability is blended with the odds-implied chance: this share goes to the model, the rest
+     * to the market (1.0 = model only). Then one runner is capped at $decisionMaxProbability percent, or at
+     * $decisionThinDataCap when its form shows fewer than 3 starts.
+     */
+    public float $decisionModelWeight = 0.5;
+
+    public int $decisionMaxProbability = 60;
+
+    public int $decisionThinDataCap = 50;
+
+    /**
      * Output allowance for one race analysis. Reasoning ("thinking") models spend part of it
      * before they answer, so keep it generous; you pay only for tokens actually used.
      */
