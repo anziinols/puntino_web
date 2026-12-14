@@ -176,7 +176,7 @@ class TipDecisionService
         }
         $p = array_map(static fn ($v) => $v / $total, $p);
 
-        $market = $this->marketChances($race);
+        $market = MarketOdds::chances($race['runners'] ?? []);
         $w      = max(0.0, min(1.0, $config->decisionModelWeight));
 
         if ($market !== null) {
@@ -212,34 +212,6 @@ class TipDecisionService
             'market'        => $market === null ? null : array_map(static fn ($v) => (int) round($v * 100),
                 array_intersect_key($market, $raw)),
         ] + $decision;
-    }
-
-    /**
-     * Win chance implied by each runner's decimal odds, overround removed, keyed by number.
-     * Null when too few runners have a price for the market to mean anything.
-     */
-    private function marketChances(array $race): ?array
-    {
-        $field = $implied = [];
-
-        foreach ($race['runners'] ?? [] as $r) {
-            if (! empty($r['scratched']) || ! isset($r['number'])) {
-                continue;
-            }
-            $field[] = $r['number'];
-            $odds    = is_numeric($r['odds'] ?? null) ? (float) $r['odds'] : 0;
-            if ($odds > 1) {
-                $implied[(string) $r['number']] = 1 / $odds;
-            }
-        }
-
-        if ($field === [] || count($implied) < 0.75 * count($field)) {
-            return null;
-        }
-
-        $book = array_sum($implied);
-
-        return array_map(static fn ($v) => $v / $book, $implied);
     }
 
     /** Past starts in a runner's form string (Ladbrokes "x1234", PMU musique "1a2a(23)3a"): digits outside year brackets. */

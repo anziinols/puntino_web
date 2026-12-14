@@ -449,13 +449,16 @@
         const likely = x => dec && String(x.number) === String(dec.likely)
             ? `<span class="ai-likely-dot" title="Likely hit: ${esc(prob(x))}% chance to win (tip decision model)" aria-label="Likely hit"></span>` : '';
         const hitPct = x => prob(x) !== undefined ? `<span class="ai-hit-prob">${esc(prob(x))}% hit</span>` : '';
+        // Market baseline: the odds-implied chance and the AI's adjustment to it (analyses made before it have neither)
+        const marketNote = x => x.market_pct != null
+            ? ` <span class="muted-cell">(market ${esc(x.market_pct)}%${x.adjust ? `, AI ${x.adjust > 0 ? '+' : ''}${esc(x.adjust)}` : ''})</span>` : '';
         const picks = a.picks.map((p, i) => `
             <li class="ai-pick ai-pick-${i + 1}">
                 <span class="ai-rank">${i + 1}</span>
                 <div>
                     <div class="ai-pick-head">${likely(p)}${runner(p)}
                         ${p.confidence ? `<span class="badge ai-conf ai-conf-${esc(p.confidence)}">${esc(p.confidence)} confidence</span>` : ''}
-                        ${p.win_chance ? `<span class="ai-chance">${esc(p.win_chance)} to win</span>` : ''}
+                        ${p.win_chance ? `<span class="ai-chance">${esc(p.win_chance)} to win${marketNote(p)}</span>` : ''}
                         ${hitPct(p)}
                     </div>
                     <p>${esc(p.reason)}</p>
@@ -494,7 +497,7 @@
                 ${decision}
                 <ol class="ai-picks">${picks}</ol>
                 <div class="ai-specials">
-                    ${special('Value', a.value, 'ai-value')}
+                    ${a.baseline && !a.value ? `<div class="ai-special ai-value"><span class="fg-label">Value</span><p>No value bet: no runner's price beats its rated chance by enough.</p></div>` : special('Value', a.value, 'ai-value')}
                     ${special('Roughie', a.roughie, 'ai-roughie')}
                 </div>
                 <div class="ai-lists">

@@ -52,7 +52,7 @@ class Ai extends BaseConfig
                 - Barrier or box draw against the distance and track (inside draws suit short trips and greyhounds).
                 - Weight, jockey or driver, trainer, and the runner's track/distance/condition record.
                 - Track condition, weather and rail position.
-                - The market: odds show expectation; look for runners whose chances are better than their price.
+                - The market is your starting point: market_pct is each runner's win chance implied by the odds. Move a runner off it only for specific evidence in the data.
                 - Likely pace and race shape: who leads, who settles back.
 
                 Be honest about uncertainty. Never invent statistics that are not in the data. Ignore scratched runners.
@@ -153,6 +153,22 @@ class Ai extends BaseConfig
      * before they answer, so keep it generous; you pay only for tokens actually used.
      */
     public int $raceAnalysisMaxTokens = 8000;
+
+    /**
+     * Market baseline (RaceAnalysisService::rate()). Reviews showed the AI lost most when it opposed the
+     * favourite, so each runner starts at its odds-implied win chance and the AI may only move it by up to
+     * this many percentage points either way. The system then ranks the picks from the final chances.
+     */
+    public int $raceAnalysisMaxAdjust = 10;
+
+    /**
+     * Least expected return for a value tip, computed by the system: final win chance × decimal odds − 1.
+     * 0.10 = the runner must pay at least 10% more than its rated chance deserves. Below it: no value tip.
+     */
+    public float $valueMinEdge = 0.10;
+
+    /** Least final win chance (percent) for a value tip, so a long shot's rounding noise is not called value. */
+    public int $valueMinChance = 5;
 
     /** Reasoning effort requested from thinking models: low, medium or high ('' = model default). Others ignore it. */
     public string $raceAnalysisReasoning = 'low';
