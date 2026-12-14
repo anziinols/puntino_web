@@ -42,6 +42,20 @@ final class RaceReviewServiceTest extends CIUnitTestCase
         $this->assertNull($v['positions'][7]);
     }
 
+    public function testReviewerSeesTheOddsTheAnalysisSaw(): void
+    {
+        $race = ['runners' => [['number' => 1, 'odds' => 2.2], ['number' => 2, 'odds' => 5.0], ['number' => 3, 'odds' => 9.0]]];
+        $pre  = json_encode(['minutes_to_jump' => 12, 'runners' => [['n' => '1', 'odd' => 2.6], ['n' => '2', 'odd' => 4.4], ['n' => '3']]]);
+
+        [$before, $label] = $this->service()->beforeRace($race, $pre);
+        $this->assertSame([2.6, 4.4, null], array_column($before['runners'], 'odds')); // #3 had no price then
+        $this->assertStringContainsString('12 min before', $label);
+
+        [$after, $label] = $this->service()->beforeRace($race, null); // saved before snapshots were kept
+        $this->assertSame([2.2, 5.0, 9.0], array_column($after['runners'], 'odds'));
+        $this->assertStringContainsString('post-race prices', $label);
+    }
+
     public function testMissWhenWinnerUntipped(): void
     {
         $v = $this->service()->verdict($this->analysis(), $this->raceResult('12'));

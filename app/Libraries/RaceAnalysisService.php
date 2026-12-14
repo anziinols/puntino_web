@@ -19,8 +19,12 @@ class RaceAnalysisService
 
     private const CACHE_TTL = 600; // 10 minutes: same race, prompt, files and model → same answer
 
-    /** First warning on an analysis made without odds (rate() fell back to the AI's own chances). */
-    public const NO_MARKET_WARNING = 'No odds yet: these tips are the AI\'s own estimate, without the market baseline, and are much less reliable. Re-run once prices are up (for UK/Irish greyhounds and European harness, usually only in the last 5-10 minutes).';
+    /**
+     * Shown instead of an analysis when the race has no usable market (MarketOdds::chances() is null).
+     * Reviews: without odds pick 1 won 25% and the tips hit 69%, against 88% with odds, so these races are not analysed.
+     */
+    public const NO_ODDS = 'This race has no odds yet, so it can\'t be analysed: tips made without the market were far less accurate. '
+        . 'Try again once prices are up. For UK/Irish greyhounds and European harness that is usually only in the last 5-10 minutes before the start.';
 
     /**
      * Appended to the admin's prompt so the page can always render the reply. {max} is Config\Ai::$raceAnalysisMaxAdjust.
@@ -48,7 +52,6 @@ class RaceAnalysisService
         - "adjust" is your change to market_pct in percentage points, from -{max} to +{max}. Use 0 when the data gives no clear
           reason to disagree with the market. The reason must name the evidence (form, distance, track, condition, barrier,
           weight, jockey or driver, trainer, pace).
-        - If no runner has a market_pct (no odds yet), give "chance" (your win chance in percent) instead of "adjust".
         The system turns the ratings into final win chances, ranks the picks from them and names a value bet only where the
         price beats the final chance: do not rank picks or name a value runner yourself.
         "roughie" is a longer-priced runner with a real case for a place; it may be null. Suggest win bets only on runners you
@@ -116,6 +119,11 @@ class RaceAnalysisService
             throw new RuntimeException('The race has no runners to analyse.');
         }
 
+        // Checked before the AI is called, so a race without prices costs nothing
+        if (MarketOdds::chances($race['runners']) === null) {
+            throw new InvalidArgumentException(self::NO_ODDS);
+        }
+
         $context   = $this->raceContext($race);
         $userParts = [
             ['type' => 'text', 'text' => "Race data (" . ($source === 'ladbrokes' ? 'Ladbrokes' : 'PMU France') . "), as shown on the form guide:\n"
@@ -170,7 +178,7 @@ class RaceAnalysisService
     {
         $model  = service('aiSettings')->modelFor(self::FEATURE) ?? '';
         $config = config('Ai');
-        $rules  = "mb2:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
+        $rules  = "mb3:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
 
         return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $rules,
             (new ReviewInsightsService())->fingerprint()]));
@@ -254,15 +262,20 @@ class RaceAnalysisService
     /**
      * Final win chances from the market baseline and the model's ratings, and the picks and value tip ranked from them.
      *
-     * With a market: chance = market + adjust (clamped to ±$raceAnalysisMaxAdjust points), renormalised over the field.
-     * Unrated runners keep their market chance. Without a market (no odds yet): the model's own "chance" for the rated
-     * runners, the rest of 100% shared by the others. Value = the runner with the best expected return
-     * (chance × odds − 1), if it reaches $valueMinEdge and its chance $valueMinChance.
+     * Chance = market + adjust (clamped to ±$raceAnalysisMaxAdjust points), renormalised over the field. Unrated
+     * runners keep their market chance. A race without a market is refused before the AI is asked (analyse()).
+     * Value = the runner with the best expected return (chance × odds − 1), if it reaches $valueMinEdge and its
+     * chance $valueMinChance.
      *
-     * @return array{baseline: string, picks: list<array>, value: ?array, chances: array<string, float>, market: ?array<string, float>, adjust: array<string, int>}
+     * @return array{baseline: string, picks: list<array>, value: ?array, chances: array<string, float>, market: array<string, float>, adjust: array<string, int>}
      */
     public function rate(array $data, array $runners, \Config\Ai $config): array
     {
+        $market = MarketOdds::chances($runners);
+        if ($market === null) {
+            throw new InvalidArgumentException(self::NO_ODDS);
+        }
+
         $field = [];
         foreach ($runners as $r) {
             if (empty($r['scratched']) && isset($r['number'])) {
@@ -277,10 +290,8 @@ class RaceAnalysisService
                 continue;
             }
             $confidence  = strtolower(self::text($x['confidence'] ?? '', 10));
-            $chance      = rtrim(self::text($x['chance'] ?? '', 10), '% ');
             $ratings[$n] = [
                 'adjust'     => is_numeric($x['adjust'] ?? null) ? (float) $x['adjust'] : null,
-                'chance'     => is_numeric($chance) ? (float) $chance : null,
                 'confidence' => in_array($confidence, ['high', 'medium', 'low'], true) ? $confidence : '',
                 'reason'     => self::text($x['reason'] ?? ''),
             ];
@@ -290,36 +301,19 @@ class RaceAnalysisService
             throw new RuntimeException('The AI did not rate any runners in this race. Try again.');
         }
 
-        $market = MarketOdds::chances($runners);
-        $max    = max(0, $config->raceAnalysisMaxAdjust);
-        $p      = $adjust = [];
+        $max = max(0, $config->raceAnalysisMaxAdjust);
+        $p   = $adjust = [];
 
-        if ($market !== null) {
-            foreach (array_keys($field) as $n) {
-                $n = (string) $n;
-                if (! isset($market[$n])) {
-                    $p[$n] = 0.01; // an unpriced runner in a priced race
+        foreach (array_keys($field) as $n) {
+            $n = (string) $n;
+            if (! isset($market[$n])) {
+                $p[$n] = 0.01; // an unpriced runner in a priced race
 
-                    continue;
-                }
-                $a          = max(-$max, min($max, $ratings[$n]['adjust'] ?? 0.0));
-                $adjust[$n] = (int) round($a);
-                $p[$n]      = max(0.005, $market[$n] + $a / 100);
+                continue;
             }
-        } else {
-            foreach ($ratings as $n => $x) {
-                if ($x['chance'] !== null) {
-                    $p[(string) $n] = max(1.0, min(90.0, $x['chance'])) / 100;
-                }
-            }
-            if ($p === []) {
-                throw new RuntimeException('This race has no odds yet and the AI gave no win chances. Try again.');
-            }
-            $rest = array_diff_key($field, $p);
-            $left = max(0.0, 1 - array_sum($p));
-            foreach (array_keys($rest) as $n) {
-                $p[(string) $n] = max(0.005, $left / count($rest));
-            }
+            $a          = max(-$max, min($max, $ratings[$n]['adjust'] ?? 0.0));
+            $adjust[$n] = (int) round($a);
+            $p[$n]      = max(0.005, $market[$n] + $a / 100);
         }
 
         $total = array_sum($p);
@@ -371,7 +365,7 @@ class RaceAnalysisService
         }
 
         return [
-            'baseline' => $market !== null ? 'market' : 'ai',
+            'baseline' => 'market',
             'picks'    => $picks,
             'value'    => $value,
             'chances'  => $p,
@@ -407,13 +401,6 @@ class RaceAnalysisService
 
         $list = static fn ($v, int $max) => array_values(array_filter(array_map(static fn ($s) => self::text($s, 300), array_slice((array) $v, 0, $max))));
 
-        $warnings = $list($data['warnings'] ?? [], 6);
-        if ($rating['baseline'] !== 'market') {
-            // Reviews: tips without the market baseline won far less often. Some feeds (UK/Irish greyhounds,
-            // European harness) only price a race in the last few minutes before the start.
-            array_unshift($warnings, self::NO_MARKET_WARNING);
-        }
-
         return [
             'summary'  => self::text($data['summary'] ?? '', 1200),
             'baseline' => $rating['baseline'],
@@ -424,7 +411,7 @@ class RaceAnalysisService
             'avoid'    => array_values(array_filter(array_map($runner, array_slice((array) ($data['avoid'] ?? []), 0, 4)),
                 static fn ($x) => $x !== null && ! in_array($x['number'], array_column($rating['picks'], 'number'), true))),
             'bets'     => $list($data['bets'] ?? [], 6),
-            'warnings' => $warnings,
+            'warnings' => $list($data['warnings'] ?? [], 6),
         ];
     }
 

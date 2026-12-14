@@ -92,10 +92,12 @@ class RaceReviewService
         $result   = $this->result($race);
         $verdict  = $this->verdict($analysis, $result);
 
+        [$before, $label] = $this->beforeRace($race, $row['pre_race'] ?? null);
+
         $reply = $this->ai->chat(self::FEATURE, [
             ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n" . self::OUTPUT_FORMAT],
             ['role' => 'user', 'content' => [
-                ['type' => 'text', 'text' => "Race data before the race:\n" . $this->json((new RaceAnalysisService())->raceContext($race))],
+                ['type' => 'text', 'text' => $label . ":\n" . $this->json((new RaceAnalysisService())->raceContext($before))],
                 ['type' => 'text', 'text' => "The pre-race analysis ({$row['model']}):\n" . $this->json($analysis)],
                 ['type' => 'text', 'text' => "Official result:\n" . $this->json($result)
                     . "\n\nScored as: " . strtoupper($verdict['verdict']) . ($verdict['caughtBy'] ? " (winner was tipped as {$verdict['caughtBy']})" : ' (winner was not tipped)') . '.'],
@@ -115,6 +117,35 @@ class RaceReviewService
         $this->analyses->saveReview($row['id'], $out);
 
         return $out + ['reviewedAt' => date('c'), 'race' => (string) $row['race_title']];
+    }
+
+    /**
+     * The race as the analysis saw it, and how to label it for the reviewer. The live feed now holds post-race
+     * prices; reviewers given those took "no odds yet" in an analysis for a hallucination, and judged the AI's
+     * adjustments against prices it never saw. So each runner's odds are put back to the pre-race snapshot
+     * (race_analyses.pre_race). Analyses saved before snapshots were kept say so instead.
+     *
+     * @return array{0: array, 1: string}
+     */
+    public function beforeRace(array $race, ?string $preRace): array
+    {
+        $pre = json_decode((string) $preRace, true);
+
+        if (! is_array($pre) || ! is_array($pre['runners'] ?? null)) {
+            return [$race, 'Race data before the race (the odds shown are post-race prices: the analysis may have seen different prices, or none)'];
+        }
+
+        $odds = array_column($pre['runners'], 'odd', 'n');
+        foreach ($race['runners'] as &$r) {
+            $r['odds'] = $odds[(string) ($r['number'] ?? '')] ?? null; // no price in the snapshot = none when analysed
+        }
+        unset($r);
+
+        $when = isset($pre['minutes_to_jump']) && is_numeric($pre['minutes_to_jump'])
+            ? ', ' . ((int) $pre['minutes_to_jump'] >= 0 ? $pre['minutes_to_jump'] . ' min before the advertised start' : 'after the advertised start')
+            : '';
+
+        return [$race, "Race data before the race, with the odds as the analysis saw them (captured at analysis time{$when})"];
     }
 
     /** Finishing order (placed runners first), margins, starting odds and dividends. */

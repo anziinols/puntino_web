@@ -443,9 +443,6 @@
         const actions = !(savedView && isResulted);
         const a = d.analysis;
         const runner = x => `<b>#${esc(x.number)} ${esc(x.name)}</b>`;
-        // No odds when analysed: the server put its notice first in the warnings; show it as a banner instead
-        const noMarket = a.baseline === 'ai' && String(a.warnings[0] || '').startsWith('No odds yet:');
-        const warnings = noMarket ? a.warnings.slice(1) : a.warnings;
         // Market baseline: the odds-implied chance and the AI's adjustment to it (analyses made before it have neither)
         const marketNote = x => x.market_pct != null
             ? ` <span class="muted-cell">(market ${esc(x.market_pct)}%${x.adjust ? `, AI ${x.adjust > 0 ? '+' : ''}${esc(x.adjust)}` : ''})</span>` : '';
@@ -487,7 +484,6 @@
                 </div>
                 ${isResulted ? `<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result above.${savedView ? '' : ' Save the analysis to get an AI review of it against the result.'}</p>` : ''}
                 ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
-                ${noMarket && a.warnings.length ? `<p class="ai-note ai-no-market">⚠ ${esc(a.warnings[0])}</p>` : ''}
                 <ol class="ai-picks">${picks}</ol>
                 <div class="ai-specials">
                     ${a.baseline && !a.value ? `<div class="ai-special ai-value"><span class="fg-label">Value</span><p>No value bet: no runner's price beats its rated chance by enough.</p></div>` : special('Value', a.value, 'ai-value')}
@@ -496,7 +492,7 @@
                 <div class="ai-lists">
                     ${list('Suggested bets', a.bets.map(esc), 'ai-bets')}
                     ${list('Risks to avoid', a.avoid.map(x => `${runner(x)} — ${esc(x.reason)}`), 'ai-avoid')}
-                    ${list('Watch out for', warnings.map(esc), 'ai-warn')}
+                    ${list('Watch out for', a.warnings.map(esc), 'ai-warn')}
                 </div>
                 <p class="ai-disclaimer">AI tips are an opinion based on the form shown here, not a guarantee. Bet responsibly.</p>
                 ${reviewSlot}

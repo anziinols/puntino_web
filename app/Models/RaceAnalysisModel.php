@@ -120,12 +120,44 @@ class RaceAnalysisModel extends Model
      *
      * @return list<array{race_title: string, discipline: ?string, race_date: string, model: string, analysis: string, review: string, pre_race: ?string}>
      */
-    public function reviewed(int $limit): array
+    public function reviewed(int $limit, ?string $from = null, bool $marketOnly = false): array
     {
-        return $this->select('race_title, discipline, race_date, model, analysis, review, pre_race')
-            ->where('reviewed_at IS NOT NULL')
+        return $this->reviewedQuery($from, $marketOnly)
+            ->select('race_title, discipline, race_date, model, analysis, review, pre_race, reviewed_at')
             ->orderBy('reviewed_at', 'DESC')
             ->findAll($limit);
+    }
+
+    /** How many reviews reviewed() would read (before its limit). */
+    public function countReviewed(?string $from = null, bool $marketOnly = false): int
+    {
+        return $this->reviewedQuery($from, $marketOnly)->countAllResults();
+    }
+
+    /**
+     * Reviews written at or after $from (UTC, Y-m-d H:i:s), and with $marketOnly only of analyses
+     * made on the market baseline, whose pre-race snapshot says so.
+     */
+    private function reviewedQuery(?string $from, bool $marketOnly): self
+    {
+        $q = $this->where('reviewed_at IS NOT NULL');
+
+        if ($from !== null) {
+            $q->where('reviewed_at >=', $from);
+        }
+        if ($marketOnly) {
+            $q->like('pre_race', '"baseline":"market"');
+        }
+
+        return $q;
+    }
+
+    /** When the first analysis on the market baseline was made (UTC), or null. */
+    public function firstMarketAnalysis(): ?string
+    {
+        $row = $this->selectMin('generated_at', 'first')->like('pre_race', '"baseline":"market"')->first();
+
+        return $row['first'] ?? null;
     }
 
     /**

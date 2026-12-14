@@ -33,12 +33,13 @@ class ReviewInsightsService
           "guidelines": [{"text": "one concrete instruction", "applies_to": "all|T|H|G"}],
           "summary": "1-3 sentences: what changed compared with the current guidelines and why",
           "analysis_assessment": "3-6 sentences on the race analysis AI: strengths, recurring mistakes, and whether it is improving",
-          "market_assessment": "3-6 sentences comparing the tips with simply backing the favourite: when the AI's adjustments moved pick 1 off the favourite, did it help; how races without odds did",
+          "market_assessment": "3-6 sentences comparing the tips with the market: pick 1 against simply backing the favourite; whether the AI's adjustments make the final chances more accurate than the market's (error_score_final vs error_score_market, lower is better); what happened when pick 1 was moved off the favourite",
           "improvements": [{"area": "analysis prompt|market|data|model choice|workflow|other", "suggestion": "a concrete upgrade to the system", "priority": "high|medium|low"}]
         }
         applies_to: all = every race, T = thoroughbred, H = harness, G = greyhound.
         Most important guidelines first. 3-8 improvements. Base the assessments on the measured stats given, not on impressions.
         If the market data is thin (few races with an odds snapshot), say so instead of guessing.
+        Races with no odds are no longer analysed (the system refuses them), so do not suggest fixes for missing odds.
         TXT;
 
     public function __construct(
@@ -76,16 +77,32 @@ class ReviewInsightsService
     /**
      * Reads the reviews and current guidelines and saves an updated list as a new version.
      *
+     * @param string|null $from       only reviews written from this time on (UTC, Y-m-d H:i:s); null = all
+     * @param bool        $marketOnly only reviews of analyses made on the market baseline
+     *
      * @return array the saved version (as current() returns it)
      */
-    public function generate(?string $userId): array
+    public function generate(?string $userId, ?string $from = null, bool $marketOnly = false): array
     {
         $config  = config('Ai');
-        $reviews = $this->analyses->reviewed($config->insightsMaxReviews);
+        $reviews = $this->analyses->reviewed($config->insightsMaxReviews, $from, $marketOnly);
 
         if ($reviews === []) {
-            throw new InvalidArgumentException('There are no post-race reviews yet. Review some analyses on the form guide first.');
+            throw new InvalidArgumentException($from !== null || $marketOnly
+                ? 'No post-race reviews match that choice. Pick an earlier start time' . ($marketOnly ? ' or include older analyses.' : '.')
+                : 'There are no post-race reviews yet. Review some analyses on the form guide first.');
         }
+
+        // What was read, kept with the report: the range asked for and the reviews actually found
+        $times = array_column($reviews, 'reviewed_at');
+        $range = [
+            'from'        => $from,
+            'to'          => date('Y-m-d H:i:s'),
+            'market_only' => $marketOnly,
+            'first'       => min($times),
+            'last'        => max($times),
+            'capped'      => count($reviews) >= $config->insightsMaxReviews,
+        ];
 
         $current = $this->current();
         $stats   = $this->stats($reviews);
@@ -94,7 +111,8 @@ class ReviewInsightsService
             ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n" . self::OUTPUT_FORMAT],
             ['role' => 'user', 'content' => [
                 ['type' => 'text', 'text' => 'Current guidelines:' . "\n" . ($current ? $this->json($current['list']) : '(none yet)')],
-                ['type' => 'text', 'text' => "Measured performance over these reviews (worked out by the system, exact):\n" . $this->json($stats)],
+                ['type' => 'text', 'text' => 'Measured performance over these reviews (worked out by the system, exact). They were written from '
+                    . $range['first'] . ' to ' . $range['last'] . ' UTC' . ($marketOnly ? ', all of analyses made on the market baseline' : '') . ":\n" . $this->json($stats)],
                 ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the tips, where they finished, and the market at analysis time when it was recorded:\n" . $this->json(array_map([$this, 'compact'], $reviews))],
                 ...$this->features->contextParts(self::FEATURE),
                 ['type' => 'text', 'text' => 'Write the updated guidelines in the JSON format described. At most ' . $config->insightsMaxGuidelines . ' guidelines.'],
@@ -119,7 +137,7 @@ class ReviewInsightsService
         $this->guidelines->insert([
             'guidelines'   => $this->json($list),
             'summary'      => mb_substr(trim(is_scalar($data['summary'] ?? null) ? (string) $data['summary'] : ''), 0, 1000),
-            'report'       => $this->json($this->report($data, $stats)),
+            'report'       => $this->json($this->report($data, $stats) + ['range' => $range]),
             'review_count' => count($reviews),
             'model'        => mb_substr($reply['model'], 0, 120),
             'tokens'       => (int) ($reply['usage']['total_tokens'] ?? 0),
@@ -214,6 +232,38 @@ class ReviewInsightsService
     }
 
     /**
+     * Brier scores of one race from its pre-race snapshot: the sum over runners of (chance − won)², for the
+     * system's final chances and for the market's. 0 = certain and right; lower is better. Null when the
+     * snapshot lacks either chance or the winner is unknown.
+     *
+     * @return array{final: float, market: float}|null
+     */
+    private static function errorScores(?string $preRace, string $winner): ?array
+    {
+        $pre = json_decode((string) $preRace, true);
+        if ($winner === '' || ! is_array($pre['runners'] ?? null)) {
+            return null;
+        }
+
+        $final = $market = 0.0;
+        $seen  = false;
+        foreach ($pre['runners'] as $r) {
+            if (! empty($r['scr'])) {
+                continue;
+            }
+            if (! isset($r['prob'], $r['mkt'])) {
+                return null;
+            }
+            $won     = (string) $r['n'] === $winner ? 1 : 0;
+            $seen    = $seen || $won === 1;
+            $final  += ($r['prob'] / 100 - $won) ** 2;
+            $market += ($r['mkt'] / 100 - $won) ** 2;
+        }
+
+        return $seen ? ['final' => $final, 'market' => $market] : null;
+    }
+
+    /**
      * Exact performance figures over the reviewed analyses, for the AI and the page: hit rate and pick 1,
      * and against the market — does pick 1 beat backing the favourite, what happened when the AI moved
      * pick 1 off the favourite, and how analyses made without odds did.
@@ -223,7 +273,8 @@ class ReviewInsightsService
         $n = $hits = $topWon = 0;
         $byType = [];
         $m      = ['priced' => 0, 'favWon' => 0, 'p1Won' => 0, 'p1Fav' => 0, 'off' => 0, 'offP1Won' => 0, 'offFavWon' => 0,
-            'noOdds' => 0, 'noOddsP1Won' => 0, 'noOddsHits' => 0, 'noSnapshot' => 0, 'value' => 0, 'valueWon' => 0];
+            'noOdds' => 0, 'noOddsP1Won' => 0, 'noOddsHits' => 0, 'noSnapshot' => 0, 'value' => 0, 'valueWon' => 0,
+            'scored' => 0, 'errFinal' => 0.0, 'errMarket' => 0.0];
 
         foreach ($rows as $row) {
             $review   = json_decode((string) $row['review'], true) ?: [];
@@ -243,7 +294,8 @@ class ReviewInsightsService
             $winner = (string) ($review['winner']['number'] ?? '');
             $market = self::market($row['pre_race'] ?? null);
 
-            if (! empty($analysis['value']['number'])) {
+            // Only value tips the system picked from the market (older analyses let the AI name one itself)
+            if (($analysis['baseline'] ?? '') === 'market' && ! empty($analysis['value']['number'])) {
                 $m['value']++;
                 $m['valueWon'] += (string) $analysis['value']['number'] === $winner ? 1 : 0;
             }
@@ -258,6 +310,11 @@ class ReviewInsightsService
                 $pick1  = (string) ($analysis['picks'][0]['number'] ?? '');
                 $favWon = $winner !== '' && $market['favourite'] === $winner;
                 $m['priced']++;
+                if (($err = self::errorScores($row['pre_race'] ?? null, $winner)) !== null) {
+                    $m['scored']++;
+                    $m['errFinal']  += $err['final'];
+                    $m['errMarket'] += $err['market'];
+                }
                 $m['p1Won']  += $won ? 1 : 0;
                 $m['favWon'] += $favWon ? 1 : 0;
                 if ($pick1 === $market['favourite']) {
@@ -297,6 +354,12 @@ class ReviewInsightsService
                 'races_before_odds_were_recorded' => $m['noSnapshot'],
                 'value_tips'                      => $m['value'],
                 'value_won'                       => $m['valueWon'],
+                // Brier score per race (lower is better): the final chances against the market's alone
+                'error_races'                     => $m['scored'],
+                'error_score_final'               => $m['scored'] ? round($m['errFinal'] / $m['scored'], 4) : null,
+                'error_score_market'              => $m['scored'] ? round($m['errMarket'] / $m['scored'], 4) : null,
+                'error_vs_market_pct'             => $m['scored'] && $m['errMarket'] > 0
+                    ? round(($m['errMarket'] - $m['errFinal']) / $m['errMarket'] * 100, 1) : null, // + = better than the market
             ],
         ];
     }

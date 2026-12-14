@@ -1,5 +1,18 @@
 # Prediction accuracy review (2026-12-14)
 
+## Update 2026-12-15: acting on the Learnings from reviews report
+
+- Races with no odds are refused before the AI is called (no fallback to the AI's own chances).
+- The post-race reviewer gets the odds saved at analysis time. It used to get post-race prices labelled
+  "before the race", which made it call genuine "no odds yet" notes hallucinations.
+- New stat: Brier error score of the final chances against the market's. Market-baseline reviews so far:
+  0.8079 vs 0.8166 over 25 races, 1.1% better than the market alone (too few races to call it an edge).
+- Value stats count only value tips the system picked (7 so far, 0 won), not the AI-named ones from before.
+- Learnings from reviews can be limited to reviews written from a chosen date and time, and to analyses made on
+  the market baseline (both on by default). Each report records the range it read.
+- Not done, on purpose: capping favourites at 60% (only 2 runners in 25 priced races were at 50%+, and the market
+  chance is the baseline), and forcing value/roughie into exotics (bet outcomes are not measured yet).
+
 ## Update after 59 reviews (later on 2026-12-14)
 
 | Measure | Result |

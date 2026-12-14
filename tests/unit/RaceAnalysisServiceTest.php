@@ -74,36 +74,27 @@ final class RaceAnalysisServiceTest extends CIUnitTestCase
         $this->assertCount(4, $out['picks']);
     }
 
-    public function testWithoutOddsTheModelsOwnChancesAreUsed(): void
+    public function testRaceWithoutOddsIsRefused(): void
     {
-        $out = $this->rate(['ratings' => [
-            ['number' => 3, 'chance' => '40%', 'reason' => 'Best form'],
-            ['number' => 1, 'chance' => 20],
-        ]], [1 => null, 3 => 'SP', 6 => null, 7 => null]);
-
-        $this->assertSame('ai', $out['baseline']);
-        $this->assertSame(['3', '1', '6'], array_column($out['picks'], 'number'));
-        $this->assertSame(40, $out['picks'][0]['chance']);
-        $this->assertSame(20, $out['picks'][2]['chance']); // 40% left, shared by #6 and #7
-        $this->assertNull($out['picks'][0]['market_pct']);
-        $this->assertNull($out['value']);
+        // 1 of 4 runners priced: under the 75% a market needs
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('no odds yet');
+        $this->rate(['ratings' => [['number' => 3, 'adjust' => 5]]], [1 => null, 3 => 2.5, 6 => 0, 7 => 'SP']);
     }
 
-    public function testNoOddsAddsWarningAndAvoidNeverNamesAPick(): void
+    public function testAvoidNeverNamesAPick(): void
     {
         $runners = [];
-        foreach ([1 => null, 3 => null, 6 => null, 7 => null] as $n => $o) {
+        foreach (self::FIELD as $n => $o) {
             $runners[] = ['number' => (string) $n, 'name' => "R{$n}", 'odds' => $o];
         }
-        $data    = ['ratings' => [['number' => 3, 'chance' => 40], ['number' => 1, 'chance' => 30]],
-            'avoid' => [['number' => 3, 'reason' => 'x'], ['number' => 7, 'reason' => 'y']], 'warnings' => ['Wet track']];
+        $data    = ['ratings' => [['number' => 1, 'adjust' => 0]],
+            'avoid' => [['number' => 3, 'reason' => 'x'], ['number' => 9, 'reason' => 'y']], 'warnings' => ['Wet track']];
         $service = (new ReflectionClass(RaceAnalysisService::class))->newInstanceWithoutConstructor();
-        $config  = new \Config\Ai();
-        $out     = (new ReflectionMethod($service, 'clean'))->invoke($service, $data, $runners, $service->rate($data, $runners, $config));
+        $out     = (new ReflectionMethod($service, 'clean'))->invoke($service, $data, $runners, $service->rate($data, $runners, new \Config\Ai()));
 
-        $this->assertSame([RaceAnalysisService::NO_MARKET_WARNING, 'Wet track'], $out['warnings']);
-        // #3 is pick 1 so it is dropped; #6 and #7 tie on 15% and #6 takes pick 3, so #7 may stay
-        $this->assertSame(['7'], array_column($out['avoid'], 'number'));
+        $this->assertSame(['Wet track'], $out['warnings']);
+        $this->assertSame(['9'], array_column($out['avoid'], 'number')); // #3 is pick 2: dropped
     }
 
     public function testRatingsForUnknownOrScratchedRunnersAreIgnored(): void

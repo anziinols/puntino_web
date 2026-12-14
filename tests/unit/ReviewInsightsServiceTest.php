@@ -32,22 +32,29 @@ final class ReviewInsightsServiceTest extends CIUnitTestCase
 
     public function testStatsMeasurePicksAgainstTheFavourite(): void
     {
-        $pre = static fn (string $baseline, array $odds) => json_encode(['baseline' => $baseline, 'runners' => array_map(
-            static fn ($n, $o) => ['n' => (string) $n, 'odd' => $o], array_keys($odds), $odds,
+        // runners: number => [odds, market %, final %]
+        $pre = static fn (string $baseline, array $runners) => json_encode(['baseline' => $baseline, 'runners' => array_map(
+            static fn ($n, $x) => ['n' => (string) $n, 'odd' => $x[0], 'mkt' => $x[1] ?? null, 'prob' => $x[2] ?? null], array_keys($runners), $runners,
         )]);
-        $row = static fn (string $winner, string $pick1, ?string $preRace, string $type = 'T', ?string $value = null) => [
+        $row = static fn (string $winner, string $pick1, ?string $preRace, string $type = 'T', ?string $value = null, bool $marketEra = true) => [
             'discipline' => $type,
             'review'     => json_encode(['verdict' => $winner === $pick1 || $winner === $value ? 'hit' : 'miss', 'topWon' => $winner === $pick1, 'winner' => ['number' => $winner]]),
-            'analysis'   => json_encode(['picks' => [['number' => $pick1]], 'value' => $value ? ['number' => $value] : null]),
+            'analysis'   => json_encode(['picks' => [['number' => $pick1]], 'value' => $value ? ['number' => $value] : null] + ($marketEra ? ['baseline' => 'market'] : [])),
             'pre_race'   => $preRace,
         ];
 
         $s = $this->service()->stats([
-            $row('4', '4', $pre('market', [4 => 2.0, 7 => 3.5])),              // pick 1 = favourite, wins
-            $row('4', '7', $pre('market', [4 => 2.0, 7 => 3.5]), 'T', '7'),    // pick 1 off the favourite, favourite wins
-            $row('5', '3', $pre('ai', [3 => null, 5 => null]), 'G'),            // no odds yet
-            $row('9', '9', null, 'G'),                                          // before snapshots were kept
+            $row('4', '4', $pre('market', [4 => [2.0, 60, 70], 7 => [3.5, 40, 30]])),         // pick 1 = favourite, wins
+            $row('4', '7', $pre('market', [4 => [2.0, 60, 50], 7 => [3.5, 40, 50]]), 'T', '7'), // pick 1 off the favourite, favourite wins
+            $row('5', '3', $pre('ai', [3 => [null], 5 => [null]]), 'G', null, false),       // no odds yet
+            $row('9', '9', null, 'G', '9', false),                                           // old analysis: AI-named value, not counted
         ]);
+
+        // race 1: final (0.7-1)²+0.3² = 0.18, market (0.6-1)²+0.4² = 0.32; race 2: final 0.5, market 0.32
+        $this->assertSame(2, $s['market']['error_races']);
+        $this->assertEqualsWithDelta(0.34, $s['market']['error_score_final'], 0.0001);
+        $this->assertEqualsWithDelta(0.32, $s['market']['error_score_market'], 0.0001);
+        $this->assertEqualsWithDelta(-6.25, $s['market']['error_vs_market_pct'], 0.051); // final 6.25% worse, rounded to 1 decimal
 
         $this->assertSame(4, $s['analysis']['reviews']);
         $this->assertEqualsWithDelta(50, $s['analysis']['hit_rate_pct'], 0.001);
