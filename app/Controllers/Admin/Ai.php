@@ -65,8 +65,29 @@ class Ai extends BaseController
             // Learnings from reviews: the guidelines in use, their history and how many reviews exist
             'guidelines'  => $insights ? (new ReviewInsightsService())->current() : null,
             'history'     => $insights ? (new AiGuidelineModel())->history(10) : [],
-            'reviewCount' => $insights ? (new RaceAnalysisModel())->where('reviewed_at IS NOT NULL')->countAllResults() : 0,
+            'reviewCount' => $insights ? (new RaceAnalysisModel())->countReviewed() : 0,
+            // The "from" time offered first: when analyses started using the market baseline
+            'defaultFrom' => $insights ? (new RaceAnalysisModel())->firstMarketAnalysis() : null,
         ]);
+    }
+
+    /**
+     * The "from" time of the reviews to analyse, as UTC Y-m-d H:i:s, or null for all reviews.
+     * The page sends the admin's local date and time converted to UTC ISO (from_utc) by the browser.
+     */
+    private function reviewsFrom(): ?string
+    {
+        $raw = trim((string) $this->request->getPost('from_utc'));
+        if ($raw === '') {
+            return null;
+        }
+
+        $ts = strtotime($raw);
+        if ($ts === false || $ts > time()) {
+            throw new InvalidArgumentException('Choose a start date and time in the past.');
+        }
+
+        return gmdate('Y-m-d H:i:s', $ts);
     }
 
     /** POST admin/ai/insights/generate — the AI reads all reviews and writes updated guidelines. */
@@ -77,7 +98,8 @@ class Ai extends BaseController
         }
 
         try {
-            $saved = (new ReviewInsightsService())->generate((string) session()->get('user_id'));
+            $saved = (new ReviewInsightsService())->generate((string) session()->get('user_id'), $this->reviewsFrom(),
+                (bool) $this->request->getPost('market_only'));
         } catch (InvalidArgumentException $e) {
             return $this->backTo(ReviewInsightsService::FEATURE, 'error', $e->getMessage());
         } catch (Throwable $e) {
@@ -88,7 +110,10 @@ class Ai extends BaseController
             return $this->backTo(ReviewInsightsService::FEATURE, 'error', $message);
         }
 
-        $this->audit->record('ai_insights', true, 'Guidelines updated from ' . $saved['review_count'] . ' reviews: ' . count($saved['list'])
+        $range = $saved['reportData']['range'] ?? [];
+        $this->audit->record('ai_insights', true, 'Guidelines updated from ' . $saved['review_count'] . ' reviews'
+            . (! empty($range['from']) ? " written since {$range['from']} UTC" : '') . (! empty($range['market_only']) ? ' (market-baseline analyses only)' : '')
+            . ': ' . count($saved['list'])
             . " guidelines · {$saved['model']}, {$saved['tokens']} tokens" . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.');
 
         return $this->backTo(ReviewInsightsService::FEATURE, 'success', count($saved['list']) . ' guidelines saved from ' . $saved['review_count'] . ' reviews.');

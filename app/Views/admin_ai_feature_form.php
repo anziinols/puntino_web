@@ -40,8 +40,8 @@
                 </p>
             <?php elseif ($key === \App\Libraries\ReviewInsightsService::FEATURE): ?>
                 <p class="note">
-                    "Analyse reviews" sends your prompt, the current guidelines and the newest <?= (int) $config->insightsMaxReviews ?> post-race reviews
-                    (all users) to the model, with performance stats the system measures, including how the tips compare with simply backing the favourite.
+                    "Analyse reviews" sends your prompt, the current guidelines and the post-race reviews you choose (all users; written from the
+                    date and time you pick, up to the newest <?= (int) $config->insightsMaxReviews ?>) to the model, with performance stats the system measures, including how the tips compare with simply backing the favourite.
                     It returns an assessment, suggested system improvements and an updated list of up to <?= (int) $config->insightsMaxGuidelines ?> guidelines,
                     saved together as a new version. While this feature is on, the guidelines are added to every
                     <strong>Race analysis &amp; tips</strong> prompt (by race type).
@@ -73,18 +73,63 @@
                         <?= (int) $reviewCount ?> post-race review<?= $reviewCount === 1 ? '' : 's' ?> available.
                     </p>
                 </div>
-                <form action="<?= site_url('admin/ai/insights/generate') ?>" method="post"
-                      onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Analysing reviews…';">
-                    <?= csrf_field() ?>
-                    <button type="submit" class="btn-gold btn-inline" <?= $reviewCount && $model ? '' : 'disabled' ?>
-                            title="<?= $reviewCount ? ($model ? 'Read all reviews and update the guidelines' : 'Choose a model first') : 'No reviews yet' ?>">
-                        <?= $guidelines ? 'Analyse reviews &amp; update guidelines' : 'Analyse reviews &amp; create guidelines' ?>
-                    </button>
-                </form>
             </div>
+
+            <?php $utcIso = static fn (?string $utc) => $utc ? gmdate('Y-m-d\TH:i:s\Z', strtotime($utc . ' UTC')) : ''; ?>
+            <form action="<?= site_url('admin/ai/insights/generate') ?>" method="post" class="insights-run"
+                  onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Analysing reviews…';">
+                <?= csrf_field() ?>
+                <input type="hidden" name="from_utc" value="">
+                <div class="insights-run-fields">
+                    <label class="block-label">Reviews written from <small class="muted-cell">(your local time)</small>
+                        <input type="datetime-local" class="sys-input" data-insights-from data-default-utc="<?= esc($utcIso($defaultFrom), 'attr') ?>">
+                    </label>
+                    <span class="insights-run-to">to now</span>
+                    <label class="insights-run-check"><input type="checkbox" name="market_only" value="1" checked>
+                        Only analyses made with the market baseline</label>
+                </div>
+                <p class="note">
+                    The start time is filled in with when the market baseline began<?= $defaultFrom ? '' : ' (no such analyses yet)' ?>.
+                    Clear it to read reviews from any time. The newest <?= (int) $config->insightsMaxReviews ?> matching reviews are read.
+                </p>
+                <button type="submit" class="btn-gold btn-inline" <?= $reviewCount && $model ? '' : 'disabled' ?>
+                        title="<?= $reviewCount ? ($model ? 'Read the chosen reviews and update the guidelines' : 'Choose a model first') : 'No reviews yet' ?>">
+                    <?= $guidelines ? 'Analyse reviews &amp; update guidelines' : 'Analyse reviews &amp; create guidelines' ?>
+                </button>
+            </form>
+            <script>
+                // The admin picks a local date and time; the server works in UTC. Also shows saved UTC times locally.
+                (() => {
+                    const input = document.querySelector('[data-insights-from]');
+                    const hidden = input?.form.querySelector('input[name="from_utc"]');
+                    const pad = n => String(n).padStart(2, '0');
+                    const toLocalInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                    if (input && hidden) {
+                        const sync = () => { hidden.value = input.value ? new Date(input.value).toISOString() : ''; };
+                        if (input.dataset.defaultUtc && !input.value) input.value = toLocalInput(new Date(input.dataset.defaultUtc));
+                        input.max = toLocalInput(new Date());
+                        input.addEventListener('input', sync);
+                        input.addEventListener('change', sync);
+                        sync();
+                    }
+                    document.querySelectorAll('time[data-utc]').forEach(t => {
+                        t.textContent = new Date(t.dataset.utc).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+                    });
+                })();
+            </script>
 
             <?php if ($guidelines && $guidelines['summary']): ?>
                 <p class="ai-note"><?= esc($guidelines['summary']) ?></p>
+            <?php endif; ?>
+
+            <?php if ($range = $guidelines['reportData']['range'] ?? null): ?>
+                <?php $t = static fn (?string $utc) => $utc ? '<time data-utc="' . esc($utcIso($utc), 'attr') . '">' . esc(date('d M Y, H:i', strtotime($utc))) . ' UTC</time>' : ''; ?>
+                <p class="note">
+                    Read <?= (int) $guidelines['review_count'] ?> review<?= (int) $guidelines['review_count'] === 1 ? '' : 's' ?>
+                    <?= $range['from'] ? 'written from ' . $t($range['from']) : 'from any time' ?> to <?= $t($range['to']) ?><?= $range['market_only'] ? ', market-baseline analyses only' : '' ?>.
+                    <?php if ($range['first']): ?>Reviews found: <?= $t($range['first']) ?> – <?= $t($range['last']) ?>.<?php endif; ?>
+                    <?= ! empty($range['capped']) ? 'More reviews matched than the ' . (int) $config->insightsMaxReviews . ' read; the oldest were left out.' : '' ?>
+                </p>
             <?php endif; ?>
 
             <?php if ($report = $guidelines['reportData'] ?? null): ?>
@@ -101,6 +146,10 @@
                         <div class="insights-stat"><span class="fg-label">Pick 1 vs favourite</span><b><?= $pct($mk['pick1_rate_pct']) ?> vs <?= $pct($mk['favourite_rate_pct']) ?></b><small>over <?= (int) $mk['races_with_odds'] ?> races with odds recorded</small></div>
                         <div class="insights-stat"><span class="fg-label">Pick 1 off the favourite</span><b><?= (int) $mk['pick1_off_favourite'] ?> races</b><small>pick 1 won <?= (int) $mk['off_favourite_pick1_won'] ?> · favourite won <?= (int) $mk['off_favourite_favourite_won'] ?></small></div>
                         <div class="insights-stat"><span class="fg-label">No odds at analysis</span><b><?= (int) $mk['races_without_odds'] ?> races</b><small>pick 1 won <?= $pct($mk['without_odds_pick1_rate_pct']) ?> · hit <?= $pct($mk['without_odds_hit_rate_pct']) ?></small></div>
+                        <?php if (isset($mk['error_score_final'])): ?>
+                            <div class="insights-stat"><span class="fg-label">Error score vs market</span><b><?= esc((string) $mk['error_score_final']) ?> vs <?= esc((string) $mk['error_score_market']) ?></b>
+                                <small>lower is better · <?= $mk['error_vs_market_pct'] >= 0 ? esc((string) $mk['error_vs_market_pct']) . '% better' : esc((string) abs($mk['error_vs_market_pct'])) . '% worse' ?> than the market alone, <?= (int) $mk['error_races'] ?> races</small></div>
+                        <?php endif; ?>
                         <div class="insights-stat"><span class="fg-label">Value tip won</span><b><?= (int) $mk['value_won'] ?> of <?= (int) $mk['value_tips'] ?></b><small>value is named only when the price beats the rated chance</small></div>
                     <?php endif; ?>
                 </div>

@@ -1555,8 +1555,12 @@ button.is-busy::before {
 .ai-conf-medium { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
 .ai-conf-low    { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
 .ai-chance { color: var(--text-muted); font-size: .85rem; }
-/* Analysis made before the race had odds: tips are the AI's own estimate */
-.ai-no-market { background: rgba(233, 185, 73, .12); border: 1px solid rgba(233, 185, 73, .4); color: var(--gold-light); }
+/* Learnings from reviews: which reviews to analyse */
+.insights-run { margin: 14px 0 4px; padding: 12px 14px; border-radius: 10px; background: rgba(0, 0, 0, .18); }
+.insights-run-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; }
+.insights-run-fields .block-label { margin: 0; }
+.insights-run-to { padding-bottom: 10px; color: var(--text-muted); }
+.insights-run-check { display: flex; align-items: center; gap: 6px; padding-bottom: 10px; }
 /* Learnings from reviews (System → AI) */
 .insights-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .insights-head h2 { margin-bottom: 4px; }
