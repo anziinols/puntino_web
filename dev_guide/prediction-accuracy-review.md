@@ -1,5 +1,34 @@
 # Prediction accuracy review (2026-12-14)
 
+## Update after 59 reviews (later on 2026-12-14)
+
+| Measure | Result |
+|---|---|
+| Pick 1 won (all 59) | 18 (31%); greyhounds 5/27 (19%), thoroughbreds 7/22, harness 4/7 |
+| Decision model green dot won | 16/59 (27%), worse than pick 1; agreed with pick 1 in 56/59; won 0 of 3 disagreements; stated 53% on average |
+| Analyses since the market baseline | 41; **16 (39%) had no odds** when analysed |
+| With odds (25) | pick 1 = favourite 23/25; pick 1 won 7 (28%), favourite won 7 (28%) |
+| Without odds (16) | pick 1 won 25%, hit rate 69% (vs 88% with odds) |
+| Value tips | 0 of 24 won |
+
+Done:
+- **Tip decision model removed** (TipDecisionService, its config, the green dot, its stats and the [D] guidelines).
+- **Missing odds explained**: Ladbrokes reports `fixed_win: 0` for UK/Irish greyhounds and Nantes/Orebro harness
+  until roughly 5-10 minutes before the start. Analyses without odds now carry a warning banner telling the user
+  to re-run once prices are up. Learnings from reviews measures them separately.
+- **Unused Ladbrokes data now sent to the AI**: speed map (settling position), price moves (opening vs latest price,
+  firmed/drifted, market mover) and greyhound best times.
+- Learnings from reviews now measures pick 1 against the favourite (and when the AI moved pick 1 off it) instead
+  of the green dot.
+- The avoid list can no longer name a runner the system ranked as a pick.
+
+Next:
+- Analyse UK/Irish greyhounds and European harness only once odds are up, or skip them: they are the weakest group.
+- With the market baseline, pick 1 is nearly always the favourite. Any edge has to come from better data
+  (per-run history is still missing for Ladbrokes races) rather than from prompts.
+- Value has never won (0/24). Judge it again after ~50 more races with odds; if it is still losing, raise
+  `ai.valueMinEdge` or stop showing it.
+
 Data: 32 saved analyses, 21 settled (16 T, 5 G, all Ladbrokes, one model: meta/muse-ember), 18 reviewed,
 2 guideline versions (latest: 23 guidelines from 15 reviews). Small sample: treat every number as a direction, not a verdict.
 

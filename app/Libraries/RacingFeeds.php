@@ -186,6 +186,9 @@ class RacingFeeds
                 'silk'      => $r['silk_url_64x64'] ?? '',
                 'comment'   => $r['form_comment'] ?? '',
                 'details'   => array_values(array_filter([
+                    ! empty($r['speedmap']['label']) ? 'Speed map: ' . $r['speedmap']['label'] : '',
+                    $this->priceMoves($r),
+                    ($r['best_time'] ?? '') !== '' ? 'Best time: ' . $r['best_time'] . 's' : '',
                     ($r['sire'] ?? '') !== '' ? 'Breeding: ' . $r['sire'] . ' – ' . ($r['dam'] ?? '') : '',
                     ($r['gear'] ?? '') !== '' ? 'Gear: ' . $r['gear'] : '',
                     ($r['prize_money'] ?? '') !== '' ? 'Prize money: $' . number_format((float) $r['prize_money']) : '',
@@ -252,6 +255,27 @@ class RacingFeeds
             'resulted'  => $finish !== [],
             'dividends' => $dividends,
         ]];
+    }
+
+    /**
+     * Ladbrokes price history as one line, e.g. "Price moves: opened $26, now $11 (firmed)", or ''.
+     * Firming/drifting is a move of more than 10% from the opening price.
+     */
+    public function priceMoves(array $r): string
+    {
+        $f    = $r['flucs_with_timestamp'] ?? null;
+        $open = is_array($f) && is_numeric($f['open']['fluc'] ?? null) ? (float) $f['open']['fluc'] : 0.0;
+        $last = is_array($f) && is_array($f['last_six'] ?? null) && $f['last_six'] !== [] ? end($f['last_six']) : null;
+        $now  = is_array($last) && is_numeric($last['fluc'] ?? null) ? (float) $last['fluc'] : 0.0;
+
+        if ($open <= 1 || $now <= 1) {
+            return '';
+        }
+
+        $money = static fn (float $v): string => '$' . rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+        $trend = $now < $open * 0.9 ? 'firmed' : ($now > $open * 1.1 ? 'drifted' : 'steady');
+
+        return 'Price moves: opened ' . $money($open) . ', now ' . $money($now) . " ({$trend})" . (! empty($r['mover']) ? ', market mover' : '');
     }
 
     // ---------------- Form guide: PMU race ----------------
