@@ -4,7 +4,10 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Libraries\AiFeatureService;
+use App\Libraries\ReviewInsightsService;
+use App\Models\AiGuidelineModel;
 use App\Models\AuditLogModel;
+use App\Models\RaceAnalysisModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use InvalidArgumentException;
 use RuntimeException;
@@ -50,6 +53,8 @@ class Ai extends BaseController
             throw PageNotFoundException::forPageNotFound();
         }
 
+        $insights = $key === ReviewInsightsService::FEATURE;
+
         return view('admin_ai_feature_form', [
             'key'      => $key,
             'feature'  => config('Ai')->features[$key],
@@ -57,7 +62,58 @@ class Ai extends BaseController
             'files'    => $features->files($key),
             'model'    => service('aiSettings')->modelFor($key),
             'config'   => config('Ai'),
+            // Learnings from reviews: the guidelines in use, their history and how many reviews exist
+            'guidelines'  => $insights ? (new ReviewInsightsService())->current() : null,
+            'history'     => $insights ? (new AiGuidelineModel())->history(10) : [],
+            'reviewCount' => $insights ? (new RaceAnalysisModel())->where('reviewed_at IS NOT NULL')->countAllResults() : 0,
         ]);
+    }
+
+    /** POST admin/ai/insights/generate — the AI reads all reviews and writes updated guidelines. */
+    public function generateInsights()
+    {
+        if ($this->throttled('ai-insights', 3)) {
+            return $this->backTo(ReviewInsightsService::FEATURE, 'error', 'Too many attempts. Wait a minute and try again.');
+        }
+
+        try {
+            $saved = (new ReviewInsightsService())->generate((string) session()->get('user_id'));
+        } catch (InvalidArgumentException $e) {
+            return $this->backTo(ReviewInsightsService::FEATURE, 'error', $e->getMessage());
+        } catch (Throwable $e) {
+            $message = $e instanceof RuntimeException ? $e->getMessage() : 'The guidelines could not be updated. Details are in the application log.';
+            log_message('error', 'AI review insights failed: {msg}', ['msg' => $e->getMessage()]);
+            $this->audit->record('ai_insights', false, 'Learnings from reviews failed: ' . $message);
+
+            return $this->backTo(ReviewInsightsService::FEATURE, 'error', $message);
+        }
+
+        $this->audit->record('ai_insights', true, 'Guidelines updated from ' . $saved['review_count'] . ' reviews: ' . count($saved['list'])
+            . " guidelines · {$saved['model']}, {$saved['tokens']} tokens" . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.');
+
+        return $this->backTo(ReviewInsightsService::FEATURE, 'success', count($saved['list']) . ' guidelines saved from ' . $saved['review_count'] . ' reviews.');
+    }
+
+    /** POST admin/ai/insights — saves a hand-edited guideline list as a new version. */
+    public function saveInsights()
+    {
+        $text = (string) $this->request->getPost('guidelines');
+
+        if (mb_strlen($text) > 20000) {
+            return $this->backTo(ReviewInsightsService::FEATURE, 'error', 'The guidelines are too long (20,000 characters at most).');
+        }
+
+        try {
+            $saved = (new ReviewInsightsService())->saveManual($text, (string) session()->get('user_id'));
+        } catch (Throwable $e) {
+            log_message('error', 'Saving AI guidelines failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->backTo(ReviewInsightsService::FEATURE, 'error', 'The guidelines could not be saved. Details are in the application log.');
+        }
+
+        $this->audit->record('ai_insights', true, 'Guidelines edited by hand: ' . count($saved['list']) . ' guidelines.');
+
+        return $this->backTo(ReviewInsightsService::FEATURE, 'success', 'Guidelines saved.');
     }
 
     public function saveFeature(string $key)

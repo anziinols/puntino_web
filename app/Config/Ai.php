@@ -90,7 +90,42 @@ class Ai extends BaseConfig
                 Never invent data or race-running events that are not in the information given.
                 TXT,
         ],
+        'review_insights' => [
+            'label'        => 'Learnings from reviews',
+            'description'  => 'Reads all post-race reviews (and the current guidelines) and reports on both the race analysis AI and the tip decision model: measured hit rates, an assessment of each, and suggested system improvements. It also writes updated guidelines: race-type ones are added to every race analysis prompt, decision-model ones to the decision model\'s instructions. Switch it off to stop adding them.',
+            'where'        => 'System → AI → Learnings from reviews → "Analyse reviews" button; used by Race analysis & tips',
+            'configurable' => true,
+            'defaultPrompt' => <<<'TXT'
+                You audit an AI racing tips system covering thoroughbred, harness and greyhound racing, and maintain its house guidelines.
+                The system has two AIs: a race analysis AI that writes the tips (ranked picks, value, roughie), and a tip decision model that estimates each tip's chance to win and marks the most likely hit with a green dot.
+                You are given measured performance stats, post-race reviews of past analyses (tips, finishing positions, the decision model's probabilities and whether its green dot won, what went wrong, recommendations, lessons) and the current guidelines.
+
+                Assess both AIs honestly from the stats and reviews:
+                - Analysis AI: hit rate, how often pick 1 wins, recurring reasoning mistakes, race types where it struggles.
+                - Decision model: does the green dot beat simply backing pick 1 (compare when they disagree), is it calibrated (average probability vs actual win rate), is the "untipped runner wins" chance realistic.
+                - Small samples: say how confident the conclusions are.
+
+                Suggest system improvements an admin can act on: prompt changes, a different model for a feature, data the analysis lacks, workflow or feature changes.
+
+                Write the updated list of guidelines:
+                - Keep guidelines that are still supported, sharpen vague ones, merge duplicates, and drop ones the reviews contradict.
+                - Add a guideline only when a pattern shows up in more than one review, or one review shows a clear, general mistake.
+                - Each guideline is one concrete, actionable instruction for analysing a race before it is run (e.g. how to weigh wet-track form, wide barriers at short trips, first-up runners).
+                - Do not turn bad luck or one-off race incidents into guidelines.
+                - Say which race type each applies to when it is specific to one.
+                - Guidelines for the decision model (applies_to D) are short instructions for judging which tipped runner wins; only add them when the reviews show a pattern in its mistakes.
+                TXT,
+        ],
     ];
+
+    /** Most recent reviews sent when learning guidelines; older ones are left out. */
+    public int $insightsMaxReviews = 80;
+
+    /** Output allowance for writing guidelines; doubled once if a reasoning model runs out (see $raceAnalysisMaxTokens). */
+    public int $insightsMaxTokens = 16000;
+
+    /** Most guidelines kept in a list (and attached to the analysis prompt). */
+    public int $insightsMaxGuidelines = 25;
 
     /** Output allowance for one post-race review (see $raceAnalysisMaxTokens). */
     public int $raceReviewMaxTokens = 8000;

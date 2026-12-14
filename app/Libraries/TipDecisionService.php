@@ -45,10 +45,13 @@ class TipDecisionService
     {
         $tips = $this->tips($analysis);
 
+        // Lessons for the decision model learned from post-race reviews (System → AI → Learnings from reviews)
+        $lessons = (new ReviewInsightsService())->decisionBlock();
+
         $reply = $this->ai->decide(self::FEATURE, $this->state($race, $tips), [
             self::QUESTION => [
                 'type'         => 'choice',
-                'instructions' => $this->features->settings(self::FEATURE)['prompt'],
+                'instructions' => $this->features->settings(self::FEATURE)['prompt'] . ($lessons !== '' ? "\n" . $lessons : ''),
                 'criteria'     => $this->criteria($tips),
             ],
         ]);

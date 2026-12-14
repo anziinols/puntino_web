@@ -105,8 +105,11 @@ class RaceAnalysisService
             ['type' => 'text', 'text' => 'Analyse this race and give your tips in the JSON format described.'],
         ];
 
+        // Guidelines learned from post-race reviews (System → AI → Learnings from reviews)
+        $guidelines = (new ReviewInsightsService())->promptBlock((string) ($race['discipline'] ?? ''));
+
         $reply = $this->ai->chat(self::FEATURE, [
-            ['role' => 'system', 'content' => $settings['prompt'] . "\n\n" . self::OUTPUT_FORMAT],
+            ['role' => 'system', 'content' => $settings['prompt'] . ($guidelines !== '' ? "\n\n" . $guidelines : '') . "\n\n" . self::OUTPUT_FORMAT],
             ['role' => 'user', 'content' => $userParts],
         ], $this->options());
 
@@ -171,7 +174,8 @@ class RaceAnalysisService
         $model    = service('aiSettings')->modelFor(self::FEATURE) ?? '';
         $decision = (service('aiSettings')->modelFor(TipDecisionService::FEATURE) ?? '') . $this->features->fingerprint(TipDecisionService::FEATURE);
 
-        return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $decision]));
+        return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $decision,
+            (new ReviewInsightsService())->fingerprint()]));
     }
 
     private function options(): array
