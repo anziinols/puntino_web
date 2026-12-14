@@ -35,6 +35,9 @@ class RaceAnalysisService
         }
         Rules: 3 or 4 picks ranked best first. Use runner numbers and names exactly as given. "value" and "roughie" may be null.
         Only include runners that are in the field and not scratched.
+        Break-even check: decimal win odds imply a chance of 100 ÷ odds (e.g. 4.00 → 25%). Only name a runner as "value",
+        or suggest a win bet on it, when your win_chance is clearly above its break-even chance; when the most likely winner
+        is under the odds, keep it top of the picks but say so in its reason and prefer place or exotic bets.
         TXT;
 
     public function __construct(
@@ -174,7 +177,7 @@ class RaceAnalysisService
         $model    = service('aiSettings')->modelFor(self::FEATURE) ?? '';
         $config   = config('Ai');
         $decision = (service('aiSettings')->modelFor(TipDecisionService::FEATURE) ?? '') . $this->features->fingerprint(TipDecisionService::FEATURE)
-            . "|cal:{$config->decisionModelWeight}/{$config->decisionMaxProbability}/{$config->decisionThinDataCap}";
+            . "|cal:{$config->decisionModelWeight}/{$config->decisionMaxProbability}/{$config->decisionThinDataCap}|be1";
 
         return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $decision,
             (new ReviewInsightsService())->fingerprint()]));
