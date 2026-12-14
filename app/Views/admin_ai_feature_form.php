@@ -192,7 +192,7 @@
             <?php if ($guidelines && $guidelines['list']): ?>
                 <ol class="insights-list">
                     <?php foreach ($guidelines['list'] as $g): ?>
-                        <li><?php if ($g['applies_to'] !== 'all'): ?><span class="badge insights-scope"><?= esc($scopes[$g['applies_to']]) ?></span> <?php endif; ?><?= esc($g['text']) ?></li>
+                        <li><?php if ($g['applies_to'] !== 'all'): ?><span class="badge insights-scope"><?= esc($scopes[$g['applies_to']]) ?></span> <?php endif; ?><?= esc($g['text']) ?><?php if (isset($g['support'])): ?> <small class="muted-cell">(<?= (int) $g['support'] ?> reviews)</small><?php endif; ?></li>
                     <?php endforeach; ?>
                 </ol>
             <?php endif; ?>

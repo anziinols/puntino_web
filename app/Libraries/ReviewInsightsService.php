@@ -30,13 +30,16 @@ class ReviewInsightsService
     private const OUTPUT_FORMAT = <<<'TXT'
         Reply with ONE JSON object only — no prose, no code fences — in exactly this shape:
         {
-          "guidelines": [{"text": "one concrete instruction", "applies_to": "all|T|H|G"}],
+          "guidelines": [{"text": "one concrete instruction", "applies_to": "all|T|H|G", "support": 0}],
           "summary": "1-3 sentences: what changed compared with the current guidelines and why",
           "analysis_assessment": "3-6 sentences on the race analysis AI: strengths, recurring mistakes, and whether it is improving",
           "market_assessment": "3-6 sentences comparing the tips with the market: pick 1 against simply backing the favourite; whether the AI's adjustments make the final chances more accurate than the market's (error_score_final vs error_score_market, lower is better); what happened when pick 1 was moved off the favourite",
           "improvements": [{"area": "analysis prompt|market|data|model choice|workflow|other", "suggestion": "a concrete upgrade to the system", "priority": "high|medium|low"}]
         }
         applies_to: all = every race, T = thoroughbred, H = harness, G = greyhound.
+        support: how many of the reviews given show this guideline's pattern. Guidelines with support under {min} are dropped by the
+        system, so do not write them. Only guidelines on how to rate runners against the market: the system ranks the picks, picks
+        the value tip and keeps the avoid list consistent itself. The tip decision model has been removed.
         Most important guidelines first. 3-8 improvements. Base the assessments on the measured stats given, not on impressions.
         If the market data is thin (few races with an odds snapshot), say so instead of guessing.
         Races with no odds are no longer analysed (the system refuses them), so do not suggest fixes for missing odds.
@@ -108,7 +111,8 @@ class ReviewInsightsService
         $stats   = $this->stats($reviews);
 
         $messages = [
-            ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n" . self::OUTPUT_FORMAT],
+            ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n"
+                . str_replace('{min}', (string) $config->insightsMinSupport, self::OUTPUT_FORMAT)],
             ['role' => 'user', 'content' => [
                 ['type' => 'text', 'text' => 'Current guidelines:' . "\n" . ($current ? $this->json($current['list']) : '(none yet)')],
                 ['type' => 'text', 'text' => 'Measured performance over these reviews (worked out by the system, exact). They were written from '
@@ -128,10 +132,11 @@ class ReviewInsightsService
         }
 
         $data = $this->decode($reply);
-        $list = $this->clean($data['guidelines'] ?? []);
+        $list = $this->clean($data['guidelines'] ?? [], $config->insightsMinSupport);
 
         if ($list === []) {
-            throw new RuntimeException('The AI returned no guidelines. Try again.');
+            throw new RuntimeException('The AI returned no guidelines that at least ' . $config->insightsMinSupport
+                . ' reviews support. Wait for more reviews, or include more of them (an earlier start time).');
         }
 
         $this->guidelines->insert([
@@ -148,9 +153,23 @@ class ReviewInsightsService
         return $this->current();
     }
 
-    /** Saves a hand-edited list (one guideline per line, optional "[T] ", "[H] ", "[G] " prefix) as a new version. */
-    public function saveManual(string $text, ?string $userId): array
+    /** Most guidelines a hand-edited list may hold (the AI's own limit is Config\Ai::$insightsMaxGuidelines). */
+    private const MANUAL_MAX = 40;
+
+    /**
+     * Saves a hand-edited list (one guideline per line, optional "[T] ", "[H] ", "[G] " prefix) as a new version.
+     * Lines left unchanged keep the review support count the AI gave them.
+     */
+    public function saveManual(string $text, ?string $userId, ?string $summary = null): array
     {
+        $current = $this->current();
+        $support = [];
+        foreach ($current['list'] ?? [] as $g) {
+            if (isset($g['support'])) {
+                $support[$g['applies_to'] . '|' . mb_strtolower($g['text'])] = $g['support'];
+            }
+        }
+
         $list = [];
 
         foreach (preg_split('/\R/', $text) as $line) {
@@ -162,15 +181,15 @@ class ReviewInsightsService
                 $line  = trim($m[2]);
             }
 
-            $list[] = ['text' => $line, 'applies_to' => $scope];
+            $list[] = ['text' => $line, 'applies_to' => $scope]
+                + (isset($support[$scope . '|' . mb_strtolower($line)]) ? ['support' => $support[$scope . '|' . mb_strtolower($line)]] : []);
         }
 
-        $list = $this->clean($list);
-        $current = $this->current();
+        $list = $this->clean($list, 0, self::MANUAL_MAX);
 
         $this->guidelines->insert([
             'guidelines'   => $this->json($list),
-            'summary'      => $list === [] ? 'Guidelines cleared by hand.' : 'Edited by hand.',
+            'summary'      => $list === [] ? 'Guidelines cleared by hand.' : ($summary ?? 'Edited by hand.'),
             'report'       => $current['report'] ?? null, // the performance report is not edited: keep the last one
             'review_count' => (int) ($current['review_count'] ?? 0),
             'model'        => null,
@@ -435,25 +454,33 @@ class ReviewInsightsService
         ], static fn ($v) => $v !== null && $v !== '' && $v !== []);
     }
 
-    /** Plain-text guidelines with a known scope, no duplicates, capped. */
-    public function clean(mixed $list): array
+    /**
+     * Plain-text guidelines with a known scope, no duplicates, capped. With $minSupport (AI-written lists), a
+     * guideline must say how many reviews support it, and fewer than $minSupport drops it; the count is kept.
+     * $max defaults to Config\Ai::$insightsMaxGuidelines (the AI's limit); hand-edited lists pass their own.
+     */
+    public function clean(mixed $list, int $minSupport = 0, ?int $max = null): array
     {
+        $max ??= config('Ai')->insightsMaxGuidelines;
         $out  = [];
         $seen = [];
 
         foreach ((array) $list as $g) {
-            $text  = is_array($g) && is_scalar($g['text'] ?? null) ? mb_substr(trim((string) $g['text']), 0, 400) : '';
-            $scope = is_array($g) && is_scalar($g['applies_to'] ?? null) ? (string) $g['applies_to'] : 'all';
-            $key   = mb_strtolower($text);
+            $text    = is_array($g) && is_scalar($g['text'] ?? null) ? mb_substr(trim((string) $g['text']), 0, 400) : '';
+            $scope   = is_array($g) && is_scalar($g['applies_to'] ?? null) ? (string) $g['applies_to'] : 'all';
+            $support = is_array($g) && is_numeric($g['support'] ?? null) ? max(0, (int) $g['support']) : null;
+            $key     = mb_strtolower($text);
 
-            if ($text === '' || isset($seen[$key]) || $scope === self::REMOVED_SCOPE) {
+            if ($text === '' || isset($seen[$key]) || $scope === self::REMOVED_SCOPE
+                || ($minSupport > 0 && ($support ?? 0) < $minSupport)) {
                 continue;
             }
 
             $seen[$key] = true;
-            $out[]      = ['text' => $text, 'applies_to' => isset(self::SCOPES[$scope]) ? $scope : 'all'];
+            $out[]      = ['text' => $text, 'applies_to' => isset(self::SCOPES[$scope]) ? $scope : 'all']
+                + ($support !== null ? ['support' => $support] : []);
 
-            if (count($out) >= config('Ai')->insightsMaxGuidelines) {
+            if (count($out) >= $max) {
                 break;
             }
         }

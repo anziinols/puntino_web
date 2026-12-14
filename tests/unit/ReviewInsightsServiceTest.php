@@ -71,6 +71,26 @@ final class ReviewInsightsServiceTest extends CIUnitTestCase
         $this->assertSame(2, $s['analysis']['by_race_type']['Greyhound']['races']);
     }
 
+    public function testAiGuidelinesNeedEnoughSupportingReviews(): void
+    {
+        $list = $this->service()->clean([
+            ['text' => 'Pattern in five races', 'applies_to' => 'all', 'support' => 5],
+            ['text' => 'One-race rule', 'applies_to' => 'T', 'support' => 1],
+            ['text' => 'No count given', 'applies_to' => 'all'],
+            ['text' => 'Exactly three', 'applies_to' => 'G', 'support' => '3'],
+        ], 3);
+
+        $this->assertSame([
+            ['text' => 'Pattern in five races', 'applies_to' => 'all', 'support' => 5],
+            ['text' => 'Exactly three', 'applies_to' => 'G', 'support' => 3],
+        ], $list);
+
+        // hand-edited lists are not checked for support, and keep their own (higher) limit
+        $hand = array_map(static fn ($i) => ['text' => "Rule {$i}", 'applies_to' => 'all'], range(1, 15));
+        $this->assertCount(15, $this->service()->clean($hand, 0, 40));
+        $this->assertCount(10, $this->service()->clean($hand)); // the AI's limit: Config\Ai::$insightsMaxGuidelines
+    }
+
     public function testTextRoundTripKeepsScopes(): void
     {
         $list = [['text' => 'General rule', 'applies_to' => 'all'], ['text' => 'Dog rule', 'applies_to' => 'G']];

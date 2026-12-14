@@ -98,11 +98,16 @@ class Ai extends BaseConfig
 
                 Write the updated list of guidelines:
                 - Keep guidelines that are still supported, sharpen vague ones, merge duplicates, and drop ones the reviews contradict.
-                - Add a guideline only when a pattern shows up in more than one review, or one review shows a clear, general mistake.
+                - Add or keep a guideline only when at least 3 of the reviews given show the same pattern, and say how many in "support".
+                  Fewer, well-supported guidelines beat many specific ones: one race is never enough.
                 - Each guideline is one concrete, actionable instruction for analysing a race before it is run (e.g. how to weigh wet-track form, wide barriers at short trips, first-up runners).
                 - Do not turn bad luck or one-off race incidents into guidelines.
                 - Say which race type each applies to when it is specific to one.
                 - Guidelines must work with the market baseline: they say when to adjust a runner up or down from its market chance, not how to rank runners from scratch.
+                  The market already prices obvious factors (draw, weight, class), so a guideline needs evidence that the market under- or over-rates them.
+                - Only write guidelines about how to rate runners. The system itself ranks the picks, chooses the value tip, keeps the
+                  avoid list clear of picks and checks the output, so do not write guidelines about those.
+                - The tip decision model (green dot) has been removed: ignore what older reviews say about it.
                 TXT,
         ],
     ];
@@ -113,8 +118,17 @@ class Ai extends BaseConfig
     /** Output allowance for writing guidelines; doubled once if a reasoning model runs out (see $raceAnalysisMaxTokens). */
     public int $insightsMaxTokens = 16000;
 
-    /** Most guidelines kept in a list (and attached to the analysis prompt). */
-    public int $insightsMaxGuidelines = 25;
+    /**
+     * Most guidelines kept in a list (and attached to the analysis prompt). Was 25: lists grew to about one rule
+     * per reviewed race, fitting noise rather than patterns.
+     */
+    public int $insightsMaxGuidelines = 10;
+
+    /**
+     * Least number of reviews that must support a guideline the AI writes; ones it says fewer reviews support are
+     * dropped. Hand-edited guidelines are not checked.
+     */
+    public int $insightsMinSupport = 3;
 
     /** Output allowance for one post-race review (see $raceAnalysisMaxTokens). */
     public int $raceReviewMaxTokens = 8000;
