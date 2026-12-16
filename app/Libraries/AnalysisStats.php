@@ -6,9 +6,10 @@ namespace App\Libraries;
  * Hit / miss statistics for the Analysis page, worked out from settled saved analyses
  * (RaceAnalysisModel::settledFor). Pure: no database or feed access.
  *
- * One verdict per analysis: a HIT when the race winner was one of the runners the AI named
- * (picks 1–4, value or roughie), a MISS when the AI did not name the winner at all.
- * Profiles compare the winners the AI caught with the winners it missed.
+ * One verdict per analysis (HitRule): a HIT when at least half of the picks finish within as many places as
+ * there are picks (2 of 3 in the top 3, 2 of 4 in the top 4); value and roughie do not count. Otherwise a MISS.
+ * Separately, caughtBy says which call (if any) named the winner, and the profiles compare the winners the AI
+ * named with the ones it did not (profile keys 'hit' = named, 'miss' = not named).
  */
 class AnalysisStats
 {
@@ -20,6 +21,7 @@ class AnalysisStats
     {
         $out = [
             'races' => 0, 'hits' => 0, 'misses' => 0, 'abandoned' => 0, 'unavailable' => 0,
+            'named' => 0, 'notNamed' => 0,                                           // the winner was / was not one of the calls
             'topWon' => 0,
             'caughtBy' => array_fill_keys(array_keys(self::ROLES), 0),               // which call named the winner
             'tally'    => array_fill_keys(array_keys(self::ROLES), array_fill_keys(array_keys(self::BUCKETS), 0)),
@@ -47,7 +49,11 @@ class AnalysisStats
                 $out['tally'][$role][$this->bucket($field[(string) $p['number']] ?? null)]++;
             }
 
-            // The verdict: which call (if any) named the winner. Picks first, then value, then roughie.
+            // The verdict: at least half of the picks in the first N places (HitRule)
+            $score = HitRule::score(HitRule::picks($analysis), array_map(static fn ($r) => empty($r['scr']) ? ($r['pos'] ?? null) : null, $field));
+            $hit   = $score['hit'];
+
+            // Which call (if any) named the winner. Picks first, then value, then roughie.
             $caughtBy = null;
             foreach ($roles as $role => $p) {
                 if ((string) $p['number'] === (string) $winner['n']) {
@@ -55,13 +61,13 @@ class AnalysisStats
                     break;
                 }
             }
-            $hit    = $caughtBy !== null;
             $topWon = isset($roles['p1']) && (string) $roles['p1']['number'] === (string) $winner['n'];
 
             $out['races']++;
             $out[$hit ? 'hits' : 'misses']++;
+            $out[$caughtBy !== null ? 'named' : 'notNamed']++;
             $out['topWon'] += $topWon ? 1 : 0;
-            if ($hit) {
+            if ($caughtBy !== null) {
                 $out['caughtBy'][$caughtBy]++;
             }
 
@@ -77,15 +83,16 @@ class AnalysisStats
                 unset($g);
             }
 
-            // Profile of the winner: caught (hit) or missed
-            $traits = $this->traits($winner, $hit ? $roles[$caughtBy] : null, $row['source'], $outcome['distance'] ?? null);
-            $out['profiles']['all'][$hit ? 'hit' : 'miss'][] = $traits;
-            $out['profiles'][$disc][$hit ? 'hit' : 'miss'][] = $traits;
+            // Profile of the winner: named by a call ('hit' side) or not ('miss' side)
+            $named  = $caughtBy !== null;
+            $traits = $this->traits($winner, $named ? $roles[$caughtBy] : null, $row['source'], $outcome['distance'] ?? null);
+            $out['profiles']['all'][$named ? 'hit' : 'miss'][] = $traits;
+            $out['profiles'][$disc][$named ? 'hit' : 'miss'][] = $traits;
 
             $top = $roles['p1'] ?? null;
             $out['recent'][] = [
                 'date' => $row['race_date'], 'race' => $row['race_title'], 'meeting' => $row['meeting'], 'discipline' => $disc,
-                'model' => $row['model'], 'hit' => $hit, 'caughtBy' => $caughtBy,
+                'model' => $row['model'], 'hit' => $hit, 'score' => $score, 'caughtBy' => $caughtBy,
                 'winner' => ['number' => $winner['n'], 'name' => $winner['nm'] ?? '', 'odds' => $winner['odd'] ?? null],
                 'top' => $top, 'topPos' => $top ? $this->bucket($field[(string) $top['number']] ?? null) : null,
             ];

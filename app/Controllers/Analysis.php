@@ -8,7 +8,7 @@ use App\Models\RaceAnalysisModel;
 
 /**
  * Analysis: how the user's saved AI analyses performed once the races had run.
- * An analysis is a hit when the AI named the winner (a pick, its value or its roughie).
+ * An analysis is a hit when at least half of its picks finish within as many places as there are picks (HitRule).
  * GET analysis            the report (filters in the query string)
  * POST analysis/settle    check pending races for results, a few at a time (JSON)
  */

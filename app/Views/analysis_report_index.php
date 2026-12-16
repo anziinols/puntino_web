@@ -72,8 +72,9 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         <a href="<?= site_url('analysis') ?>" class="an-reset">Reset</a>
     </form>
 
-    <p class="an-rule"><strong>Hit</strong> = the AI named the race winner (one of its picks, its value or its roughie).
-        <strong>Miss</strong> = the winner was not in the AI analysis.</p>
+    <p class="an-rule"><strong>Hit</strong> = at least half of the AI's picks finished within as many places as there are picks:
+        2 of 3 picks in the top 3, or 2 of 4 picks in the top 4. Value and roughie tips don't count.
+        <strong>Miss</strong> = fewer picks than that finished there.</p>
 
     <div id="settleBox" class="an-settle" role="status" <?= $pending ? '' : 'hidden' ?>>
         <span class="ai-spinner" aria-hidden="true"></span>
@@ -122,7 +123,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     <?php /* ---------- Which call named the winner ---------- */ ?>
     <section class="an-card">
         <h2 class="an-h">Which AI call named the winner</h2>
-        <p class="an-sub">For each analysis, the first call that named the winner. "Not named" are the misses.</p>
+        <p class="an-sub">For each analysis, the first call that named the winner, value and roughie included. This is separate from hit / miss, which counts where the picks finished.</p>
         <div class="table-wrap"><table class="table an-caught">
             <thead><tr><th>Call</th><th class="num">Races</th><th>Share</th></tr></thead>
             <tbody>
@@ -134,9 +135,9 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 </tr>
             <?php endforeach; ?>
                 <tr class="an-row-miss">
-                    <th scope="row"><i class="an-key an-key-miss" aria-hidden="true"></i>Not named (miss)</th>
-                    <td class="num"><?= $stats['misses'] ?></td>
-                    <td><?= $bar($rate($stats['misses'], $stats['races']), 'miss') ?></td>
+                    <th scope="row"><i class="an-key an-key-miss" aria-hidden="true"></i>Not named</th>
+                    <td class="num"><?= $stats['notNamed'] ?></td>
+                    <td><?= $bar($rate($stats['notNamed'], $stats['races']), 'miss') ?></td>
                 </tr>
             </tbody>
         </table></div>
@@ -202,8 +203,8 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
 
     <?php /* ---------- Profiles: winners the AI caught vs missed ---------- */ ?>
     <section class="an-card" id="profiles">
-        <h2 class="an-h">Winners the AI caught vs missed</h2>
-        <p class="an-sub">The race winner in each analysis: the ones the AI named (hits) against the ones it did not (misses). Big differences show the kinds of winners the AI overlooks.</p>
+        <h2 class="an-h">Winners the AI named vs missed</h2>
+        <p class="an-sub">The race winner in each analysis: the ones the AI named (as a pick, value or roughie) against the ones it did not. Big differences show the kinds of winners the AI overlooks.</p>
         <div class="rc-tabs an-tabs" role="tablist" aria-label="Race type">
             <?php foreach ($profileKeys as $i => $k):
                 $p = $stats['profiles'][$k]; ?>
@@ -241,8 +242,8 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <div class="table-wrap"><table class="table an-compare">
                     <thead><tr>
                         <th>Winner's profile</th>
-                        <th><i class="an-key an-key-hit" aria-hidden="true"></i>Caught (hits)</th>
-                        <th><i class="an-key an-key-miss" aria-hidden="true"></i>Missed (misses)</th>
+                        <th><i class="an-key an-key-hit" aria-hidden="true"></i>Named by the AI</th>
+                        <th><i class="an-key an-key-miss" aria-hidden="true"></i>Not named</th>
                     </tr></thead>
                     <tbody>
                     <?php foreach ($rows as [$label, $hv, $mv, $type]): ?>
@@ -280,7 +281,8 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             <tbody>
             <?php foreach ($stats['recent'] as $r): ?>
                 <tr>
-                    <td><?= $r['hit'] ? '<span class="badge an-b-hit">Hit</span>' : '<span class="badge an-b-miss">Miss</span>' ?></td>
+                    <td><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(\App\Libraries\HitRule::describe($r['score']), 'attr') ?>"><?= $r['hit'] ? 'Hit' : 'Miss' ?></span>
+                        <small class="muted-cell"><?= (int) $r['score']['inTop'] ?>/<?= (int) $r['score']['places'] ?> in top <?= (int) $r['score']['places'] ?></small></td>
                     <td class="muted-cell"><?= esc(date('j M', strtotime($r['date']))) ?></td>
                     <td class="an-race"><?= esc($r['meeting'] ? $r['meeting'] . ' · ' : '') ?><?= esc($r['race']) ?></td>
                     <td><span class="rc-type rc-type-<?= esc($r['discipline']) ?>"><?= esc($disc($r['discipline'])) ?></span></td>

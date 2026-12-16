@@ -14,8 +14,8 @@ use RuntimeException;
  * explains what went right, why tips missed, and what to change. The review is stored on the
  * saved analysis row (race_analyses.review) for future reference.
  *
- * Hit / miss is worked out here, the same way as the Analysis page (AnalysisStats): a HIT when
- * the winner is one of the runners the analysis named (picks, value, roughie).
+ * Hit / miss is worked out here by the same rule as the Analysis page (HitRule): a HIT when at least half of the
+ * picks finish within as many places as there are picks (2 of 3 in the top 3, 2 of 4 in the top 4).
  */
 class RaceReviewService
 {
@@ -120,7 +120,9 @@ class RaceReviewService
                 ['type' => 'text', 'text' => $label . ":\n" . $this->json((new RaceAnalysisService())->raceContext($before))],
                 ['type' => 'text', 'text' => "The pre-race analysis ({$row['model']}):\n" . $this->json($analysis)],
                 ['type' => 'text', 'text' => "Official result:\n" . $this->json($result)
-                    . "\n\nScored as: " . strtoupper($verdict['verdict']) . ($verdict['caughtBy'] ? " (winner was tipped as {$verdict['caughtBy']})" : ' (winner was not tipped)') . '.'],
+                    . "\n\nScored as: " . strtoupper($verdict['verdict']) . ' — ' . HitRule::describe($verdict['score'])
+                    . '. A HIT needs at least half of the picks in the first N places, N = the number of picks; value and roughie do not count. '
+                    . ($verdict['caughtBy'] ? "The winner was tipped as {$verdict['caughtBy']}." : 'The winner was not tipped.')],
                 ...$this->features->contextParts(self::FEATURE),
                 ['type' => 'text', 'text' => 'Review the analysis against the result in the JSON format described.'],
             ]],
@@ -196,8 +198,8 @@ class RaceReviewService
     }
 
     /**
-     * HIT when the winner was named by the analysis (same rule as AnalysisStats), plus the
-     * finishing position of every tipped runner.
+     * HIT by HitRule (at least half of the picks in the first N places, same as AnalysisStats), plus which call named
+     * the winner and the finishing position of every tipped runner.
      */
     public function verdict(array $analysis, array $result): array
     {
@@ -221,9 +223,12 @@ class RaceReviewService
             $caughtBy      ??= $number === $winner && $winner !== '' ? $role : null;
         }
 
+        $score = HitRule::score(HitRule::picks($analysis), $places);
+
         return [
-            'verdict'   => $caughtBy !== null ? 'hit' : 'miss',
-            'caughtBy'  => $caughtBy,
+            'verdict'   => $score['hit'] ? 'hit' : 'miss',
+            'score'     => $score,    // picks in the first N places, and how many were needed
+            'caughtBy'  => $caughtBy, // the call that named the winner, if any (not what decides a hit)
             'topWon'    => $caughtBy === 'pick 1',
             'positions' => $tipped, // tipped runner number => finishing position (null = unplaced)
         ];

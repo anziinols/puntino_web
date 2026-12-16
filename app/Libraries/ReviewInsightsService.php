@@ -309,7 +309,7 @@ class ReviewInsightsService
         foreach ($rows as $row) {
             $review   = json_decode((string) $row['review'], true) ?: [];
             $analysis = json_decode((string) $row['analysis'], true) ?: [];
-            $hit      = ($review['verdict'] ?? '') === 'hit';
+            $hit      = self::hit($review, $analysis);
             $won      = ! empty($review['topWon']);
             $n++;
             $hits   += $hit ? 1 : 0;
@@ -392,6 +392,18 @@ class ReviewInsightsService
                     ? round(($m['errMarket'] - $m['errFinal']) / $m['errMarket'] * 100, 1) : null, // + = better than the market
             ],
         ];
+    }
+
+    /**
+     * HIT by the current rule (HitRule: at least half of the picks in the first N places), worked out again from the
+     * pick positions saved on the review, so reviews scored under the old rule (winner named by any tip) count the
+     * same way. Falls back to the stored verdict when the analysis or positions are missing.
+     */
+    public static function hit(array $review, array $analysis): bool
+    {
+        $review = HitRule::rescore($review, $analysis);
+
+        return isset($review['score']['hit']) ? (bool) $review['score']['hit'] : ($review['verdict'] ?? '') === 'hit';
     }
 
     /** The saved report: exact stats plus the AI's assessments and improvement list, cleaned. */
@@ -544,7 +556,7 @@ class ReviewInsightsService
             $g    ??= ['races' => 0, 'hits' => 0, 'pick1' => 0, 'scored' => 0, 'final' => 0.0, 'market' => 0.0];
 
             $g['races']++;
-            $g['hits']  += ($review['verdict'] ?? '') === 'hit' ? 1 : 0;
+            $g['hits']  += self::hit($review, json_decode((string) ($row['analysis'] ?? ''), true) ?: []) ? 1 : 0;
             $g['pick1'] += ! empty($review['topWon']) ? 1 : 0;
 
             if (($err = self::errorScores($row['pre_race'] ?? null, (string) ($review['winner']['number'] ?? ''))) !== null) {
@@ -658,7 +670,7 @@ class ReviewInsightsService
                 $mkt['baseline'] !== 'market' || $mkt['favourite'] === null => 'no odds at analysis time: tips were the AI\'s own estimate',
                 default => "favourite #{$mkt['favourite']} at \${$mkt['odds']}; pick 1 " . ((string) ($a['picks'][0]['number'] ?? '') === $mkt['favourite'] ? 'was' : 'was not') . ' the favourite',
             },
-            'verdict'         => $r['verdict'] ?? null,
+            'verdict'         => isset($r['verdict']) ? (self::hit($r, $a) ? 'hit' : 'miss') : null,
             'caught_by'       => $r['caughtBy'] ?? null,
             'summary'         => $r['summary'] ?? null,
             'went_wrong'      => $r['went_wrong'] ?? null,

@@ -22,24 +22,48 @@ final class RaceReviewServiceTest extends CIUnitTestCase
         ];
     }
 
-    private function raceResult(string $winner): array
+    /** A result from finishing order: runner numbers, 1st first. */
+    private function finish(array $numbers): array
     {
-        return ['finish' => [
-            ['position' => 1, 'number' => $winner, 'name' => 'X'],
-            ['position' => 2, 'number' => '4', 'name' => 'Alpha'],
-        ]];
+        return ['finish' => array_map(static fn ($n, $i) => ['position' => $i + 1, 'number' => (string) $n, 'name' => 'X'], $numbers, array_keys($numbers))];
     }
 
-    public function testHitWhenWinnerWasTippedAsValue(): void
+    private function threePicks(): array
     {
-        $v = $this->service()->verdict($this->analysis(), $this->raceResult('9'));
+        return [
+            'picks'   => [['number' => '4', 'name' => 'Alpha'], ['number' => '7', 'name' => 'Bravo'], ['number' => '2', 'name' => 'Charlie']],
+            'value'   => ['number' => '9', 'name' => 'Delta'],
+            'roughie' => null,
+        ];
+    }
 
-        $this->assertSame('hit', $v['verdict']);
+    public function testValueWinnerAloneIsAMiss(): void
+    {
+        // value #9 wins, only one pick (#4) in the top 3: 1 of 3, 2 needed
+        $v = $this->service()->verdict($this->threePicks(), $this->finish([9, 4, 11, 7]));
+
+        $this->assertSame('miss', $v['verdict']);
         $this->assertSame('value', $v['caughtBy']);
+        $this->assertSame(['hit' => false, 'inTop' => 1, 'needed' => 2, 'places' => 3], $v['score']);
         $this->assertFalse($v['topWon']);
-        $this->assertArrayNotHasKey('likelyWon', $v);
         $this->assertSame(2, $v['positions'][4]);
-        $this->assertNull($v['positions'][7]);
+        $this->assertSame(4, $v['positions'][7]);
+        $this->assertNull($v['positions'][2]);
+    }
+
+    public function testHitWhenHalfThePicksFinishInTheTopN(): void
+    {
+        // two picks fill 2nd and 3rd behind an untipped winner: still a hit
+        $v = $this->service()->verdict($this->threePicks(), $this->finish([12, 7, 2, 4]));
+        $this->assertSame('hit', $v['verdict']);
+        $this->assertNull($v['caughtBy']);
+        $this->assertSame(2, $v['score']['inTop']);
+
+        // four picks: 2 of 4 in the top 4 is enough, 1 is not
+        $four          = $this->threePicks();
+        $four['picks'][] = ['number' => '5', 'name' => 'Echo'];
+        $this->assertSame('hit', $this->service()->verdict($four, $this->finish([1, 3, 5, 2]))['verdict']);
+        $this->assertSame('miss', $this->service()->verdict($four, $this->finish([1, 3, 6, 2, 4]))['verdict']);
     }
 
     public function testReviewerSeesTheOddsTheAnalysisSaw(): void
@@ -56,9 +80,9 @@ final class RaceReviewServiceTest extends CIUnitTestCase
         $this->assertStringContainsString('post-race prices', $label);
     }
 
-    public function testMissWhenWinnerUntipped(): void
+    public function testMissWhenWinnerUntippedAndPicksUnplaced(): void
     {
-        $v = $this->service()->verdict($this->analysis(), $this->raceResult('12'));
+        $v = $this->service()->verdict($this->threePicks(), $this->finish([12, 4, 11]));
 
         $this->assertSame('miss', $v['verdict']);
         $this->assertNull($v['caughtBy']);

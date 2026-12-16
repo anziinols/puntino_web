@@ -467,10 +467,12 @@
                     ${REVIEW_REASON ? '' : '<span class="ai-actions"><button type="button" class="btn-ghost" data-ai-review>Review again</button></span>'}
                 </div>
                 <p class="ai-verdict ${hit ? 'ai-verdict-hit' : 'ai-verdict-miss'}">
-                    <b>${hit ? 'HIT' : 'MISS'}</b> — ${winner} won${hit ? ` (tipped as ${esc(rv.caughtBy)})` : ', not tipped'}.
+                    <b>${hit ? 'HIT' : 'MISS'}</b> — ${rv.score
+                        ? `${esc(rv.score.inTop)} of ${esc(rv.score.places)} picks finished in the top ${esc(rv.score.places)} (${esc(rv.score.needed)} needed). `
+                        : ''}${winner} won${rv.caughtBy ? ` (tipped as ${esc(rv.caughtBy)})` : ', not tipped'}.
                 </p>
                 ${rv.summary ? `<p class="ai-summary">${esc(rv.summary)}</p>` : ''}
-                ${rv.winner_missed ? `<div class="ai-special"><span class="fg-label">${hit ? 'Why the winner won' : 'Why we missed the winner'}</span><p>${esc(rv.winner_missed)}</p></div>` : ''}
+                ${rv.winner_missed ? `<div class="ai-special"><span class="fg-label">${rv.caughtBy ? 'Why the winner won' : 'Why we missed the winner'}</span><p>${esc(rv.winner_missed)}</p></div>` : ''}
                 ${tips ? `<div class="ai-list"><h4>Tips, one by one</h4><ul class="ai-rv-tips">${tips}</ul></div>` : ''}
                 <div class="ai-lists">
                     ${ul('What went right', rv.went_right, 'ai-bets')}
