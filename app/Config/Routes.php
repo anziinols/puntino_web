@@ -23,6 +23,7 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('racing/ai-analysis/review', 'RaceAnalysis::review');
     $routes->get('analysis', 'Analysis::index');
     $routes->post('analysis/settle', 'Analysis::settle');
+    $routes->post('analysis/delete', 'Analysis::delete');
     $routes->post('chat', 'Chat::ask');
     $routes->get('chat/races', 'Chat::races');
     $routes->get('profile', 'Profile::index');

@@ -134,6 +134,28 @@ class RaceAnalysisModel extends Model
         return $q->orderBy('race_date', 'DESC')->orderBy('generated_at', 'DESC')->findAll($limit);
     }
 
+    /**
+     * Permanently deletes the user's own saved analyses (with their results and reviews): a hard delete, the rows
+     * are gone. Ids that are not the user's are ignored.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<array{id: string, race_title: string, race_date: string}> the rows that were deleted
+     */
+    public function deleteForUser(string $userId, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $rows = $this->select('id, race_title, race_date')->where('user_id', $userId)->whereIn('id', $ids)->findAll();
+        if ($rows !== []) {
+            $this->builder()->where('user_id', $userId)->whereIn('id', array_column($rows, 'id'))->delete();
+        }
+
+        return $rows;
+    }
+
     /** One of the user's saved analyses by its id, or null when it is not theirs. */
     public function chatRace(string $userId, string $id): ?array
     {

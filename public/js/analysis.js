@@ -57,3 +57,60 @@
 
     if (Number(root.dataset.pending) > 0 && box) settle();
 })();
+
+/**
+ * Deleting saved races (Race by race table): tick races, or use the bin on one row. After a confirmation the
+ * server permanently deletes them (a hard delete: there is no undo) and the page reloads with new figures.
+ */
+(() => {
+    const box = document.getElementById('anRaces');
+    if (!box) return;
+
+    const all   = document.getElementById('anSelAll');
+    const btn   = document.getElementById('anDeleteSel');
+    const count = document.getElementById('anSelCount');
+    const boxes = () => [...box.querySelectorAll('.an-sel-box')];
+
+    function refresh() {
+        const ticked = boxes().filter(b => b.checked).length;
+        btn.disabled = ticked === 0;
+        btn.textContent = ticked ? `Delete ${ticked} selected` : 'Delete selected';
+        count.textContent = ticked ? `${ticked} of ${boxes().length} races selected.` : 'Tick races to delete them.';
+        all.checked = ticked > 0 && ticked === boxes().length;
+        all.indeterminate = ticked > 0 && ticked < boxes().length;
+    }
+
+    async function remove(ids, what) {
+        if (!confirm(`Permanently delete ${what}?\n\nThe saved analysis, its result and its post-race review are removed for good, `
+            + 'and the figures on this page and the learning stats will no longer count them. This cannot be undone.')) return;
+
+        Puntino.busy(btn, true);
+        try {
+            const res = await fetch(box.dataset.deleteUrl, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...Puntino.csrfHeaders() },
+                body: JSON.stringify({ ids }),
+            });
+            let data = {};
+            try { data = await res.json(); } catch { /* not JSON */ }
+            if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+            location.reload();
+        } catch (err) {
+            console.error('[Analysis Delete Error]', err);
+            Puntino.busy(btn, false);
+            refresh();
+            Puntino.showError(`Could not delete: ${err.message}`);
+        }
+    }
+
+    all.addEventListener('change', () => { boxes().forEach(b => { b.checked = all.checked; }); refresh(); });
+    box.addEventListener('change', e => { if (e.target.classList.contains('an-sel-box')) refresh(); });
+    btn.addEventListener('click', () => {
+        const ids = boxes().filter(b => b.checked).map(b => b.value);
+        if (ids.length) remove(ids, ids.length === 1 ? 'this race' : `these ${ids.length} races`);
+    });
+    box.addEventListener('click', e => {
+        const b = e.target.closest('[data-delete-race]');
+        if (b) remove([b.dataset.deleteRace], `“${b.dataset.label}”`);
+    });
+})();

@@ -1839,3 +1839,13 @@ button.is-busy::before {
     .chat-panel, .chat-dots i { animation: none; }
     .chat-fab { transition: none; }
 }
+
+/* Deleting saved races (Analysis → Race by race) */
+.an-delete-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; flex-wrap: wrap; }
+.an-delete-btn:disabled { opacity: .45; cursor: not-allowed; }
+.an-sel { width: 28px; }
+.an-sel input { width: 16px; height: 16px; accent-color: var(--gold); cursor: pointer; }
+.an-del {
+    border: 0; background: transparent; cursor: pointer; font-size: .95rem; padding: 2px 6px; border-radius: 6px; opacity: .55;
+}
+.an-del:hover, .an-del:focus-visible { opacity: 1; background: rgba(220, 80, 60, .18); }

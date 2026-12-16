@@ -272,16 +272,22 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     </section>
 
     <?php /* ---------- Race by race ---------- */ ?>
-    <section class="an-card">
+    <section class="an-card" id="anRaces" data-delete-url="<?= esc(site_url('analysis/delete'), 'attr') ?>">
         <h2 class="an-h">Race by race <span class="rc-count"><?= count($stats['recent']) ?> analyses</span></h2>
+        <div class="an-delete-bar">
+            <span id="anSelCount" class="muted-cell">Tick races to delete them.</span>
+            <button type="button" class="btn-danger an-delete-btn" id="anDeleteSel" disabled>Delete selected</button>
+        </div>
         <div class="table-wrap"><table class="table an-races">
             <thead><tr>
-                <th>Result</th><th>Date</th><th>Race</th><th>Type</th><th>Winner</th><th>Named as</th><th>Top pick finished</th><th>Model</th>
+                <th class="an-sel"><input type="checkbox" id="anSelAll" aria-label="Select all races shown" title="Select all races shown"></th>
+                <th>Result</th><th>Date</th><th>Race</th><th>Type</th><th>Winner</th><th>Named as</th><th>Top pick finished</th><th>Model</th><th><span class="sr-only">Delete</span></th>
             </tr></thead>
             <tbody>
             <?php foreach ($stats['recent'] as $r): ?>
                 <?php $label = \App\Libraries\ChatService::raceLabel(['race_date' => $r['date'], 'meeting' => $r['meeting'], 'race_title' => $r['race']]); ?>
-                <tr>
+                <tr data-race-row="<?= esc($r['id'], 'attr') ?>">
+                    <td class="an-sel"><input type="checkbox" class="an-sel-box" value="<?= esc($r['id'], 'attr') ?>" aria-label="Select <?= esc($label, 'attr') ?>"></td>
                     <td><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(\App\Libraries\HitRule::describe($r['score']), 'attr') ?>"><?= $r['hit'] ? 'Hit' : 'Miss' ?></span>
                         <small class="muted-cell"><?= (int) $r['score']['inTop'] ?>/<?= (int) $r['score']['places'] ?> in top <?= (int) $r['score']['places'] ?></small></td>
                     <td class="muted-cell"><?= esc(date('j M', strtotime($r['date']))) ?></td>
@@ -294,6 +300,8 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                     <td><?= $r['caughtBy'] ? esc(AnalysisStats::ROLES[$r['caughtBy']]) : '<span class="muted-cell">Not named</span>' ?></td>
                     <td><?= $r['top'] ? '#' . esc($r['top']['number']) . ' ' . esc($r['top']['name']) . ' <span class="muted-cell">· ' . esc(AnalysisStats::BUCKETS[$r['topPos']] ?? '—') . '</span>' : '—' ?></td>
                     <td class="muted-cell an-model"><?= esc($r['model']) ?></td>
+                    <td><button type="button" class="an-del" data-delete-race="<?= esc($r['id'], 'attr') ?>" data-label="<?= esc($label, 'attr') ?>"
+                            title="Delete this race's saved analysis permanently" aria-label="Delete <?= esc($label, 'attr') ?>">🗑</button></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

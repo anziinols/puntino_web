@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Libraries\AnalysisStats;
 use App\Libraries\RaceOutcomeService;
+use App\Models\AuditLogModel;
 use App\Models\RaceAnalysisModel;
 
 /**
@@ -11,6 +12,7 @@ use App\Models\RaceAnalysisModel;
  * An analysis is a hit when at least half of its picks finish within as many places as there are picks (HitRule).
  * GET analysis            the report (filters in the query string)
  * POST analysis/settle    check pending races for results, a few at a time (JSON)
+ * POST analysis/delete    permanently delete the user's own saved analyses (JSON: ids)
  */
 class Analysis extends BaseController
 {
@@ -39,6 +41,45 @@ class Analysis extends BaseController
         session()->close(); // the feeds can be slow: do not hold the session lock
 
         return $this->reply(200, (new RaceOutcomeService())->settlePending($userId));
+    }
+
+    public function delete()
+    {
+        $ids = self::ids(($this->request->getJSON(true) ?? [])['ids'] ?? null);
+
+        if ($ids === []) {
+            return $this->reply(422, ['error' => 'Choose at least one race to delete.']);
+        }
+        if (count($ids) > self::MAX_DELETE) {
+            return $this->reply(422, ['error' => 'Delete at most ' . self::MAX_DELETE . ' races at a time.']);
+        }
+
+        $userId  = (string) session()->get('user_id');
+        $deleted = (new RaceAnalysisModel())->deleteForUser($userId, $ids);
+
+        if ($deleted !== []) {
+            $names = array_map(static fn ($r) => $r['race_date'] . ' ' . $r['race_title'], array_slice($deleted, 0, 5));
+            (new AuditLogModel())->record('analysis_delete', true, 'Deleted ' . count($deleted) . ' saved race analys' . (count($deleted) === 1 ? 'is' : 'es')
+                . ' (permanently): ' . implode('; ', $names) . (count($deleted) > 5 ? '; …' : '') . '.');
+        }
+
+        return $this->reply(200, ['deleted' => count($deleted)]);
+    }
+
+    /** Most races deleted in one request. */
+    public const MAX_DELETE = 500;
+
+    /** The saved analysis ids posted for deletion: ULIDs only, upper-cased, without duplicates. */
+    public static function ids(mixed $ids): array
+    {
+        $out = [];
+        foreach (is_array($ids) ? $ids : [] as $id) {
+            if (is_string($id) && preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $id)) {
+                $out[strtoupper($id)] = true;
+            }
+        }
+
+        return array_keys($out);
     }
 
     /** The report filters, read with $get and checked; anything unknown is dropped. */
