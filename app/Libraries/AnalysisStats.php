@@ -91,7 +91,7 @@ class AnalysisStats
 
             $top = $roles['p1'] ?? null;
             $out['recent'][] = [
-                'date' => $row['race_date'], 'race' => $row['race_title'], 'meeting' => $row['meeting'], 'discipline' => $disc,
+                'id' => $row['id'], 'date' => $row['race_date'], 'race' => $row['race_title'], 'meeting' => $row['meeting'], 'discipline' => $disc,
                 'model' => $row['model'], 'hit' => $hit, 'score' => $score, 'caughtBy' => $caughtBy,
                 'winner' => ['number' => $winner['n'], 'name' => $winner['nm'] ?? '', 'odds' => $winner['odd'] ?? null],
                 'top' => $top, 'topPos' => $top ? $this->bucket($field[(string) $top['number']] ?? null) : null,

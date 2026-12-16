@@ -92,6 +92,28 @@ class RaceAnalysisModel extends Model
     }
 
     /**
+     * The user's saved analyses for the Analysis chat's race picker, newest race first.
+     * $search matches the race title or meeting.
+     */
+    public function chatRaces(string $userId, string $search = '', int $limit = 30): array
+    {
+        $q = $this->select('id, race_title, meeting, race_date, discipline, model, settled_at, reviewed_at')
+            ->where('user_id', $userId);
+
+        if ($search !== '') {
+            $q->groupStart()->like('race_title', $search)->orLike('meeting', $search)->groupEnd();
+        }
+
+        return $q->orderBy('race_date', 'DESC')->orderBy('generated_at', 'DESC')->findAll($limit);
+    }
+
+    /** One of the user's saved analyses by its id, or null when it is not theirs. */
+    public function chatRace(string $userId, string $id): ?array
+    {
+        return $this->where(['user_id' => $userId, 'id' => $id])->first();
+    }
+
+    /**
      * Race ids the user has a saved analysis for, from one source, with a race date within a day
      * of $date (the dashboard's local date can differ from the date the form guide saved under).
      *

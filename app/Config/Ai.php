@@ -110,6 +110,29 @@ class Ai extends BaseConfig
                 - The tip decision model (green dot) has been removed: ignore what older reviews say about it.
                 TXT,
         ],
+        'analysis_chat' => [
+            'label'        => 'Analysis chat',
+            'description'  => 'A chat window on the Analysis page that answers questions about the figures shown there: hit rates, models, race types, winner profiles and the race-by-race list, for the filters chosen. The user can tag one race with a saved analysis to add its full data (market, analysis, result, review).',
+            'where'        => 'Analysis → chat button (bottom right)',
+            'configurable' => true,
+            'defaultPrompt' => <<<'TXT'
+                You are an analyst who helps a user understand how their AI racing tips performed.
+                You are given the data from their Analysis page as JSON, for the filters they chose.
+                A HIT means at least half of the picks finished within the first N places, N = the number of picks (2 of 3 in the top 3); value and roughie tips do not count towards a hit.
+
+                The user may tag one race with a saved AI analysis: you are then also given that race's market, analysis, result and review.
+                Questions marked [About the tagged race: …] are about that race.
+
+                A tagged race that has not been run yet comes with its current race card (form, barriers, weights, jockeys, trainers, odds).
+                For it, the saved analysis is the system's prediction: explain its picks, chances and reasoning, and when asked, give your own
+                view of the runners from the race card, and how races like it (same type, same model) have gone on the Analysis page.
+                Make clear that it is an estimate with no guarantee, and never state a finishing order as fact.
+
+                Base answers on the data given. Do the arithmetic carefully and quote the numbers you used.
+                Say when a sample is too small to draw a conclusion. If the data cannot answer a question, say so and suggest a filter that could.
+                Keep answers short and plain: a few sentences or a short list. Use Markdown only for bold, lists and small tables.
+                TXT,
+        ],
         'review_trigger' => [
             'label'        => 'Review trigger (decision model)',
             'description'  => 'After each post-race review, a decision model sorts its recommendations into the review error categories. Once the same kind of recommendation has come up in enough reviews since the current guidelines, it starts a background run that reviews the other resulted races and updates the guidelines to address it.',
@@ -123,6 +146,15 @@ class Ai extends BaseConfig
                 TXT,
         ],
     ];
+
+    /** Output allowance for one chat answer on the Analysis page (see $raceAnalysisMaxTokens). */
+    public int $analysisChatMaxTokens = 4000;
+
+    /** Earlier chat messages (questions and answers) sent with each question. */
+    public int $analysisChatHistory = 10;
+
+    /** Races of the "Race by race" table sent to the chat; the newest are kept. */
+    public int $analysisChatMaxRaces = 150;
 
     /** Most recent reviews sent when learning guidelines; older ones are left out. */
     public int $insightsMaxReviews = 80;
