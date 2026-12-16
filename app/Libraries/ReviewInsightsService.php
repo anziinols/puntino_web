@@ -249,16 +249,22 @@ class ReviewInsightsService
             return null;
         }
 
-        $fav = null;
-        $min = INF;
+        // Every runner at the shortest price is a favourite: joint favourites are common in small fields
+        $favs = [];
+        $min  = INF;
         foreach ($pre['runners'] as $r) {
-            if (empty($r['scr']) && is_numeric($r['odd'] ?? null) && (float) $r['odd'] > 1 && (float) $r['odd'] < $min) {
-                $min = (float) $r['odd'];
-                $fav = (string) $r['n'];
+            if (empty($r['scr']) && is_numeric($r['odd'] ?? null) && (float) $r['odd'] > 1) {
+                $odd = (float) $r['odd'];
+                if ($odd < $min - 1e-9) {
+                    $min  = $odd;
+                    $favs = [(string) $r['n']];
+                } elseif (abs($odd - $min) < 1e-9) {
+                    $favs[] = (string) $r['n'];
+                }
             }
         }
 
-        return ['baseline' => (string) ($pre['baseline'] ?? ''), 'favourite' => $fav, 'odds' => $fav === null ? null : $min];
+        return ['baseline' => (string) ($pre['baseline'] ?? ''), 'favourite' => $favs[0] ?? null, 'favourites' => $favs, 'odds' => $favs === [] ? null : $min];
     }
 
     /**
@@ -338,7 +344,7 @@ class ReviewInsightsService
                 $m['noOddsHits']  += $hit ? 1 : 0;
             } else {
                 $pick1  = (string) ($analysis['picks'][0]['number'] ?? '');
-                $favWon = $winner !== '' && $market['favourite'] === $winner;
+                $favWon = $winner !== '' && in_array($winner, $market['favourites'], true); // a joint favourite winning counts
                 $m['priced']++;
                 if (($err = self::errorScores($row['pre_race'] ?? null, $winner)) !== null) {
                     $m['scored']++;
@@ -347,7 +353,7 @@ class ReviewInsightsService
                 }
                 $m['p1Won']  += $won ? 1 : 0;
                 $m['favWon'] += $favWon ? 1 : 0;
-                if ($pick1 === $market['favourite']) {
+                if (in_array($pick1, $market['favourites'], true)) {
                     $m['p1Fav']++;
                 } else {
                     $m['off']++;
@@ -437,7 +443,7 @@ class ReviewInsightsService
      * Error tags over the reviews, counted by the system: per tag the number of reviews showing it (a review counts
      * once per tag), split by direction and race type, most frequent first. Reviews from before tags have none.
      *
-     * @return array{reviews: int, tagged_reviews: int, tags: array<string, array{reviews: int, overrated: int, underrated: int, by_type: array<string, int>, not_an_error?: bool}>}
+     * @return array{reviews: int, tagged_reviews: int, tags: array<string, array{reviews: int, overrated: int, underrated: int, by_type: array<string, int>, by_type_direction: array<string, array<string, int>>, not_an_error?: bool}>}
      */
     public function errorCounts(array $rows): array
     {
@@ -458,7 +464,7 @@ class ReviewInsightsService
 
             foreach ($errors as $e) {
                 $tag = $e['tag'];
-                $tags[$tag] ??= ['reviews' => 0, 'overrated' => 0, 'underrated' => 0, 'by_type' => []];
+                $tags[$tag] ??= ['reviews' => 0, 'overrated' => 0, 'underrated' => 0, 'by_type' => [], 'by_type_direction' => []];
 
                 if (! isset($seen[$tag])) {
                     $tags[$tag]['reviews']++;
@@ -468,6 +474,9 @@ class ReviewInsightsService
                 }
                 if (in_array($e['direction'] ?? '', ['overrated', 'underrated'], true) && ! isset($seen[$tag . '|' . $e['direction']])) {
                     $tags[$tag][$e['direction']]++;
+                    if (isset(self::SCOPES[$type]) && $type !== 'all') {
+                        $tags[$tag]['by_type_direction'][$type][$e['direction']] = ($tags[$tag]['by_type_direction'][$type][$e['direction']] ?? 0) + 1;
+                    }
                     $seen[$tag . '|' . $e['direction']] = true;
                 }
                 $seen[$tag] = true;
@@ -532,10 +541,14 @@ class ReviewInsightsService
             return 0;
         }
 
-        $n = in_array($direction, ['overrated', 'underrated'], true) ? $t[$direction] : $t['reviews'];
+        $directed = in_array($direction, ['overrated', 'underrated'], true);
 
-        // a race-type guideline: no more than the reviews of that type showing the tag
-        return isset(self::SCOPES[$scope]) && $scope !== 'all' ? min($n, (int) ($t['by_type'][$scope] ?? 0)) : $n;
+        // A race-type guideline counts only reviews of that type, in its direction when it has one
+        if (isset(self::SCOPES[$scope]) && $scope !== 'all') {
+            return (int) ($directed ? ($t['by_type_direction'][$scope][$direction] ?? 0) : ($t['by_type'][$scope] ?? 0));
+        }
+
+        return $directed ? $t[$direction] : $t['reviews'];
     }
 
     /**
@@ -668,7 +681,8 @@ class ReviewInsightsService
             'market'          => match (true) {
                 $mkt === null                                                  => null, // analysed before odds were recorded
                 $mkt['baseline'] !== 'market' || $mkt['favourite'] === null => 'no odds at analysis time: tips were the AI\'s own estimate',
-                default => "favourite #{$mkt['favourite']} at \${$mkt['odds']}; pick 1 " . ((string) ($a['picks'][0]['number'] ?? '') === $mkt['favourite'] ? 'was' : 'was not') . ' the favourite',
+                default => (count($mkt['favourites']) > 1 ? 'joint favourites #' . implode(', #', $mkt['favourites']) : "favourite #{$mkt['favourite']}")
+                    . " at \${$mkt['odds']}; pick 1 " . (in_array((string) ($a['picks'][0]['number'] ?? ''), $mkt['favourites'], true) ? 'was' : 'was not') . ' the favourite',
             },
             'verdict'         => isset($r['verdict']) ? (self::hit($r, $a) ? 'hit' : 'miss') : null,
             'caught_by'       => $r['caughtBy'] ?? null,

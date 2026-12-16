@@ -114,7 +114,8 @@ final class ReviewInsightsServiceTest extends CIUnitTestCase
 
         $this->assertSame(5, $c['reviews']);
         $this->assertSame(4, $c['tagged_reviews']);
-        $this->assertSame(['reviews' => 2, 'overrated' => 1, 'underrated' => 1, 'by_type' => ['T' => 2]], $c['tags']['track_condition']);
+        $this->assertSame(['reviews' => 2, 'overrated' => 1, 'underrated' => 1, 'by_type' => ['T' => 2],
+            'by_type_direction' => ['T' => ['underrated' => 1, 'overrated' => 1]]], $c['tags']['track_condition']);
         $this->assertSame(1, $c['tags']['barrier_box']['reviews']);
         $this->assertTrue($c['tags']['luck']['not_an_error']);
         $this->assertArrayNotHasKey('made_up', $c['tags']);
@@ -143,6 +144,15 @@ final class ReviewInsightsServiceTest extends CIUnitTestCase
         $this->assertSame([true, true, false], array_column($list, 'verified'));
         $this->assertArrayNotHasKey('tag', $list[2]);
 
+        // a race-type guideline counts that type's reviews in its own direction only: the two "underrated" reviews
+        // are thoroughbreds, so a greyhound "underrated" guideline has none (it used to be counted as 1)
+        $list = $this->service()->verify([
+            ['text' => 'Dogs: wet form up', 'applies_to' => 'G', 'tag' => 'track_condition', 'direction' => 'underrated', 'support' => 5],
+            ['text' => 'Dogs: wet form down', 'applies_to' => 'G', 'tag' => 'track_condition', 'direction' => 'overrated', 'support' => 5],
+            ['text' => 'Gallops: wet form up', 'applies_to' => 'T', 'tag' => 'track_condition', 'direction' => 'underrated', 'support' => 5],
+        ], $counts, $config);
+        $this->assertSame([0, 1, 2], array_column($list, 'support'));
+
         // too few tagged reviews: the AI's count stands, marked unverified
         $config->insightsVerifyFrom = 50;
         $list                       = $this->service()->verify([['text' => 'Wet form up', 'tag' => 'track_condition', 'support' => 9]], $counts, $config);
@@ -154,6 +164,27 @@ final class ReviewInsightsServiceTest extends CIUnitTestCase
         $this->assertSame([], $clean);
         $clean = $this->service()->clean([['text' => 'Wet form up', 'applies_to' => 'all', 'tag' => 'track_condition', 'direction' => 'underrated', 'support' => 3, 'verified' => true]], 3);
         $this->assertSame([['text' => 'Wet form up', 'applies_to' => 'all', 'tag' => 'track_condition', 'direction' => 'underrated', 'support' => 3, 'verified' => true]], $clean);
+    }
+
+    public function testJointFavouritesAllCountAsTheFavourite(): void
+    {
+        $pre = json_encode(['baseline' => 'market', 'runners' => [
+            ['n' => '1', 'odd' => 3.0, 'mkt' => 30, 'prob' => 30],
+            ['n' => '2', 'odd' => 3.0, 'mkt' => 30, 'prob' => 30],
+            ['n' => '3', 'odd' => 2.5, 'mkt' => 40, 'prob' => 40, 'scr' => 1], // scratched: not the favourite
+        ]]);
+        $row = static fn (string $winner, string $pick1) => [
+            'discipline' => 'T', 'pre_race' => $pre,
+            'review'     => json_encode(['verdict' => 'miss', 'topWon' => $winner === $pick1, 'winner' => ['number' => $winner]]),
+            'analysis'   => json_encode(['picks' => [['number' => $pick1]], 'baseline' => 'market']),
+        ];
+
+        $s = $this->service()->stats([$row('2', '1'), $row('1', '2')]);
+
+        // picking either joint favourite is picking the favourite, and either one winning is the favourite winning
+        $this->assertSame(2, $s['market']['favourite_won']);
+        $this->assertSame(2, $s['market']['pick1_was_favourite']);
+        $this->assertSame(0, $s['market']['pick1_off_favourite']);
     }
 
     public function testVersionStatsGroupByGuidelineVersion(): void
