@@ -1849,3 +1849,14 @@ button.is-busy::before {
     border: 0; background: transparent; cursor: pointer; font-size: .95rem; padding: 2px 6px; border-radius: 6px; opacity: .55;
 }
 .an-del:hover, .an-del:focus-visible { opacity: 1; background: rgba(220, 80, 60, .18); }
+
+/* Saved races page (System → Saved races) */
+.sr-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.sr-st { white-space: nowrap; }
+.sr-st-waiting  { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
+.sr-st-resulted { background: rgba(15, 165, 82, .16); color: #BFF0D2; }
+.sr-st-reviewed { background: rgba(120, 170, 255, .16); color: #CFE0FF; }
+.sr-st-none     { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
+.sr-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+.sr-pager a { color: var(--gold-light); text-decoration: none; }
+.sr-pager a:hover { text-decoration: underline; }

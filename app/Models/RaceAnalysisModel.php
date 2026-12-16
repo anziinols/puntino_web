@@ -134,6 +134,60 @@ class RaceAnalysisModel extends Model
         return $q->orderBy('race_date', 'DESC')->orderBy('generated_at', 'DESC')->findAll($limit);
     }
 
+    /** Statuses the Saved races page filters by. */
+    public const SAVED_STATUSES = [
+        'waiting'   => 'Waiting for a result',
+        'resulted'  => 'Resulted',
+        'reviewed'  => 'Reviewed',
+        'no_result' => 'Abandoned or no result',
+    ];
+
+    /**
+     * The user's saved analyses for the Saved races page, every status, newest race first.
+     * $f: search (race or meeting), status (SAVED_STATUSES key), discipline (T/G/H), model, from, to (race dates).
+     */
+    public function savedList(string $userId, array $f, int $limit, int $offset = 0): array
+    {
+        return $this->savedQuery($userId, $f)
+            ->select('id, source, race_id, race_date, race_title, discipline, meeting, model, analysis, outcome, generated_at, settled_at, reviewed_at')
+            ->orderBy('race_date', 'DESC')->orderBy('generated_at', 'DESC')
+            ->findAll($limit, $offset);
+    }
+
+    public function savedCount(string $userId, array $f): int
+    {
+        return $this->savedQuery($userId, $f)->countAllResults();
+    }
+
+    /** Ids of the user's saved analyses matching $f (for "delete all matching"), at most $cap. */
+    public function matchingIds(string $userId, array $f, int $cap): array
+    {
+        return array_column($this->savedQuery($userId, $f)->select('id')->findAll($cap), 'id');
+    }
+
+    private function savedQuery(string $userId, array $f): self
+    {
+        $q = $this->where('user_id', $userId);
+
+        if (($f['search'] ?? '') !== '') {
+            $q->groupStart()->like('race_title', $f['search'])->orLike('meeting', $f['search'])->groupEnd();
+        }
+        foreach (['from' => 'race_date >=', 'to' => 'race_date <=', 'discipline' => 'discipline', 'model' => 'model'] as $key => $column) {
+            if (($f[$key] ?? '') !== '') {
+                $q->where($column, $f[$key]);
+            }
+        }
+        match ($f['status'] ?? '') {
+            'waiting'   => $q->where('settled_at IS NULL'),
+            'resulted'  => $q->where('settled_at IS NOT NULL')->like('outcome', '"status":"resulted"'),
+            'reviewed'  => $q->where('reviewed_at IS NOT NULL'),
+            'no_result' => $q->where('settled_at IS NOT NULL')->notLike('outcome', '"status":"resulted"'),
+            default     => null,
+        };
+
+        return $q;
+    }
+
     /**
      * Permanently deletes the user's own saved analyses (with their results and reviews): a hard delete, the rows
      * are gone. Ids that are not the user's are ignored.
