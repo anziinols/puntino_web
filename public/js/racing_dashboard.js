@@ -152,7 +152,7 @@
         status.textContent = 'Fetching…';
         results.innerHTML = '<p class="rc-empty">Loading…</p>';
         filterBox.value = '';
-        ai = { source: null, date: null, ids: null };
+        ai = { source: null, date: null, ids: null, failed: false };
 
         try {
             await fetchFeed(source);
@@ -225,11 +225,11 @@
     }
 
     // --- Saved AI analyses: which races the user has kept an analysis for ---
-    let ai = { source: null, date: null, ids: null }; // ids: Set once loaded, null while loading / failed
+    let ai = { source: null, date: null, ids: null, failed: false }; // ids: Set once loaded, null while loading / failed
 
     async function loadAiSaved(source = ai.source, date = ai.date) {
         if (!AI_IDS_URL || !source) return;
-        ai = { source, date, ids: null };
+        ai = { source, date, ids: null, failed: false };
         try {
             const res = await fetch(`${AI_IDS_URL}?${new URLSearchParams({ source, date })}`, {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -241,8 +241,11 @@
             ai.reviewed = new Set((payload.reviewed || []).map(String));
         } catch (err) {
             console.warn('[Saved AI analyses]', err);
+            ai.failed = true;
         }
-        paintAi();
+        // The Results tab lists only races with a saved analysis: recount, and redraw it if it is showing
+        countResults();
+        if (view === 'results') renderTable(); else paintAi();
     }
 
     function paintAi() {
@@ -275,9 +278,19 @@
     function setData(upcoming, finished) {
         lists = { upcoming, results: finished };
         viewTabs.querySelector('[data-count="upcoming"]').textContent = upcoming.length;
-        viewTabs.querySelector('[data-count="results"]').textContent = finished.length;
+        countResults();
         viewTabs.hidden = false;
         renderTable();
+    }
+
+    // Results = only finished races the user has a saved AI analysis for (null while the saved list loads)
+    function savedResults() {
+        return ai.ids ? lists.results.filter(r => ai.ids.has(String(r.aiId))) : null;
+    }
+
+    function countResults() {
+        const shown = savedResults();
+        viewTabs.querySelector('[data-count="results"]').textContent = shown ? shown.length : '…';
     }
 
     function setView(v) {
@@ -291,7 +304,14 @@
     // --- Shared table: Upcoming = soonest start first, Results = most recently finished first ---
     function renderTable() {
         const isResults = view === 'results';
-        const rows = [...lists[view]];
+        const saved = isResults ? savedResults() : null;
+        if (isResults && saved === null) {
+            results.innerHTML = `<p class="rc-empty">${ai.failed
+                ? 'Your saved AI analyses could not be loaded, so results cannot be shown. Press Refresh to try again.'
+                : 'Loading your saved AI analyses…'}</p>`;
+            return;
+        }
+        const rows = isResults ? [...saved] : [...lists[view]];
         const counts = {};
         rows.forEach(r => { counts[r.disc] = (counts[r.disc] || 0) + 1; });
 
@@ -329,9 +349,11 @@
             </tr>`).join('');
 
         results.innerHTML = rows.length === 0
-            ? `<p class="rc-empty">${isResults ? 'No races have finished yet today.' : 'No meetings returned for today.'}</p>`
+            ? `<p class="rc-empty">${isResults
+                ? (lists.results.length ? 'None of today\'s finished races has a saved AI analysis yet. Save an analysis on the form guide and its result shows here.' : 'No races have finished yet today.')
+                : 'No meetings returned for today.'}</p>`
             : `
-            <h2 class="rc-title">${isResults ? 'Finished races' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
+            <h2 class="rc-title">${isResults ? 'Finished races with a saved AI analysis' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
             <div class="table-wrap"><table class="table rc-table">
                 <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th><th>AI</th><th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
