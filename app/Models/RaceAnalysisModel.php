@@ -26,7 +26,7 @@ class RaceAnalysisModel extends Model
 
     /**
      * The user's saved analyses still waiting for a result that are due a check: race day has
-     * come, and the race was not checked in the last few minutes. Oldest race first.
+     * come (in the meeting's time zone), and the race was not checked in the last few minutes. Oldest race first.
      */
     public function pendingFor(string $userId, int $limit = 0): array
     {
@@ -50,8 +50,10 @@ class RaceAnalysisModel extends Model
             $this->where('user_id', $userId);
         }
 
+        // race_date is the meeting's local date (Australia/NZ run up to 13 hours ahead of the server's UTC),
+        // so allow one day ahead: a race that has not run yet is just checked again later
         return $this->where('settled_at', null)
-            ->where('race_date <=', date('Y-m-d'))
+            ->where('race_date <=', date('Y-m-d', strtotime('+1 day')))
             ->groupStart()
                 ->where('checked_at', null)
                 ->orWhere('checked_at <', date('Y-m-d H:i:s', time() - self::RECHECK_MINUTES * 60))
