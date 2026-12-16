@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Libraries\RaceAnalysisService;
 use App\Libraries\RaceReviewService;
+use App\Libraries\ReviewTriggerService;
 use App\Models\AuditLogModel;
 use App\Models\RaceAnalysisModel;
 use InvalidArgumentException;
@@ -118,10 +119,20 @@ class RaceAnalysis extends BaseController
         $audit->record('ai_review', true, "Analysis review: {$result['race']} · " . strtoupper($result['review']['verdict'])
             . " · {$result['model']}, {$result['tokens']} tokens" . ($result['cost'] !== null ? ', $' . $result['cost'] : '') . '.', $race);
 
+        // Decision model: sort the recommendations; if the same kind keeps recurring, start the background learning run
+        $trigger = (new ReviewTriggerService())->afterReview($result['id'], $result['review']);
+        if ($trigger !== null) {
+            $result['review']['themes'] = $trigger['themes'];
+            if ($trigger['started']) {
+                $audit->record('ai_insights', true, 'Review trigger: ' . $trigger['message'], $race);
+            }
+        }
+
         return $this->reply(200, ['review' => [
             'review'     => $result['review'],
             'model'      => $result['model'],
             'reviewedAt' => $result['reviewedAt'],
+            'learning'   => $trigger['message'] ?? '',
         ]]);
     }
 

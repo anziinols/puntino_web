@@ -31,10 +31,9 @@ class OpenRouterService
     {
         $key  = $this->keys->key();
         $text = $this->request('GET', 'models', $key, null, false)['data'] ?? [];
-        // Some decision models serve only /alpha/extractions: keep the ones that answer decisions
         $decision = array_filter(
             $this->request('GET', 'models?output_modalities=decisions', $key, null, false)['data'] ?? [],
-            static fn ($m) => in_array('/api/alpha/decisions', (array) ($m['endpoints'] ?? ['/api/alpha/decisions']), true),
+            static fn ($m) => self::answersDecisions($m),
         );
         $models = [];
 
@@ -60,6 +59,26 @@ class OpenRouterService
         usort($models, static fn ($a, $b) => strcasecmp($a['name'], $b['name']));
 
         return $models;
+    }
+
+    /**
+     * True for a decision model that serves the Decisions API. Some serve only /api/alpha/extractions; the decisions
+     * endpoint moved from /api/alpha/decisions to /api/v1/decisions, so any path ending in /decisions counts.
+     * A model that lists no endpoints is kept.
+     */
+    public static function answersDecisions(array $model): bool
+    {
+        if (! isset($model['endpoints'])) {
+            return true;
+        }
+
+        foreach ((array) $model['endpoints'] as $endpoint) {
+            if (is_string($endpoint) && preg_match('#/decisions/?$#', $endpoint)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Usage and limit for a key (the saved one when $key is null). Used to verify a key before saving. */

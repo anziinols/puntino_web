@@ -131,7 +131,9 @@ class RaceAnalysisService
         ];
 
         // Guidelines learned from post-race reviews (System → AI → Learnings from reviews)
-        $guidelines = (new ReviewInsightsService())->promptBlock((string) ($race['discipline'] ?? ''));
+        $insights    = new ReviewInsightsService();
+        $guidelines  = $insights->promptBlock((string) ($race['discipline'] ?? ''));
+        $guidelineId = $guidelines !== '' ? $insights->currentId() : null; // saved with the analysis: accuracy per version
 
         $config = config('Ai');
         $format = str_replace('{max}', (string) max(0, $config->raceAnalysisMaxAdjust), self::OUTPUT_FORMAT);
@@ -154,6 +156,7 @@ class RaceAnalysisService
             'discipline'  => (string) ($race['discipline'] ?? ''),
             'meeting'     => (string) ($race['meeting'] ?? ''),
             'preRace'     => $this->preRace($race, $rating),
+            'guidelineId' => $guidelineId,
         ];
 
         cache()->save($cacheKey, $result, self::CACHE_TTL);

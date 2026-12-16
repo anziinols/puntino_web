@@ -84,6 +84,33 @@ final class RaceReviewServiceTest extends CIUnitTestCase
         $this->assertArrayNotHasKey('hack', $review);
     }
 
+    public function testErrorTagsKeepKnownTagsOnly(): void
+    {
+        $review = $this->service()->clean([
+            'summary' => 'Missed the wet-track winner.',
+            'errors'  => [
+                ['tag' => 'Track_Condition', 'direction' => 'underrated', 'runner' => 5, 'note' => 'Won its last two on heavy.'],
+                ['tag' => 'track_condition', 'direction' => 'underrated', 'runner' => '5'], // same tag and runner again
+                ['tag' => 'made_up_tag', 'runner' => 3],
+                ['tag' => 'pace_map', 'direction' => 'sideways', 'runner' => 0],          // bad direction, whole race
+                'not an object',
+            ],
+        ], $this->analysis());
+
+        $this->assertSame([
+            ['tag' => 'track_condition', 'direction' => 'underrated', 'runner' => '5', 'note' => 'Won its last two on heavy.'],
+            ['tag' => 'pace_map', 'direction' => '', 'runner' => '', 'note' => ''],
+        ], $review['errors']);
+    }
+
+    public function testOutputFormatListsTheTags(): void
+    {
+        $format = RaceReviewService::outputFormat();
+
+        $this->assertStringContainsString('- track_condition: ', $format);
+        $this->assertStringNotContainsString('{tags}', $format);
+    }
+
     public function testEmptyReviewThrows(): void
     {
         $this->expectException(RuntimeException::class);

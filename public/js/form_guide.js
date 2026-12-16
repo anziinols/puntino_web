@@ -477,8 +477,14 @@
                     ${ul('Where it went wrong', rv.went_wrong, 'ai-avoid')}
                     ${rv.luck ? ul('Luck / unknowable', [rv.luck], 'ai-warn') : ''}
                 </div>
+                ${rv.errors?.length ? `<div class="ai-list ai-rv-errors"><h4>Mistakes, tagged</h4><ul>${rv.errors.map(e => `
+                    <li><span class="badge insights-scope">${esc(e.tag.replace(/_/g, ' '))}</span>${e.direction ? ` <span class="muted-cell">${esc(e.direction)}</span>` : ''}${e.runner ? ` <b>#${esc(e.runner)}</b>` : ''}${e.note ? ` — ${esc(e.note)}` : ''}</li>`).join('')}</ul></div>` : ''}
+                ${d.learning ? `<p class="ai-note">${esc(d.learning)}</p>` : ''}
                 <div class="ai-lists">
-                    ${ul('Recommendations', rv.recommendations, 'ai-rv-recs')}
+                    ${rv.themes?.length
+                        ? `<div class="ai-list ai-rv-recs"><h4>Recommendations</h4><ul>${rv.themes.map(t => `<li>${esc(t.text)}${t.theme && t.theme !== 'other'
+                            ? ` <span class="badge insights-scope" title="Category from the review trigger (decision model), ${esc(t.confidence)}% sure">${esc(t.theme.replace(/_/g, ' '))}</span>` : ''}</li>`).join('')}</ul></div>`
+                        : ul('Recommendations', rv.recommendations, 'ai-rv-recs')}
                     ${ul('Lessons for next time', rv.lessons, 'ai-rv-lessons')}
                 </div>
             </div>`;

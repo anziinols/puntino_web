@@ -40,6 +40,23 @@ class RaceOutcomeService
         return ['checked' => $checked, 'settled' => $settled, 'remaining' => $this->analyses->countPendingFor($userId)];
     }
 
+    /**
+     * Same as settlePending(), across every user's pending analyses (spark reviews:auto).
+     *
+     * @return array{checked: int, settled: int}
+     */
+    public function settleAll(int $limit = 30): array
+    {
+        $checked = $settled = 0;
+
+        foreach ($this->analyses->pendingAll($limit) as $row) {
+            $checked++;
+            $settled += $this->settle($row) ? 1 : 0;
+        }
+
+        return ['checked' => $checked, 'settled' => $settled];
+    }
+
     /** True when the row now has a final outcome. */
     private function settle(array $row): bool
     {

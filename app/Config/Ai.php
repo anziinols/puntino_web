@@ -110,6 +110,18 @@ class Ai extends BaseConfig
                 - The tip decision model (green dot) has been removed: ignore what older reviews say about it.
                 TXT,
         ],
+        'review_trigger' => [
+            'label'        => 'Review trigger (decision model)',
+            'description'  => 'After each post-race review, a decision model sorts its recommendations into the review error categories. Once the same kind of recommendation has come up in enough reviews since the current guidelines, it starts a background run that reviews the other resulted races and updates the guidelines to address it.',
+            'where'        => 'Runs after every "Review analysis"; starts php spark reviews:auto in the background',
+            'configurable' => true,
+            'type'         => 'decision',
+            'defaultPrompt' => <<<'TXT'
+                You sort recommendations from post-race reviews of a racing tips AI into categories, so recurring problems can be found.
+                Each question gives one recommendation. Choose the category of change to race analysis it asks for.
+                Choose "other" when it fits none of them, or when it is about luck, missing data or the system rather than how runners are rated.
+                TXT,
+        ],
     ];
 
     /** Most recent reviews sent when learning guidelines; older ones are left out. */
@@ -130,15 +142,72 @@ class Ai extends BaseConfig
      */
     public int $insightsMinSupport = 3;
 
+    /**
+     * Once at least this many of the reviews read carry error tags, a guideline the AI ties to a tag gets its
+     * support counted by the system from the tags (not the AI's own number) and is marked verified. Below it
+     * (reviews written before tags existed) the AI's count is used, marked unverified.
+     */
+    public int $insightsVerifyFrom = 20;
+
     /** Output allowance for one post-race review (see $raceAnalysisMaxTokens). */
     public int $raceReviewMaxTokens = 8000;
 
     /**
-     * OpenRouter Decisions API (decision models such as TypeSafe Jev). Features with 'type' => 'decision'
-     * call it instead of chat completions and need a model from the decision model list. No feature uses
-     * one at present: the tip decision model was removed after 59 reviews showed it adding nothing over pick 1.
+     * Fixed error categories a post-race review tags its mistakes with (RaceReviewService). The system counts
+     * them itself, so a guideline's support is measured instead of taken from the AI (ReviewInsightsService).
+     * Keys are stored with reviews: add new ones freely, but don't rename or remove keys already in use.
      */
-    public string $decisionsUrl = 'https://openrouter.ai/api/alpha/decisions';
+    public array $reviewErrorTags = [
+        'market_overridden'  => 'moved a runner away from its market chance without enough evidence',
+        'market_too_trusted' => 'stayed with the market where the data gave a clear reason to move',
+        'recent_form'        => 'misread recent form (form string, last starts, margins)',
+        'class_change'       => 'misjudged a rise or drop in class',
+        'track_condition'    => 'misjudged wet / heavy (or firm) track form',
+        'distance'           => 'misjudged suitability to the distance',
+        'track_record'       => 'misjudged the runner\'s record at this track',
+        'barrier_box'        => 'misjudged the barrier or box draw',
+        'pace_map'           => 'misread the likely pace or race shape (leader, settling position)',
+        'first_up_spell'     => 'misjudged a first-up or returning runner',
+        'weight'             => 'misjudged weight or weight change',
+        'rider_trainer'      => 'misjudged jockey, driver or trainer influence',
+        'gear_start_type'    => 'misjudged gear changes or harness start type (mobile / standing)',
+        'data_gap'           => 'the data needed was missing (not an analysis error)',
+        'luck'               => 'unknowable race event: interference, slow start, fall (not an analysis error)',
+    ];
+
+    /** Error tags that are not analysis mistakes: counted and shown, but never turned into guidelines. */
+    public array $reviewNonErrorTags = ['data_gap', 'luck'];
+
+    /**
+     * Review trigger (feature review_trigger, ReviewTriggerService). After each review the decision model sorts its
+     * recommendations into the error categories ($reviewErrorTags, analysis errors only, plus "other"). When one
+     * category comes up in at least $reviewTriggerMin reviews written since the current guideline version, the
+     * background run (php spark reviews:auto) starts. A recommendation counts only when the model gives its
+     * category at least $reviewTriggerMinConfidence (0-1).
+     */
+    public int $reviewTriggerMin = 3;
+    public float $reviewTriggerMinConfidence = 0.5;
+
+    /**
+     * The background run started by the trigger (php spark reviews:auto): most reviews written per run, how many
+     * days back a resulted race is still reviewed, and how many failed AI tries before giving up on one.
+     */
+    public int $autoReviewLimit = 10;
+    public int $autoReviewDays = 3;
+    public int $autoReviewMaxAttempts = 3;
+
+    /**
+     * PHP command-line binary used to start the background run from a web request. Empty = worked out from the
+     * running PHP (under Apache, XAMPP's php\php.exe next to apache\), falling back to "php" on the PATH.
+     */
+    public string $phpBinary = '';
+
+    /**
+     * OpenRouter Decisions API (decision models such as TypeSafe Jev). Features with 'type' => 'decision'
+     * call it instead of chat completions and need a model from the decision model list. Used by the review
+     * trigger (review_trigger). OpenRouter moved it out of alpha: models now list /api/v1/decisions.
+     */
+    public string $decisionsUrl = 'https://openrouter.ai/api/v1/decisions';
 
     /**
      * Output allowance for one race analysis. Reasoning ("thinking") models spend part of it

@@ -34,9 +34,13 @@
             <?php if (($feature['type'] ?? '') === 'decision'): ?>
                 <p class="note">
                     This feature uses a <strong>decision model</strong> (such as TypeSafe Jev) through OpenRouter's Decisions API.
-                    Your prompt is the question's instructions; the race data, the analyst's tips and any text context files are sent as the state.
-                    The model returns a probability for each tipped runner (plus "an untipped runner wins"), never text,
-                    so you don't need to describe the output. PDFs and images are not sent.
+                    After each post-race review, your prompt plus one recommendation becomes a question for each of the review's recommendations;
+                    the review (summary, what went wrong, recommendations) is sent as the state. The model returns a probability for each
+                    mistake category (plus "other"), never text, so you don't need to describe the output. A recommendation is counted in
+                    its category when the model is at least <?= (int) round($config->reviewTriggerMinConfidence * 100) ?>% sure.
+                    When one category reaches <?= (int) $config->reviewTriggerMin ?> reviews since the current guidelines, a background run
+                    (<code>php spark reviews:auto</code>) reviews the other resulted races and updates the guidelines to address it.
+                    Counts and status are on <a href="<?= site_url('admin/ai/features/' . \App\Libraries\ReviewInsightsService::FEATURE) ?>">Learnings from reviews</a>.
                 </p>
             <?php elseif ($key === \App\Libraries\ReviewInsightsService::FEATURE): ?>
                 <p class="note">
@@ -45,6 +49,8 @@
                     It returns an assessment, suggested system improvements and an updated list of up to <?= (int) $config->insightsMaxGuidelines ?> guidelines,
                     saved together as a new version. While this feature is on, the guidelines are added to every
                     <strong>Race analysis &amp; tips</strong> prompt (by race type).
+                    The <a href="<?= site_url('admin/ai/features/' . \App\Libraries\ReviewTriggerService::FEATURE) ?>">review trigger</a> also
+                    updates them by itself when the same kind of recommendation comes up in <?= (int) $config->reviewTriggerMin ?> reviews since the current guidelines.
                 </p>
             <?php else: ?>
                 <p class="note">
@@ -192,9 +198,87 @@
             <?php if ($guidelines && $guidelines['list']): ?>
                 <ol class="insights-list">
                     <?php foreach ($guidelines['list'] as $g): ?>
-                        <li><?php if ($g['applies_to'] !== 'all'): ?><span class="badge insights-scope"><?= esc($scopes[$g['applies_to']]) ?></span> <?php endif; ?><?= esc($g['text']) ?><?php if (isset($g['support'])): ?> <small class="muted-cell">(<?= (int) $g['support'] ?> reviews)</small><?php endif; ?></li>
+                        <li><?php if ($g['applies_to'] !== 'all'): ?><span class="badge insights-scope"><?= esc($scopes[$g['applies_to']]) ?></span> <?php endif; ?><?= esc($g['text']) ?><?php if (isset($g['support'])): ?> <small class="muted-cell">(<?= (int) $g['support'] ?> reviews<?= ! empty($g['verified']) ? ', counted from tags' : (array_key_exists('verified', $g) ? ', AI estimate' : '') ?>)</small><?php endif; ?><?php if (! empty($g['tag'])): ?> <span class="badge insights-scope" title="Error tag this guideline corrects"><?= esc(str_replace('_', ' ', $g['tag']) . (! empty($g['direction']) ? ' · ' . $g['direction'] : '')) ?></span><?php endif; ?></li>
                     <?php endforeach; ?>
                 </ol>
+            <?php endif; ?>
+
+            <?php if ($trigger): ?>
+                <h3 class="insights-sub">Review trigger</h3>
+                <p class="note">
+                    The decision model sorts each review's recommendations into the mistake categories. Since the current guidelines
+                    <?= $trigger['since'] ? '(' . esc(date('d M Y, H:i', strtotime($trigger['since']))) . ' UTC)' : '' ?>:
+                    <?= (int) $trigger['classified'] ?> of <?= (int) $trigger['reviews'] ?> reviews sorted.
+                    A category in <?= (int) $config->reviewTriggerMin ?> or more reviews starts a background run that reviews the other resulted races and updates the guidelines.
+                    <?= $trigger['running'] ? '<span class="badge badge-pending">Running now</span>' : '' ?>
+                </p>
+                <?php if ($trigger['counts']): ?>
+                    <ul class="insights-improve">
+                        <?php foreach ($trigger['counts'] as $theme => $n): ?>
+                            <li><span class="badge <?= $n >= $config->reviewTriggerMin ? 'insights-prio insights-prio-high' : 'insights-scope' ?>"><?= (int) $n ?> / <?= (int) $config->reviewTriggerMin ?></span>
+                                <?= esc(str_replace('_', ' ', $theme)) ?> <small class="muted-cell"><?= esc($config->reviewErrorTags[$theme] ?? '') ?></small></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+                <?php if (! empty($guidelines['reportData']['focus'])): ?>
+                    <p class="note">The current guidelines were updated by the trigger for:
+                        <?= esc(implode(', ', array_map(static fn ($t, $n) => str_replace('_', ' ', $t) . " ({$n} reviews)", array_keys($guidelines['reportData']['focus']), $guidelines['reportData']['focus']))) ?>.</p>
+                <?php endif; ?>
+            <?php endif; ?>
+
+            <?php if ($live): ?>
+                <?php $fmtPct = static fn ($v) => $v === null ? '—' : $v . '%'; ?>
+                <?php if ($live['versions']): ?>
+                    <h3 class="insights-sub">Accuracy by guideline version</h3>
+                    <p class="note">Every reviewed analysis, grouped by the guidelines attached when it was made. Error score: lower is better; "vs market" above 0 means the final chances beat the market alone. Small samples move a lot.</p>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead><tr><th>Version</th><th class="num">Races</th><th class="num">Tips hit</th><th class="num">Pick 1 won</th><th class="num">Error score</th><th class="num">Market</th><th class="num">vs market</th></tr></thead>
+                            <tbody>
+                            <?php foreach ($live['versions'] as $v): ?>
+                                <tr>
+                                    <td>
+                                        <?php if ($v['id'] === 'none'): ?>No guidelines
+                                        <?php else: ?><?= $v['created_at'] ? esc(date('d M Y, H:i', strtotime($v['created_at']))) : '<span class="mono">' . esc($v['id']) . '</span>' ?>
+                                            <small class="muted-cell"><?= esc($v['model'] ?? 'by hand') ?></small><?= $v['current'] ? ' <span class="badge badge-success">in use</span>' : '' ?>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="num"><?= (int) $v['races'] ?></td>
+                                    <td class="num"><?= $fmtPct($v['hit_rate_pct']) ?></td>
+                                    <td class="num"><?= $fmtPct($v['pick1_rate_pct']) ?></td>
+                                    <td class="num"><?= $v['error_score_final'] === null ? '—' : esc((string) $v['error_score_final']) ?></td>
+                                    <td class="num"><?= $v['error_score_market'] === null ? '—' : esc((string) $v['error_score_market']) ?></td>
+                                    <td class="num"><?= $v['error_vs_market_pct'] === null ? '—' : esc(($v['error_vs_market_pct'] > 0 ? '+' : '') . $v['error_vs_market_pct'] . '%') ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+
+                <?php $err = $live['errors']; ?>
+                <h3 class="insights-sub">Mistakes, tagged by reviews</h3>
+                <?php if (! $err['tags']): ?>
+                    <p class="note"><?= (int) $err['tagged_reviews'] ?> of <?= (int) $err['reviews'] ?> reviews carry error tags<?= $err['tagged_reviews'] ? ', with no mistakes tagged' : ' (reviews written before tags existed have none)' ?>.</p>
+                <?php else: ?>
+                    <p class="note">Counted by the system over the <?= (int) $err['tagged_reviews'] ?> tagged reviews (of <?= (int) $err['reviews'] ?>). Guidelines tied to a tag get their support from these counts once <?= (int) $config->insightsVerifyFrom ?> reviews are tagged.</p>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead><tr><th>Mistake</th><th class="num">Reviews</th><th class="num">Overrated</th><th class="num">Underrated</th><th>By race type</th></tr></thead>
+                            <tbody>
+                            <?php foreach ($err['tags'] as $tag => $t): ?>
+                                <tr>
+                                    <td><?= esc(str_replace('_', ' ', $tag)) ?> <small class="muted-cell"><?= esc($config->reviewErrorTags[$tag] ?? '') ?></small><?= ! empty($t['not_an_error']) ? ' <span class="badge badge-pending">not an analysis error</span>' : '' ?></td>
+                                    <td class="num"><?= (int) $t['reviews'] ?></td>
+                                    <td class="num"><?= (int) $t['overrated'] ?></td>
+                                    <td class="num"><?= (int) $t['underrated'] ?></td>
+                                    <td class="muted-cell"><?= esc(implode(' · ', array_map(static fn ($n, $k) => ($scopes[$k] ?? $k) . " {$n}", $t['by_type'], array_keys($t['by_type'])))) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
 
             <details class="mt">

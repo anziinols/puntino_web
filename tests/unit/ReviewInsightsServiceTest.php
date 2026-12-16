@@ -91,6 +91,97 @@ final class ReviewInsightsServiceTest extends CIUnitTestCase
         $this->assertCount(10, $this->service()->clean($hand)); // the AI's limit: Config\Ai::$insightsMaxGuidelines
     }
 
+    /** A reviewed row: discipline, error tags as [tag, direction] pairs (null = review written before tags). */
+    private static function tagged(string $type, ?array $errors): array
+    {
+        $review = ['verdict' => 'miss'];
+        if ($errors !== null) {
+            $review['errors'] = array_map(static fn ($e) => ['tag' => $e[0], 'direction' => $e[1] ?? '', 'runner' => '', 'note' => ''], $errors);
+        }
+
+        return ['discipline' => $type, 'review' => json_encode($review)];
+    }
+
+    public function testErrorCountsCountEachReviewOncePerTag(): void
+    {
+        $c = $this->service()->errorCounts([
+            self::tagged('T', [['track_condition', 'underrated'], ['track_condition', 'underrated'], ['luck']]),
+            self::tagged('T', [['track_condition', 'overrated']]),
+            self::tagged('G', [['barrier_box', 'overrated'], ['made_up']]),
+            self::tagged('G', []),   // tagged, no mistakes
+            self::tagged('H', null), // before tags
+        ]);
+
+        $this->assertSame(5, $c['reviews']);
+        $this->assertSame(4, $c['tagged_reviews']);
+        $this->assertSame(['reviews' => 2, 'overrated' => 1, 'underrated' => 1, 'by_type' => ['T' => 2]], $c['tags']['track_condition']);
+        $this->assertSame(1, $c['tags']['barrier_box']['reviews']);
+        $this->assertTrue($c['tags']['luck']['not_an_error']);
+        $this->assertArrayNotHasKey('made_up', $c['tags']);
+        $this->assertSame('track_condition', array_key_first($c['tags'])); // most frequent first
+    }
+
+    public function testVerifyReplacesTheAiSupportWithCountedTags(): void
+    {
+        $config                     = config('Ai');
+        $original                   = $config->insightsVerifyFrom;
+        $config->insightsVerifyFrom = 2;
+        $counts                     = $this->service()->errorCounts([
+            self::tagged('T', [['track_condition', 'underrated']]),
+            self::tagged('T', [['track_condition', 'underrated']]),
+            self::tagged('G', [['track_condition', 'overrated']]),
+        ]);
+
+        $list = $this->service()->verify([
+            ['text' => 'Wet form up', 'applies_to' => 'all', 'tag' => 'track_condition', 'direction' => 'underrated', 'support' => 9],
+            ['text' => 'Dogs: wet form', 'applies_to' => 'G', 'tag' => 'track_condition', 'support' => 5],
+            ['text' => 'Unlucky runs', 'applies_to' => 'all', 'tag' => 'luck', 'support' => 4],     // not an error: dropped
+            ['text' => 'Untagged rule', 'applies_to' => 'all', 'tag' => 'nonsense', 'support' => 4], // kept, unverified
+        ], $counts, $config);
+
+        $this->assertSame([2, 1, 4], array_column($list, 'support'));
+        $this->assertSame([true, true, false], array_column($list, 'verified'));
+        $this->assertArrayNotHasKey('tag', $list[2]);
+
+        // too few tagged reviews: the AI's count stands, marked unverified
+        $config->insightsVerifyFrom = 50;
+        $list                       = $this->service()->verify([['text' => 'Wet form up', 'tag' => 'track_condition', 'support' => 9]], $counts, $config);
+        $this->assertSame([9, false], [$list[0]['support'], $list[0]['verified']]);
+        $config->insightsVerifyFrom = $original; // config() is shared with the other tests
+
+        // and clean() keeps tag, direction and verified, then applies the support floor
+        $clean = $this->service()->clean([['text' => 'Wet form up', 'applies_to' => 'all', 'tag' => 'track_condition', 'direction' => 'underrated', 'support' => 2, 'verified' => true]], 3);
+        $this->assertSame([], $clean);
+        $clean = $this->service()->clean([['text' => 'Wet form up', 'applies_to' => 'all', 'tag' => 'track_condition', 'direction' => 'underrated', 'support' => 3, 'verified' => true]], 3);
+        $this->assertSame([['text' => 'Wet form up', 'applies_to' => 'all', 'tag' => 'track_condition', 'direction' => 'underrated', 'support' => 3, 'verified' => true]], $clean);
+    }
+
+    public function testVersionStatsGroupByGuidelineVersion(): void
+    {
+        $pre = json_encode(['baseline' => 'market', 'runners' => [['n' => '1', 'odd' => 2, 'mkt' => 50, 'prob' => 60], ['n' => '2', 'odd' => 2, 'mkt' => 50, 'prob' => 40]]]);
+        $row = static fn (?string $version, string $winner, bool $hit) => [
+            'guideline_id' => $version,
+            'pre_race'     => $pre,
+            'review'       => json_encode(['verdict' => $hit ? 'hit' : 'miss', 'topWon' => $winner === '1', 'winner' => ['number' => $winner]]),
+        ];
+
+        $v = $this->service()->versionStats([
+            $row('01AAAAAAAAAAAAAAAAAAAAOLDV', '2', false),
+            $row(null, '1', true),
+            $row('01ZZZZZZZZZZZZZZZZZZZZNEWV', '1', true),
+            $row('01ZZZZZZZZZZZZZZZZZZZZNEWV', '1', true),
+        ]);
+
+        $this->assertSame(['01ZZZZZZZZZZZZZZZZZZZZNEWV', '01AAAAAAAAAAAAAAAAAAAAOLDV', 'none'], array_keys($v)); // ULIDs sort by time: newest first
+        $this->assertSame(2, $v['01ZZZZZZZZZZZZZZZZZZZZNEWV']['races']);
+        $this->assertEqualsWithDelta(100, $v['01ZZZZZZZZZZZZZZZZZZZZNEWV']['pick1_rate_pct'], 0.001);
+        // winner 1: final (0.6-1)²+0.4² = 0.32, market 0.5 → 36% better than the market
+        $this->assertEqualsWithDelta(0.32, $v['01ZZZZZZZZZZZZZZZZZZZZNEWV']['error_score_final'], 0.0001);
+        $this->assertEqualsWithDelta(36.0, $v['01ZZZZZZZZZZZZZZZZZZZZNEWV']['error_vs_market_pct'], 0.001);
+        // winner 2: final 0.6²+0.6² = 0.72, market 0.5 → 44% worse
+        $this->assertEqualsWithDelta(-44.0, $v['01AAAAAAAAAAAAAAAAAAAAOLDV']['error_vs_market_pct'], 0.001);
+    }
+
     public function testTextRoundTripKeepsScopes(): void
     {
         $list = [['text' => 'General rule', 'applies_to' => 'all'], ['text' => 'Dog rule', 'applies_to' => 'G']];

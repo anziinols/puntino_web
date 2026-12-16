@@ -31,9 +31,16 @@ class RaceReviewService
           "tips": [{"number": 0, "name": "", "verdict": "right|wrong|unlucky", "comment": "did the reasoning hold up"}],
           "luck": "events that could not be known before the race, if any (empty if none)",
           "recommendations": ["concrete changes for analysing races like this next time"],
-          "lessons": ["short reusable rules learnt, e.g. \"Wet tracks: weight recent wet form above dry form\""]
+          "lessons": ["short reusable rules learnt, e.g. \"Wet tracks: weight recent wet form above dry form\""],
+          "errors": [{"tag": "one tag from the list below", "direction": "overrated|underrated|", "runner": 0, "note": "one short sentence"}]
         }
         Rules: one "tips" entry per tipped runner, using runner numbers exactly as given. 2-5 recommendations, 1-4 lessons.
+        "errors": 0-4 entries, the analysis mistakes that mattered most for this result, each tagged with exactly one tag below.
+        "direction": overrated = the analysis rated the runner too high on that factor, underrated = too low, empty when neither fits.
+        "runner": the runner the mistake was about (0 if it was about the race as a whole). Leave "errors" empty if the analysis
+        made no real mistake. Tag events nobody could know before the race "luck" and missing data "data_gap": they are not analysis errors.
+        Tags:
+        {tags}
         TXT;
 
     public function __construct(
@@ -79,7 +86,22 @@ class RaceReviewService
             throw new InvalidArgumentException('Save an AI analysis for this race first: only saved analyses can be reviewed.');
         }
 
-        $race = $this->feeds->ladbrokesRace($raceId)['race'] ?? null;
+        return $this->reviewRow($row);
+    }
+
+    /**
+     * Reviews one saved analysis row (race_analyses) and saves the review: used by review() and by the automatic
+     * run (spark reviews:auto), which finds the rows itself.
+     *
+     * @return array{review: array, model: string, tokens: int, cost: ?float, reviewedAt: string, race: string, id: string}
+     */
+    public function reviewRow(array $row): array
+    {
+        if (($reason = self::unavailableReason()) !== null) {
+            throw new InvalidArgumentException($reason);
+        }
+
+        $race = $this->feeds->ladbrokesRace((string) $row['race_id'])['race'] ?? null;
 
         if (! is_array($race) || empty($race['resulted'])) {
             throw new InvalidArgumentException('The race has no result yet. The review is available once results are in.');
@@ -93,7 +115,7 @@ class RaceReviewService
         [$before, $label] = $this->beforeRace($race, $row['pre_race'] ?? null);
 
         $reply = $this->ai->chat(self::FEATURE, [
-            ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n" . self::OUTPUT_FORMAT],
+            ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n" . self::outputFormat()],
             ['role' => 'user', 'content' => [
                 ['type' => 'text', 'text' => $label . ":\n" . $this->json((new RaceAnalysisService())->raceContext($before))],
                 ['type' => 'text', 'text' => "The pre-race analysis ({$row['model']}):\n" . $this->json($analysis)],
@@ -114,7 +136,7 @@ class RaceReviewService
 
         $this->analyses->saveReview($row['id'], $out);
 
-        return $out + ['reviewedAt' => date('c'), 'race' => (string) $row['race_title']];
+        return $out + ['reviewedAt' => date('c'), 'race' => (string) $row['race_title'], 'id' => (string) $row['id']];
     }
 
     /**
@@ -207,6 +229,17 @@ class RaceReviewService
         ];
     }
 
+    /** The reply format, with the error tags from Config\Ai::$reviewErrorTags listed. */
+    public static function outputFormat(): string
+    {
+        $tags = [];
+        foreach (config('Ai')->reviewErrorTags as $tag => $meaning) {
+            $tags[] = "- {$tag}: {$meaning}";
+        }
+
+        return str_replace('{tags}', implode("\n", $tags), self::OUTPUT_FORMAT);
+    }
+
     private function options(): array
     {
         $config  = config('Ai');
@@ -281,6 +314,7 @@ class RaceReviewService
             'luck'            => $str($data['luck'] ?? '', 600),
             'recommendations' => $list($data['recommendations'] ?? [], 6),
             'lessons'         => $list($data['lessons'] ?? [], 5),
+            'errors'          => $this->errors($data['errors'] ?? []),
         ];
 
         if ($review['summary'] === '' && $review['recommendations'] === []) {
@@ -288,5 +322,43 @@ class RaceReviewService
         }
 
         return $review;
+    }
+
+    /**
+     * Error tags: known tags only (Config\Ai::$reviewErrorTags), one entry per tag and runner, at most 4.
+     *
+     * @return list<array{tag: string, direction: string, runner: string, note: string}>
+     */
+    private function errors(mixed $list): array
+    {
+        $known = config('Ai')->reviewErrorTags;
+        $out   = [];
+
+        foreach (array_slice(is_array($list) ? $list : [], 0, 8) as $e) {
+            $tag = is_array($e) && is_scalar($e['tag'] ?? null) ? strtolower(trim((string) $e['tag'])) : '';
+            if (! isset($known[$tag])) {
+                continue;
+            }
+
+            $direction = strtolower(trim(is_scalar($e['direction'] ?? null) ? (string) $e['direction'] : ''));
+            $runner    = trim(is_scalar($e['runner'] ?? null) ? (string) $e['runner'] : '');
+            $runner    = preg_match('/^[A-Za-z0-9]{1,10}$/', $runner) && $runner !== '0' ? $runner : '';
+            $key       = $tag . '|' . $runner;
+
+            if (! isset($out[$key])) {
+                $out[$key] = [
+                    'tag'       => $tag,
+                    'direction' => in_array($direction, ['overrated', 'underrated'], true) ? $direction : '',
+                    'runner'    => $runner,
+                    'note'      => mb_substr(trim(is_scalar($e['note'] ?? null) ? (string) $e['note'] : ''), 0, 300),
+                ];
+            }
+
+            if (count($out) >= 4) {
+                break;
+            }
+        }
+
+        return array_values($out);
     }
 }

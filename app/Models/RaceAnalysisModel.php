@@ -17,8 +17,8 @@ class RaceAnalysisModel extends Model
     protected $primaryKey    = 'id';
     protected $returnType    = 'array';
     protected $allowedFields = ['id', 'user_id', 'source', 'race_id', 'race_date', 'race_title', 'discipline', 'meeting', 'model',
-        'analysis', 'tokens', 'cost', 'generated_at', 'pre_race', 'minutes_to_jump', 'outcome', 'settled_at', 'checked_at',
-        'review', 'review_model', 'review_tokens', 'review_cost', 'reviewed_at'];
+        'guideline_id', 'analysis', 'tokens', 'cost', 'generated_at', 'pre_race', 'minutes_to_jump', 'outcome', 'settled_at', 'checked_at',
+        'review', 'review_model', 'review_tokens', 'review_cost', 'reviewed_at', 'review_attempts'];
     protected $useTimestamps = true;
 
     /** How long to wait before asking the feed again about a race that had no result yet. */
@@ -38,10 +38,19 @@ class RaceAnalysisModel extends Model
         return $this->pendingQuery($userId)->countAllResults();
     }
 
-    private function pendingQuery(string $userId): self
+    /** Same as pendingFor(), for every user (the automatic review run settles races before reviewing them). */
+    public function pendingAll(int $limit = 0): array
     {
-        return $this->where('user_id', $userId)
-            ->where('settled_at', null)
+        return $this->pendingQuery(null)->orderBy('race_date', 'ASC')->findAll($limit);
+    }
+
+    private function pendingQuery(?string $userId): self
+    {
+        if ($userId !== null) {
+            $this->where('user_id', $userId);
+        }
+
+        return $this->where('settled_at', null)
             ->where('race_date <=', date('Y-m-d'))
             ->groupStart()
                 ->where('checked_at', null)
@@ -123,7 +132,7 @@ class RaceAnalysisModel extends Model
     public function reviewed(int $limit, ?string $from = null, bool $marketOnly = false): array
     {
         return $this->reviewedQuery($from, $marketOnly)
-            ->select('race_title, discipline, race_date, model, analysis, review, pre_race, reviewed_at')
+            ->select('id, race_title, discipline, race_date, model, guideline_id, analysis, review, pre_race, reviewed_at')
             ->orderBy('reviewed_at', 'DESC')
             ->findAll($limit);
     }
@@ -152,6 +161,29 @@ class RaceAnalysisModel extends Model
         return $q;
     }
 
+    /**
+     * Saved analyses of every user due an automatic review: the race resulted (settled), no review yet, from
+     * the last $days days, and fewer than $maxAttempts failed tries. Oldest race first.
+     */
+    public function dueForReview(int $limit, int $days, int $maxAttempts): array
+    {
+        return $this->where('settled_at IS NOT NULL')
+            ->where('reviewed_at', null)
+            ->where('source', 'ladbrokes')
+            ->like('outcome', '"status":"resulted"')
+            ->where('review_attempts <', $maxAttempts)
+            ->where('race_date >=', date('Y-m-d', strtotime('-' . max(0, $days) . ' days')))
+            ->orderBy('race_date', 'ASC')
+            ->orderBy('generated_at', 'ASC')
+            ->findAll($limit);
+    }
+
+    /** Counts a failed automatic review, so dueForReview() gives up on the race after a few. */
+    public function recordReviewFailure(string $id): void
+    {
+        $this->set('review_attempts', 'review_attempts + 1', false)->where('id', $id)->update();
+    }
+
     /** When the first analysis on the market baseline was made (UTC), or null. */
     public function firstMarketAnalysis(): ?string
     {
@@ -173,7 +205,20 @@ class RaceAnalysisModel extends Model
             'review_tokens' => $result['tokens'],
             'review_cost'   => $result['cost'],
             'reviewed_at'   => date('Y-m-d H:i:s'),
+            'review_attempts' => 0,
         ]);
+    }
+
+    /** Adds the review trigger's categories of the recommendations (ReviewTriggerService) to a saved review. */
+    public function saveThemes(string $id, array $themes): void
+    {
+        $row    = $this->select('review')->find($id);
+        $review = json_decode((string) ($row['review'] ?? ''), true);
+
+        if (is_array($review)) {
+            $review['themes'] = $themes;
+            $this->update($id, ['review' => json_encode($review, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+        }
     }
 
     /**
@@ -190,6 +235,8 @@ class RaceAnalysisModel extends Model
             'race_date'    => $date,
             'race_title'   => mb_substr($result['race'], 0, 255),
             'model'        => mb_substr($result['model'], 0, 120),
+            // the guideline version attached to the prompt, to measure accuracy per version (null = none)
+            'guideline_id' => $result['guidelineId'] ?? null,
             'analysis'     => json_encode($result['analysis'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'tokens'       => $result['tokens'],
             'cost'         => $result['cost'],
@@ -203,6 +250,7 @@ class RaceAnalysisModel extends Model
             'review_tokens' => 0,
             'review_cost'   => null,
             'reviewed_at'   => null,
+            'review_attempts' => 0,
         ];
 
         // known before the race, so unsettled analyses can be grouped too (settling fills them otherwise)

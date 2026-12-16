@@ -66,6 +66,10 @@ class Ai extends BaseController
             'guidelines'  => $insights ? (new ReviewInsightsService())->current() : null,
             'history'     => $insights ? (new AiGuidelineModel())->history(10) : [],
             'reviewCount' => $insights ? (new RaceAnalysisModel())->countReviewed() : 0,
+            // Accuracy per guideline version and error tag counts, over every review (not only the last report's)
+            'live'        => $insights ? (new ReviewInsightsService())->liveReport() : null,
+            // The review trigger (decision model): recurring recommendation categories since the current guidelines
+            'trigger'     => $insights ? (new \App\Libraries\ReviewTriggerService())->status() : null,
             // The "from" time offered first: when analyses started using the market baseline
             'defaultFrom' => $insights ? (new RaceAnalysisModel())->firstMarketAnalysis() : null,
         ]);

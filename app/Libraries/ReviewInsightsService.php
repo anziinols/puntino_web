@@ -30,7 +30,7 @@ class ReviewInsightsService
     private const OUTPUT_FORMAT = <<<'TXT'
         Reply with ONE JSON object only — no prose, no code fences — in exactly this shape:
         {
-          "guidelines": [{"text": "one concrete instruction", "applies_to": "all|T|H|G", "support": 0}],
+          "guidelines": [{"text": "one concrete instruction", "applies_to": "all|T|H|G", "tag": "error tag it fixes, or empty", "direction": "overrated|underrated|", "support": 0}],
           "summary": "1-3 sentences: what changed compared with the current guidelines and why",
           "analysis_assessment": "3-6 sentences on the race analysis AI: strengths, recurring mistakes, and whether it is improving",
           "market_assessment": "3-6 sentences comparing the tips with the market: pick 1 against simply backing the favourite; whether the AI's adjustments make the final chances more accurate than the market's (error_score_final vs error_score_market, lower is better); what happened when pick 1 was moved off the favourite",
@@ -38,7 +38,10 @@ class ReviewInsightsService
         }
         applies_to: all = every race, T = thoroughbred, H = harness, G = greyhound.
         support: how many of the reviews given show this guideline's pattern. Guidelines with support under {min} are dropped by the
-        system, so do not write them. Only guidelines on how to rate runners against the market: the system ranks the picks, picks
+        system, so do not write them.
+        tag / direction: the error tag (and direction) from the measured error counts that the guideline corrects. Give one whenever a
+        guideline matches a tag: the system then counts its support from the tagged reviews itself. Never tag a guideline
+        luck or data_gap: those are not analysis errors. Prefer guidelines for the most frequent tags. Only guidelines on how to rate runners against the market: the system ranks the picks, picks
         the value tip and keeps the avoid list consistent itself. The tip decision model has been removed.
         Most important guidelines first. 3-8 improvements. Base the assessments on the measured stats given, not on impressions.
         If the market data is thin (few races with an odds snapshot), say so instead of guessing.
@@ -82,10 +85,12 @@ class ReviewInsightsService
      *
      * @param string|null $from       only reviews written from this time on (UTC, Y-m-d H:i:s); null = all
      * @param bool        $marketOnly only reviews of analyses made on the market baseline
+     * @param array<string, int> $focus categories the review trigger found recurring since the current guidelines
+     *                                  (ReviewTriggerService): category => reviews; the update must address them
      *
      * @return array the saved version (as current() returns it)
      */
-    public function generate(?string $userId, ?string $from = null, bool $marketOnly = false): array
+    public function generate(?string $userId, ?string $from = null, bool $marketOnly = false, array $focus = []): array
     {
         $config  = config('Ai');
         $reviews = $this->analyses->reviewed($config->insightsMaxReviews, $from, $marketOnly);
@@ -107,8 +112,10 @@ class ReviewInsightsService
             'capped'      => count($reviews) >= $config->insightsMaxReviews,
         ];
 
-        $current = $this->current();
-        $stats   = $this->stats($reviews);
+        $current  = $this->current();
+        $stats    = $this->stats($reviews);
+        $errors   = $this->errorCounts($reviews);
+        $versions = $this->versionStats($reviews);
 
         $messages = [
             ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n"
@@ -117,7 +124,13 @@ class ReviewInsightsService
                 ['type' => 'text', 'text' => 'Current guidelines:' . "\n" . ($current ? $this->json($current['list']) : '(none yet)')],
                 ['type' => 'text', 'text' => 'Measured performance over these reviews (worked out by the system, exact). They were written from '
                     . $range['first'] . ' to ' . $range['last'] . ' UTC' . ($marketOnly ? ', all of analyses made on the market baseline' : '') . ":\n" . $this->json($stats)],
+                ['type' => 'text', 'text' => 'Error tags counted by the system over these reviews (exact; reviews written before tags existed have none). '
+                    . 'Per tag: reviews showing it, by direction and by race type (T thoroughbred, H harness, G greyhound):' . "\n" . $this->json($errors)],
+                ['type' => 'text', 'text' => 'Accuracy by guideline version (exact): the guidelines attached when each analysis was made; "none" = no guidelines. '
+                    . 'Lower error_score is better; error_vs_market_pct above 0 means better than the market alone. Current version: '
+                    . ($current['id'] ?? 'none') . ". Drop or rewrite guidelines from versions that made the analysis worse.\n" . $this->json($versions)],
                 ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the tips, where they finished, and the market at analysis time when it was recorded:\n" . $this->json(array_map([$this, 'compact'], $reviews))],
+                ...$this->focusPart($focus),
                 ...$this->features->contextParts(self::FEATURE),
                 ['type' => 'text', 'text' => 'Write the updated guidelines in the JSON format described. At most ' . $config->insightsMaxGuidelines . ' guidelines.'],
             ]],
@@ -132,7 +145,7 @@ class ReviewInsightsService
         }
 
         $data = $this->decode($reply);
-        $list = $this->clean($data['guidelines'] ?? [], $config->insightsMinSupport);
+        $list = $this->clean($this->verify($data['guidelines'] ?? [], $errors, $config), $config->insightsMinSupport);
 
         if ($list === []) {
             throw new RuntimeException('The AI returned no guidelines that at least ' . $config->insightsMinSupport
@@ -142,7 +155,8 @@ class ReviewInsightsService
         $this->guidelines->insert([
             'guidelines'   => $this->json($list),
             'summary'      => mb_substr(trim(is_scalar($data['summary'] ?? null) ? (string) $data['summary'] : ''), 0, 1000),
-            'report'       => $this->json($this->report($data, $stats) + ['range' => $range]),
+            'report'       => $this->json($this->report($data, $stats) + ['range' => $range, 'errors' => $errors, 'versions' => $versions]
+                + ($focus !== [] ? ['focus' => $focus] : [])),
             'review_count' => count($reviews),
             'model'        => mb_substr($reply['model'], 0, 120),
             'tokens'       => (int) ($reply['usage']['total_tokens'] ?? 0),
@@ -163,11 +177,9 @@ class ReviewInsightsService
     public function saveManual(string $text, ?string $userId, ?string $summary = null): array
     {
         $current = $this->current();
-        $support = [];
+        $kept = []; // what an unchanged line keeps from the AI: support, tag, verified
         foreach ($current['list'] ?? [] as $g) {
-            if (isset($g['support'])) {
-                $support[$g['applies_to'] . '|' . mb_strtolower($g['text'])] = $g['support'];
-            }
+            $kept[$g['applies_to'] . '|' . mb_strtolower($g['text'])] = array_intersect_key($g, array_flip(['tag', 'direction', 'support', 'verified']));
         }
 
         $list = [];
@@ -181,8 +193,7 @@ class ReviewInsightsService
                 $line  = trim($m[2]);
             }
 
-            $list[] = ['text' => $line, 'applies_to' => $scope]
-                + (isset($support[$scope . '|' . mb_strtolower($line)]) ? ['support' => $support[$scope . '|' . mb_strtolower($line)]] : []);
+            $list[] = ['text' => $line, 'applies_to' => $scope] + ($kept[$scope . '|' . mb_strtolower($line)] ?? []);
         }
 
         $list = $this->clean($list, 0, self::MANUAL_MAX);
@@ -410,6 +421,209 @@ class ReviewInsightsService
         ];
     }
 
+    /**
+     * Error tags over the reviews, counted by the system: per tag the number of reviews showing it (a review counts
+     * once per tag), split by direction and race type, most frequent first. Reviews from before tags have none.
+     *
+     * @return array{reviews: int, tagged_reviews: int, tags: array<string, array{reviews: int, overrated: int, underrated: int, by_type: array<string, int>, not_an_error?: bool}>}
+     */
+    public function errorCounts(array $rows): array
+    {
+        $config = config('Ai');
+        $tags   = [];
+        $tagged = 0;
+
+        foreach ($rows as $row) {
+            $review = json_decode((string) ($row['review'] ?? ''), true) ?: [];
+            $errors = array_filter((array) ($review['errors'] ?? []), static fn ($e) => is_array($e) && isset($config->reviewErrorTags[$e['tag'] ?? '']));
+            $type   = (string) ($row['discipline'] ?? '');
+            $seen   = [];
+
+            if (! array_key_exists('errors', $review)) {
+                continue; // written before reviews were tagged
+            }
+            $tagged++;
+
+            foreach ($errors as $e) {
+                $tag = $e['tag'];
+                $tags[$tag] ??= ['reviews' => 0, 'overrated' => 0, 'underrated' => 0, 'by_type' => []];
+
+                if (! isset($seen[$tag])) {
+                    $tags[$tag]['reviews']++;
+                    if (isset(self::SCOPES[$type]) && $type !== 'all') {
+                        $tags[$tag]['by_type'][$type] = ($tags[$tag]['by_type'][$type] ?? 0) + 1;
+                    }
+                }
+                if (in_array($e['direction'] ?? '', ['overrated', 'underrated'], true) && ! isset($seen[$tag . '|' . $e['direction']])) {
+                    $tags[$tag][$e['direction']]++;
+                    $seen[$tag . '|' . $e['direction']] = true;
+                }
+                $seen[$tag] = true;
+            }
+        }
+
+        foreach ($config->reviewNonErrorTags as $tag) {
+            if (isset($tags[$tag])) {
+                $tags[$tag]['not_an_error'] = true;
+            }
+        }
+        uasort($tags, static fn ($a, $b) => $b['reviews'] <=> $a['reviews']);
+
+        return ['reviews' => count($rows), 'tagged_reviews' => $tagged, 'tags' => $tags];
+    }
+
+    /**
+     * Replaces the AI's support count with the system's own wherever it can: a guideline tied to an error tag, once
+     * enough reviews carry tags (Config\Ai::$insightsVerifyFrom), gets the number of tagged reviews showing that tag
+     * (in that direction, for that race type) and is marked verified. Guidelines tied to a non-error tag (luck,
+     * data_gap) are dropped. Others keep the AI's count, marked unverified.
+     */
+    public function verify(mixed $list, array $counts, \Config\Ai $config): array
+    {
+        $out    = [];
+        $active = ($counts['tagged_reviews'] ?? 0) >= $config->insightsVerifyFrom;
+
+        foreach ((array) $list as $g) {
+            if (! is_array($g)) {
+                continue;
+            }
+            $tag = is_scalar($g['tag'] ?? null) ? strtolower(trim((string) $g['tag'])) : '';
+
+            if (in_array($tag, $config->reviewNonErrorTags, true)) {
+                continue;
+            }
+            if (! isset($config->reviewErrorTags[$tag])) {
+                unset($g['tag'], $g['direction']);
+                $out[] = ['verified' => false] + $g;
+
+                continue;
+            }
+
+            $g['tag'] = $tag;
+            if ($active) {
+                $g['support']  = $this->support($counts, $tag, (string) ($g['direction'] ?? ''), (string) ($g['applies_to'] ?? 'all'));
+                $g['verified'] = true;
+            } else {
+                $g['verified'] = false;
+            }
+            $out[] = $g;
+        }
+
+        return $out;
+    }
+
+    /** Tagged reviews behind a tag: in one direction when given, for one race type unless the scope is all. */
+    private function support(array $counts, string $tag, string $direction, string $scope): int
+    {
+        $t = $counts['tags'][$tag] ?? null;
+        if ($t === null) {
+            return 0;
+        }
+
+        $n = in_array($direction, ['overrated', 'underrated'], true) ? $t[$direction] : $t['reviews'];
+
+        // a race-type guideline: no more than the reviews of that type showing the tag
+        return isset(self::SCOPES[$scope]) && $scope !== 'all' ? min($n, (int) ($t['by_type'][$scope] ?? 0)) : $n;
+    }
+
+    /**
+     * Accuracy of the analyses grouped by the guideline version attached to their prompt (race_analyses.guideline_id),
+     * newest version first, "none" last: hit and pick 1 rates, and the error (Brier) score of the final chances
+     * against the market's over races with an odds snapshot.
+     *
+     * @return array<string, array{races: int, hit_rate_pct: ?float, pick1_rate_pct: ?float, error_races: int, error_score_final: ?float, error_score_market: ?float, error_vs_market_pct: ?float}>
+     */
+    public function versionStats(array $rows): array
+    {
+        $groups = [];
+
+        foreach ($rows as $row) {
+            $review = json_decode((string) ($row['review'] ?? ''), true) ?: [];
+            $id     = (string) ($row['guideline_id'] ?? '') ?: 'none';
+            $g      = &$groups[$id];
+            $g    ??= ['races' => 0, 'hits' => 0, 'pick1' => 0, 'scored' => 0, 'final' => 0.0, 'market' => 0.0];
+
+            $g['races']++;
+            $g['hits']  += ($review['verdict'] ?? '') === 'hit' ? 1 : 0;
+            $g['pick1'] += ! empty($review['topWon']) ? 1 : 0;
+
+            if (($err = self::errorScores($row['pre_race'] ?? null, (string) ($review['winner']['number'] ?? ''))) !== null) {
+                $g['scored']++;
+                $g['final']  += $err['final'];
+                $g['market'] += $err['market'];
+            }
+            unset($g);
+        }
+
+        // ULIDs sort by time: newest version first, analyses without guidelines last
+        uksort($groups, static fn ($a, $b) => [$a === 'none', $b] <=> [$b === 'none', $a]);
+
+        $pct = static fn ($a, $b) => $b > 0 ? round($a / $b * 100) : null;
+
+        return array_map(static fn ($g) => [
+            'races'               => $g['races'],
+            'hit_rate_pct'        => $pct($g['hits'], $g['races']),
+            'pick1_rate_pct'      => $pct($g['pick1'], $g['races']),
+            'error_races'         => $g['scored'],
+            'error_score_final'   => $g['scored'] ? round($g['final'] / $g['scored'], 4) : null,
+            'error_score_market'  => $g['scored'] ? round($g['market'] / $g['scored'], 4) : null,
+            'error_vs_market_pct' => $g['scored'] && $g['market'] > 0 ? round(($g['market'] - $g['final']) / $g['market'] * 100, 1) : null,
+        ], $groups);
+    }
+
+    /**
+     * Live figures for the admin page, from every review (not only those the last report read): accuracy per
+     * guideline version, with when and how each version was made, and the error tag counts.
+     *
+     * @return array{versions: list<array>, errors: array}|null null when it can't be read (e.g. migrations not run yet)
+     */
+    public function liveReport(int $limit = 2000): ?array
+    {
+        try {
+            $rows = $this->analyses->reviewed($limit);
+        } catch (\Throwable $e) {
+            log_message('error', 'AI review report could not be read: {msg}', ['msg' => $e->getMessage()]);
+
+            return null;
+        }
+
+        $saved = [];
+        foreach ($this->guidelines->select('id, created_at, model')->findAll() as $v) {
+            $saved[$v['id']] = $v;
+        }
+
+        $currentId = $this->current()['id'] ?? null;
+        $versions  = [];
+        foreach ($this->versionStats($rows) as $id => $stats) {
+            $versions[] = ['id' => (string) $id, 'created_at' => $saved[$id]['created_at'] ?? null, 'model' => $saved[$id]['model'] ?? null,
+                'current' => $id === $currentId] + $stats;
+        }
+
+        return ['versions' => $versions, 'errors' => $this->errorCounts($rows)];
+    }
+
+    /** The guideline version id attached to race analyses now, or null (feature off, or no guidelines yet). */
+    public function currentId(): ?string
+    {
+        return $this->features->settings(self::FEATURE)['enabled'] ? ($this->current()['id'] ?? null) : null;
+    }
+
+    /** The recurring recommendations the review trigger found, as a message part (none when $focus is empty). */
+    private function focusPart(array $focus): array
+    {
+        if ($focus === []) {
+            return [];
+        }
+
+        $tags  = config('Ai')->reviewErrorTags;
+        $lines = array_map(static fn ($t, $n) => "- {$t} ({$n} reviews): the analysis " . ($tags[$t] ?? $t), array_keys($focus), $focus);
+
+        return [['type' => 'text', 'text' => "Why this update runs: since the current guidelines were saved, these kinds of recommendation came up again and again "
+            . "(categorised by a decision model, counted by the system):\n" . implode("\n", $lines)
+            . "\nThe current guidelines did not stop these mistakes. For each, add or sharpen a guideline tagged with that category, using the reviews"
+            . " to say exactly when to adjust a runner and in which direction, or explain in \"summary\" why the reviews do not support one."]];
+    }
+
     /** Changes whenever the guidelines in use change (for the analysis cache key). */
     public function fingerprint(): string
     {
@@ -451,6 +665,9 @@ class ReviewInsightsService
             'winner_missed'   => $r['winner_missed'] ?? null,
             'recommendations' => $r['recommendations'] ?? null,
             'lessons'         => $r['lessons'] ?? null,
+            'errors'          => array_map(static fn ($e) => trim($e['tag'] . ' ' . $e['direction'] . ($e['runner'] !== '' ? " #{$e['runner']}" : '') . ($e['note'] !== '' ? ": {$e['note']}" : '')),
+                array_filter((array) ($r['errors'] ?? []), 'is_array')) ?: null,
+            'guideline_version' => $row['guideline_id'] ?? null,
         ], static fn ($v) => $v !== null && $v !== '' && $v !== []);
     }
 
@@ -462,7 +679,8 @@ class ReviewInsightsService
     public function clean(mixed $list, int $minSupport = 0, ?int $max = null): array
     {
         $max ??= config('Ai')->insightsMaxGuidelines;
-        $out  = [];
+        $tags  = config('Ai')->reviewErrorTags;
+        $out   = [];
         $seen = [];
 
         foreach ((array) $list as $g) {
@@ -476,9 +694,14 @@ class ReviewInsightsService
                 continue;
             }
 
+            $tag  = is_array($g) && is_scalar($g['tag'] ?? null) && isset($tags[(string) $g['tag']]) ? (string) $g['tag'] : null;
+            $dir  = $tag !== null && in_array($g['direction'] ?? '', ['overrated', 'underrated'], true) ? $g['direction'] : null;
+
             $seen[$key] = true;
             $out[]      = ['text' => $text, 'applies_to' => isset(self::SCOPES[$scope]) ? $scope : 'all']
-                + ($support !== null ? ['support' => $support] : []);
+                + ($tag !== null ? ['tag' => $tag] : []) + ($dir !== null ? ['direction' => $dir] : [])
+                + ($support !== null ? ['support' => $support] : [])
+                + (isset($g['verified']) ? ['verified' => (bool) $g['verified']] : []);
 
             if (count($out) >= $max) {
                 break;
