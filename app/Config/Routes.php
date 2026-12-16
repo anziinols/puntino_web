@@ -23,8 +23,8 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('racing/ai-analysis/review', 'RaceAnalysis::review');
     $routes->get('analysis', 'Analysis::index');
     $routes->post('analysis/settle', 'Analysis::settle');
-    $routes->post('analysis/chat', 'Analysis::chat');
-    $routes->get('analysis/chat/races', 'Analysis::chatRaces');
+    $routes->post('chat', 'Chat::ask');
+    $routes->get('chat/races', 'Chat::races');
     $routes->get('profile', 'Profile::index');
     $routes->put('profile', 'Profile::update');
     $routes->put('profile/password', 'Profile::password');

@@ -280,14 +280,15 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             </tr></thead>
             <tbody>
             <?php foreach ($stats['recent'] as $r): ?>
+                <?php $label = \App\Libraries\ChatService::raceLabel(['race_date' => $r['date'], 'meeting' => $r['meeting'], 'race_title' => $r['race']]); ?>
                 <tr>
                     <td><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(\App\Libraries\HitRule::describe($r['score']), 'attr') ?>"><?= $r['hit'] ? 'Hit' : 'Miss' ?></span>
                         <small class="muted-cell"><?= (int) $r['score']['inTop'] ?>/<?= (int) $r['score']['places'] ?> in top <?= (int) $r['score']['places'] ?></small></td>
                     <td class="muted-cell"><?= esc(date('j M', strtotime($r['date']))) ?></td>
                     <td class="an-race"><?= esc($r['meeting'] ? $r['meeting'] . ' · ' : '') ?><?= esc($r['race']) ?>
-                        <?php if ($chatOff === null): ?><button type="button" class="an-ask" data-chat-race="<?= esc($r['id'], 'attr') ?>"
-                            data-chat-label="<?= esc(\App\Libraries\AnalysisChatService::raceLabel(['race_date' => $r['date'], 'meeting' => $r['meeting'], 'race_title' => $r['race']]), 'attr') ?>"
-                            title="Ask the chat about this race">Ask</button><?php endif; ?></td>
+                        <button type="button" class="an-ask" data-chat-race="<?= esc($r['id'], 'attr') ?>"
+                            data-chat-label="<?= esc($label, 'attr') ?>"
+                            title="Ask the chat about this race">Ask</button></td>
                     <td><span class="rc-type rc-type-<?= esc($r['discipline']) ?>"><?= esc($disc($r['discipline'])) ?></span></td>
                     <td>#<?= esc($r['winner']['number']) ?> <?= esc($r['winner']['name']) ?><?= $r['winner']['odds'] !== null ? ' <span class="muted-cell">' . $num($r['winner']['odds'], 2) . '</span>' : '' ?></td>
                     <td><?= $r['caughtBy'] ? esc(AnalysisStats::ROLES[$r['caughtBy']]) : '<span class="muted-cell">Not named</span>' ?></td>
@@ -300,55 +301,6 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     </section>
     <?php endif; ?>
 </section>
-
-<?php /* ---------- Chat about this page (public/js/analysis.js) ---------- */ ?>
-<div class="an-chat" id="anChat" data-chat-url="<?= esc(site_url('analysis/chat'), 'attr') ?>"
-     data-filters="<?= esc(json_encode($filters), 'attr') ?>">
-    <button type="button" class="an-chat-fab" id="anChatOpen" aria-expanded="false" aria-controls="anChatPanel" title="Ask about this analysis">
-        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 6.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm5 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm5 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z" transform="translate(0 1)"/></svg>
-        <span class="sr-only">Ask about this analysis</span>
-    </button>
-
-    <section class="an-chat-panel" id="anChatPanel" role="dialog" aria-label="Chat about this analysis" hidden>
-        <header class="an-chat-head">
-            <div>
-                <strong>Ask about this analysis</strong>
-                <small><?= $hasData ? (int) $stats['races'] . ' races · filters as shown' : 'No settled races for these filters' ?></small>
-            </div>
-            <button type="button" class="an-chat-icon" id="anChatClear" title="New conversation" aria-label="New conversation">↺</button>
-            <button type="button" class="an-chat-icon" id="anChatClose" title="Close" aria-label="Close chat">✕</button>
-        </header>
-
-        <div class="an-chat-log" id="anChatLog" aria-live="polite">
-            <div class="an-msg an-msg-bot">Hi! I can answer questions about the figures on this page<?= $filters['from'] || $filters['to'] || $filters['discipline'] || $filters['model'] ? ' for the filters you chose' : '' ?>. Try one of these:</div>
-            <div class="an-chat-suggest" id="anChatSuggest">
-                <button type="button">Summarise how the AI is doing</button>
-                <button type="button">Which race type has the best hit rate?</button>
-                <button type="button">Which model performs best?</button>
-                <button type="button">What do the winners it missed have in common?</button>
-            </div>
-        </div>
-
-        <?php if ($chatOff !== null): ?>
-            <p class="an-chat-off"><?= esc($chatOff) ?></p>
-        <?php else: ?>
-            <div class="an-chat-tag" id="anChatTag" hidden>
-                <span class="an-chat-chip"><span aria-hidden="true">#</span> <span id="anChatTagLabel"></span>
-                    <button type="button" id="anChatTagRemove" aria-label="Remove the tagged race" title="Remove tag">✕</button></span>
-            </div>
-            <div class="an-chat-picker" id="anChatPicker" data-races-url="<?= esc(site_url('analysis/chat/races'), 'attr') ?>" hidden>
-                <input type="search" id="anChatPickerSearch" placeholder="Search races or meetings…" aria-label="Search your saved analyses" autocomplete="off">
-                <ul id="anChatPickerList" role="listbox" aria-label="Saved analyses"></ul>
-            </div>
-            <form class="an-chat-form" id="anChatForm">
-                <button type="button" class="an-chat-tagbtn" id="anChatTagBtn" aria-expanded="false" aria-controls="anChatPicker"
-                        title="Tag a race with a saved analysis (optional)" aria-label="Tag a race">#</button>
-                <textarea id="anChatInput" rows="1" maxlength="1000" placeholder="Ask about hit rates, models, races…" aria-label="Your question" required></textarea>
-                <button type="submit" class="an-chat-send" aria-label="Send">➤</button>
-            </form>
-        <?php endif; ?>
-    </section>
-</div>
 
 <script src="<?= asset_url('public/js/analysis.js') ?>"></script>
 <?= $this->endSection() ?>

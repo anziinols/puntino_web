@@ -88,7 +88,7 @@ class OpenRouterService
     }
 
     /**
-     * @return array{content: string, model: string, usage: array, id: string}
+     * @return array{content: string, toolCalls: list<array>, finish: string, reasoning: string, model: string, usage: array, id: string}
      */
     public function chat(string $feature, array $messages, array $options = []): array
     {
@@ -107,6 +107,7 @@ class OpenRouterService
 
         return [
             'content' => (string) ($choice['message']['content'] ?? ''),
+            'toolCalls' => is_array($choice['message']['tool_calls'] ?? null) ? $choice['message']['tool_calls'] : [], // when 'tools' were sent
             'finish'  => (string) ($choice['finish_reason'] ?? ''),
             'reasoning' => (string) ($choice['message']['reasoning'] ?? ''),
             'model'   => (string) ($data['model'] ?? $model),

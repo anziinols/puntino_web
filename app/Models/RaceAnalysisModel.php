@@ -107,6 +107,33 @@ class RaceAnalysisModel extends Model
         return $q->orderBy('race_date', 'DESC')->orderBy('generated_at', 'DESC')->findAll($limit);
     }
 
+    /**
+     * The user's saved analyses for the chat's search tool, newest race first.
+     * $f: search (race or meeting), from, to (race dates), discipline (T/G/H), model, status (upcoming|resulted|reviewed).
+     */
+    public function chatSearch(string $userId, array $f, int $limit = 500): array
+    {
+        $q = $this->select('id, race_title, meeting, race_date, discipline, model, analysis, outcome, settled_at, reviewed_at')
+            ->where('user_id', $userId);
+
+        if (($f['search'] ?? '') !== '') {
+            $q->groupStart()->like('race_title', $f['search'])->orLike('meeting', $f['search'])->groupEnd();
+        }
+        foreach (['from' => 'race_date >=', 'to' => 'race_date <=', 'discipline' => 'discipline', 'model' => 'model'] as $key => $column) {
+            if (($f[$key] ?? '') !== '') {
+                $q->where($column, $f[$key]);
+            }
+        }
+        match ($f['status'] ?? '') {
+            'upcoming' => $q->where('settled_at IS NULL'),
+            'resulted' => $q->where('settled_at IS NOT NULL'),
+            'reviewed' => $q->where('reviewed_at IS NOT NULL'),
+            default    => null,
+        };
+
+        return $q->orderBy('race_date', 'DESC')->orderBy('generated_at', 'DESC')->findAll($limit);
+    }
+
     /** One of the user's saved analyses by its id, or null when it is not theirs. */
     public function chatRace(string $userId, string $id): ?array
     {

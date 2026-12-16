@@ -1,0 +1,380 @@
+<?php
+
+namespace App\Libraries;
+
+use App\Models\RaceAnalysisModel;
+use InvalidArgumentException;
+use Throwable;
+
+/**
+ * The racing data the AI chat can read, offered to the model as tools (function calling).
+ * Read-only, racing data only: the user's own saved analyses (with results and reviews), their performance stats,
+ * the racing feed (meetings, race cards, results) and the racing guidelines learnt from reviews.
+ * Users, the audit log and settings are never offered.
+ */
+class ChatTools
+{
+    /** Longest tool result passed back to the model. */
+    public const MAX_RESULT = 40000;
+
+    private const TYPES = ['thoroughbred' => 'T', 'greyhound' => 'G', 'harness' => 'H'];
+
+    public function __construct(
+        private string $userId,
+        private ?RaceAnalysisModel $analyses = null,
+        private ?RacingFeeds $feeds = null,
+    ) {
+        $this->analyses ??= new RaceAnalysisModel();
+        $this->feeds    ??= new RacingFeeds();
+    }
+
+    /** Tool definitions in the OpenAI / OpenRouter format. */
+    public static function definitions(): array
+    {
+        $date = ['type' => 'string', 'description' => 'YYYY-MM-DD'];
+        $type = ['type' => 'string', 'enum' => array_keys(self::TYPES)];
+        $tool = static fn (string $name, string $description, array $properties = [], array $required = []) => [
+            'type'     => 'function',
+            'function' => [
+                'name'        => $name,
+                'description' => $description,
+                'parameters'  => ['type' => 'object', 'properties' => (object) $properties, 'required' => $required],
+            ],
+        ];
+
+        return [
+            $tool('search_saved_analyses', 'Search the user\'s saved AI race analyses, newest race first. Each result has its id, race, '
+                . 'type, model, status, hit/miss score, pick 1 and winner. Use get_saved_analysis with an id for the full detail.', [
+                    'query'     => ['type' => 'string', 'description' => 'Words in the race name or meeting, e.g. "Flemington"'],
+                    'from'      => $date + ['description' => 'Earliest race date, YYYY-MM-DD'],
+                    'to'        => $date + ['description' => 'Latest race date, YYYY-MM-DD'],
+                    'race_type' => $type,
+                    'status'    => ['type' => 'string', 'enum' => ['any', 'upcoming', 'resulted', 'reviewed']],
+                    'result'    => ['type' => 'string', 'enum' => ['any', 'hit', 'miss']],
+                    'model'     => ['type' => 'string', 'description' => 'AI model id that made the analysis'],
+                    'limit'     => ['type' => 'integer', 'description' => 'At most 40, default 20'],
+                ]),
+            $tool('get_saved_analysis', 'One saved analysis in full: the race, the market when analysed, the analysis and tips, the result '
+                . 'with every runner\'s form, the hit score and the post-race review. A race not run yet also gets its current race card.', [
+                    'id' => ['type' => 'string', 'description' => 'The saved analysis id (26 characters) from search_saved_analyses'],
+                ], ['id']),
+            $tool('get_performance_stats', 'How the user\'s saved analyses performed (the Analysis page figures): races, hits, hit rate, '
+                . 'which tip named the winner, where each tip finished, by model and race type, and winner profiles.', [
+                    'from'      => $date,
+                    'to'        => $date,
+                    'race_type' => $type,
+                    'model'     => ['type' => 'string'],
+                ]),
+            $tool('list_meetings', 'Race meetings on a date from the racing feed, with each race\'s id, number, name, start time (UTC), '
+                . 'distance and status. Use get_race_card with a race id for runners and results.', [
+                    'date'      => $date + ['description' => 'YYYY-MM-DD, default today'],
+                    'race_type' => $type,
+                    'meeting'   => ['type' => 'string', 'description' => 'Only meetings whose name contains this'],
+                ], ['race_type']),
+            $tool('get_race_card', 'A race from the racing feed: track, conditions, every runner (form, barrier, weight, jockey/driver, '
+                . 'trainer, odds, market chance) and the result and dividends once it has run. Says if the user has a saved analysis of it.', [
+                    'race_id' => ['type' => 'string', 'description' => 'Race id from list_meetings (a UUID)'],
+                ], ['race_id']),
+            $tool('get_guidelines', 'The racing guidelines the system learnt from post-race reviews (added to every race analysis), '
+                . 'accuracy by guideline version and the mistakes reviews tagged most often.'),
+        ];
+    }
+
+    /** Runs one tool and returns its result as JSON text for the model (errors included, so the model can recover). */
+    public function run(string $name, string $arguments): string
+    {
+        $args = json_decode($arguments !== '' ? $arguments : '{}', true);
+
+        try {
+            if (! is_array($args)) {
+                throw new InvalidArgumentException('The arguments were not valid JSON.');
+            }
+            $result = match ($name) {
+                'search_saved_analyses' => $this->search($args),
+                'get_saved_analysis'    => $this->savedAnalysis($args),
+                'get_performance_stats' => $this->stats($args),
+                'list_meetings'         => $this->meetings($args),
+                'get_race_card'         => $this->raceCard($args),
+                'get_guidelines'        => $this->guidelines(),
+                default                 => throw new InvalidArgumentException("Unknown tool {$name}."),
+            };
+        } catch (InvalidArgumentException $e) {
+            $result = ['error' => $e->getMessage()];
+        } catch (Throwable $e) {
+            log_message('error', 'Chat tool {tool} failed: {msg}', ['tool' => $name, 'msg' => $e->getMessage()]);
+            $result = ['error' => 'The data could not be read: ' . mb_substr($e->getMessage(), 0, 200)];
+        }
+
+        $json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR) ?: '{}';
+
+        return strlen($json) > self::MAX_RESULT
+            ? mb_strcut($json, 0, self::MAX_RESULT) . '… [cut short: ask for less, e.g. a narrower date range or a lower limit]'
+            : $json;
+    }
+
+    // ---------------- Tools ----------------
+
+    private function search(array $a): array
+    {
+        $result = in_array($a['result'] ?? '', ['hit', 'miss'], true) ? $a['result'] : '';
+        $limit  = max(1, min(40, (int) ($a['limit'] ?? 20)));
+        $rows   = $this->analyses->chatSearch($this->userId, [
+            'search'     => self::text($a['query'] ?? '', 60),
+            'from'       => self::date($a['from'] ?? ''),
+            'to'         => self::date($a['to'] ?? ''),
+            'discipline' => self::TYPES[$a['race_type'] ?? ''] ?? '',
+            'model'      => self::text($a['model'] ?? '', 100),
+            'status'     => $result !== '' ? 'resulted' : (in_array($a['status'] ?? '', ['upcoming', 'resulted', 'reviewed'], true) ? $a['status'] : ''),
+        ]);
+
+        $out = [];
+        foreach ($rows as $row) {
+            $item = self::summary($row);
+            if ($result !== '' && ($item['result'] ?? null) !== $result) {
+                continue;
+            }
+            $out[] = $item;
+        }
+
+        return ['found' => count($out), 'shown' => min($limit, count($out)), 'analyses' => array_slice($out, 0, $limit)];
+    }
+
+    private function savedAnalysis(array $a): array
+    {
+        $id  = strtoupper(self::text($a['id'] ?? '', 26));
+        $row = preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/', $id) ? $this->analyses->chatRace($this->userId, $id) : null;
+
+        if ($row === null) {
+            throw new InvalidArgumentException('No saved analysis of this user has that id. Use search_saved_analyses to find one.');
+        }
+
+        return ChatService::raceContext($row, $this->liveCard($row));
+    }
+
+    private function stats(array $a): array
+    {
+        $filters = [
+            'from'       => self::date($a['from'] ?? ''),
+            'to'         => self::date($a['to'] ?? ''),
+            'source'     => '',
+            'discipline' => self::TYPES[$a['race_type'] ?? ''] ?? '',
+            'model'      => self::text($a['model'] ?? '', 100),
+        ];
+
+        return self::statsContext((new AnalysisStats())->build($this->analyses->settledFor($this->userId, $filters)), $filters);
+    }
+
+    private function meetings(array $a): array
+    {
+        $type = self::TYPES[$a['race_type'] ?? ''] ?? null;
+        if ($type === null) {
+            throw new InvalidArgumentException('race_type is required: thoroughbred, greyhound or harness.');
+        }
+        $date = self::date($a['date'] ?? '') ?: date('Y-m-d');
+        $name = mb_strtolower(self::text($a['meeting'] ?? '', 60));
+
+        $meetings = [];
+        foreach ($this->feeds->ladbrokesMeetings($date, $type)['meetings'] as $m) {
+            if ($name !== '' && ! str_contains(mb_strtolower($m['name']), $name)) {
+                continue;
+            }
+            $meetings[] = [
+                'meeting' => $m['name'],
+                'country' => $m['country'],
+                'track'   => $m['track'],
+                'races'   => array_map(static fn ($r) => [
+                    'id' => $r['id'], 'race' => $r['number'], 'name' => $r['name'], 'start' => $r['start'], 'm' => $r['distance'], 'status' => $r['status'],
+                ], $m['races']),
+            ];
+        }
+
+        return ['date' => $date, 'race_type' => array_search($type, self::TYPES, true), 'meetings' => $meetings];
+    }
+
+    private function raceCard(array $a): array
+    {
+        $id   = self::text($a['race_id'] ?? '', 36);
+        if (! preg_match('/^[0-9a-f-]{36}$/i', $id)) {
+            throw new InvalidArgumentException('race_id must be a race UUID from list_meetings.');
+        }
+        $race = $this->feeds->ladbrokesRace($id)['race'] ?? null;
+        if (! is_array($race) || ! is_array($race['runners'] ?? null)) {
+            throw new InvalidArgumentException('The feed has no race with that id.');
+        }
+
+        $out = (new RaceAnalysisService())->raceContext($race);
+
+        if (! empty($race['resulted'])) {
+            $finish = array_values(array_filter($race['runners'], static fn ($r) => ! empty($r['position'])));
+            usort($finish, static fn ($x, $y) => $x['position'] <=> $y['position']);
+            $out['status'] = 'resulted (' . ($race['status'] ?? 'final') . ')';
+            $out['result'] = [
+                'finish'    => array_map(static fn ($r) => array_filter([
+                    'pos' => $r['position'], 'n' => $r['number'] ?? null, 'name' => $r['name'] ?? null, 'margin' => $r['note'] ?? '',
+                ], static fn ($v) => $v !== null && $v !== ''), $finish),
+                'dividends' => $race['dividends'] ?? [],
+            ];
+        }
+
+        $saved = $this->analyses->findFor($this->userId, 'ladbrokes', $id);
+        $out['saved_analysis_id'] = $saved['id'] ?? null;
+
+        return $out;
+    }
+
+    private function guidelines(): array
+    {
+        $insights = new ReviewInsightsService();
+        $current  = $insights->current();
+        $live     = $insights->liveReport();
+
+        return [
+            'current_version' => $current === null ? null : [
+                'id'           => $current['id'],
+                'created_at'   => $current['created_at'] ?? null,
+                'from_reviews' => $current['review_count'] ?? null,
+                'summary'      => $current['summary'] ?? null,
+                'guidelines'   => array_map(static fn ($g) => array_filter([
+                    'text'       => $g['text'] ?? null,
+                    'applies_to' => $g['applies_to'] ?? null,
+                    'support'    => $g['support'] ?? null,
+                    'tag'        => $g['tag'] ?? null,
+                    'direction'  => $g['direction'] ?? null,
+                ], static fn ($v) => $v !== null && $v !== ''), $current['list']),
+            ],
+            'accuracy_by_version' => $live['versions'] ?? [],
+            'mistakes_tagged'     => $live['errors'] ?? [],
+        ];
+    }
+
+    // ---------------- Helpers ----------------
+
+    /** The current race card for a saved analysis whose race has not been settled yet, or null. */
+    public function liveCard(array $row): ?array
+    {
+        if (! empty($row['settled_at']) || ($row['source'] ?? '') !== 'ladbrokes' || empty($row['race_id'])) {
+            return null;
+        }
+
+        try {
+            $race = $this->feeds->ladbrokesRace((string) $row['race_id'])['race'] ?? null;
+
+            return is_array($race) && is_array($race['runners'] ?? null) ? (new RaceAnalysisService())->raceContext($race) : null;
+        } catch (Throwable $e) {
+            log_message('warning', 'Chat: race card not loaded: {msg}', ['msg' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /** One saved analysis as a search result line. */
+    public static function summary(array $row): array
+    {
+        $analysis = json_decode((string) ($row['analysis'] ?? ''), true) ?: [];
+        $outcome  = json_decode((string) ($row['outcome'] ?? ''), true) ?: [];
+        $pick1    = $analysis['picks'][0] ?? null;
+        $item     = [
+            'id'     => $row['id'],
+            'race'   => ChatService::raceLabel($row),
+            'type'   => AnalysisStats::DISCIPLINES[$row['discipline'] ?? ''] ?? 'Unknown',
+            'model'  => $row['model'] ?? null,
+            'status' => $row['reviewed_at'] ? 'reviewed' : ($row['settled_at'] ? 'resulted' : 'upcoming'),
+            'pick1'  => is_array($pick1) ? trim('#' . ($pick1['number'] ?? '?') . ' ' . ($pick1['name'] ?? '')) : null,
+        ];
+
+        if (($outcome['status'] ?? '') === 'resulted') {
+            $positions = [];
+            $winner    = null;
+            foreach ((array) ($outcome['runners'] ?? []) as $r) {
+                if (! is_array($r) || ! isset($r['n'])) {
+                    continue;
+                }
+                $pos = empty($r['scr']) ? ($r['pos'] ?? null) : null;
+                $positions[(string) $r['n']] = $pos;
+                if ($pos === 1) {
+                    $winner = '#' . $r['n'] . ' ' . ($r['nm'] ?? '') . (isset($r['odd']) ? ' @' . $r['odd'] : '');
+                }
+            }
+            $score          = HitRule::score(HitRule::picks($analysis), $positions);
+            $item['result'] = $score['hit'] ? 'hit' : 'miss';
+            $item['score']  = $score['inTop'] . '/' . $score['places'] . ' picks in the top ' . $score['places'];
+            $item['winner'] = $winner;
+        } elseif (! empty($row['settled_at'])) {
+            $item['status'] = (string) ($outcome['status'] ?? '') ?: 'no result';
+        }
+
+        return array_filter($item, static fn ($v) => $v !== null);
+    }
+
+    /** The Analysis page figures, trimmed for the model; with $maxRaces > 0 also the newest races. */
+    public static function statsContext(array $stats, array $filters, int $maxRaces = 0): array
+    {
+        $rate   = static fn (int $part, int $total) => $total > 0 ? round(100 * $part / $total, 1) : null;
+        $groups = static function (array $rows) use ($rate): array {
+            $out = [];
+            foreach ($rows as $key => $g) {
+                $out[$key] = ['races' => $g['races'], 'hits' => $g['hits'], 'hit_rate' => $rate($g['hits'], $g['races']), 'pick1_won' => $g['topWon']];
+            }
+
+            return $out;
+        };
+        $types  = array_map(static fn ($d) => AnalysisStats::DISCIPLINES[$d] ?? 'Unknown', array_keys($stats['byDiscipline']));
+        $roles  = static fn (array $keys) => array_map(static fn ($k) => AnalysisStats::ROLES[$k] ?? $k, $keys);
+
+        $out = [
+            'filters'  => array_filter($filters),
+            'hit_rule' => 'HIT = at least half of the picks finished within the first N places, N = number of picks; value and roughie do not count.',
+            'summary'  => [
+                'races'            => $stats['races'],
+                'hits'             => $stats['hits'],
+                'misses'           => $stats['misses'],
+                'hit_rate'         => $rate($stats['hits'], $stats['races']),
+                'pick1_won'        => $stats['topWon'],
+                'winner_named'     => $stats['named'],
+                'winner_not_named' => $stats['notNamed'],
+                'excluded_abandoned'   => $stats['abandoned'],
+                'excluded_unavailable' => $stats['unavailable'],
+            ],
+            'winner_named_by'          => array_combine($roles(array_keys($stats['caughtBy'])), $stats['caughtBy']),
+            'where_each_call_finished' => array_combine(
+                $roles(array_keys($stats['tally'])),
+                array_map(static fn ($t) => array_combine(array_map(static fn ($b) => AnalysisStats::BUCKETS[$b], array_keys($t)), $t), $stats['tally']),
+            ),
+            'by_model'        => $groups($stats['byModel']),
+            'by_race_type'    => array_combine($types, array_values($groups($stats['byDiscipline']))),
+            'winner_profiles' => [
+                'note' => 'Averages over winners the AI named ("named") and winners it did not name ("not_named"), by race type.',
+                'data' => array_combine(
+                    array_map(static fn ($k) => $k === 'all' ? 'All' : (AnalysisStats::DISCIPLINES[$k] ?? 'Unknown'), array_keys($stats['profiles'])),
+                    array_map(static fn ($p) => ['named' => $p['hit'], 'not_named' => $p['miss']], $stats['profiles']),
+                ),
+            ],
+        ];
+
+        if ($maxRaces > 0) {
+            $out['races'] = array_map(static fn (array $r) => [
+                'id'     => $r['id'] ?? null,
+                'date'   => $r['date'],
+                'race'   => trim(($r['meeting'] ? $r['meeting'] . ' · ' : '') . $r['race']),
+                'result' => ($r['hit'] ? 'hit' : 'miss') . ' ' . $r['score']['inTop'] . '/' . $r['score']['places'],
+                'winner' => '#' . $r['winner']['number'] . ' ' . $r['winner']['name'],
+                'named_as' => $r['caughtBy'] !== null ? (AnalysisStats::ROLES[$r['caughtBy']] ?? $r['caughtBy']) : null,
+                'model'  => $r['model'],
+            ], array_slice($stats['recent'], 0, $maxRaces));
+        }
+
+        return $out;
+    }
+
+    private static function text($v, int $max): string
+    {
+        return is_scalar($v) ? mb_substr(trim((string) $v), 0, $max) : '';
+    }
+
+    private static function date($v): string
+    {
+        $v = self::text($v, 10);
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) ? $v : '';
+    }
+}

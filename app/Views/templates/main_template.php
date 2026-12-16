@@ -85,6 +85,7 @@ $signedIn = (bool) session()->get('user_id');
     </div>
 
 <?php if ($signedIn): ?>
+    <?= $this->include('templates/chat_widget') ?>
     <script>
         // Mobile: slide the sidebar in and out.
         (() => {
