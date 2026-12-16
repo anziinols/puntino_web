@@ -206,6 +206,10 @@ class RaceAnalysisModel extends Model
 
         $rows = $this->select('id, race_title, race_date')->where('user_id', $userId)->whereIn('id', $ids)->findAll();
         if ($rows !== []) {
+            // Their race profiles go too (the foreign key cascades; deleted here as well in case it is missing)
+            if ($this->db->tableExists('race_profiles')) {
+                $this->db->table('race_profiles')->whereIn('race_analysis_id', array_column($rows, 'id'))->delete();
+            }
             $this->builder()->where('user_id', $userId)->whereIn('id', array_column($rows, 'id'))->delete();
         }
 

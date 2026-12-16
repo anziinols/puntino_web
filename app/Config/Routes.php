@@ -24,6 +24,7 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('analysis', 'Analysis::index');
     $routes->post('analysis/settle', 'Analysis::settle');
     $routes->post('analysis/delete', 'Analysis::delete');
+    $routes->get('winner-profiles', 'WinnerProfiles::index');
     $routes->get('saved-races', 'SavedRaces::index');
     $routes->post('saved-races/delete', 'SavedRaces::delete');
     $routes->post('chat', 'Chat::ask');

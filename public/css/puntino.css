@@ -1860,3 +1860,41 @@ button.is-busy::before {
 .sr-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
 .sr-pager a { color: var(--gold-light); text-decoration: none; }
 .sr-pager a:hover { text-decoration: underline; }
+
+/* Form guide review: race and winner profiles */
+.fg-profiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 14px 0; }
+.fg-profile { border: 1px solid var(--border, rgba(255, 255, 255, .1)); border-radius: 10px; padding: 12px 14px; background: rgba(255, 255, 255, .02); }
+.fg-profile h4 { margin: 0 0 6px; font-size: .95rem; color: var(--gold-light); }
+.fg-profile p { margin: 0 0 8px; }
+.fg-profile-facts { margin: 0; padding-left: 18px; font-size: .9rem; }
+.fg-profile-facts li { margin: 2px 0; }
+.fg-traits { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fg-trait { font-size: .8rem; padding: 2px 8px; border-radius: 999px; background: rgba(233, 185, 73, .14); color: var(--gold-light); }
+.fg-trait small { opacity: .75; }
+.fg-profile-cmp { grid-column: 1 / -1; margin: 0; font-size: .85rem; }
+
+/* Winner profiles page (Racing → Winner profiles) */
+.wp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.wp-bar { display: inline-block; width: 90px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); vertical-align: middle; overflow: hidden; }
+.wp-bar > span { display: block; height: 100%; background: var(--gold-light); }
+.wp-types td { vertical-align: top; }
+
+/* AI analysis: why each pick sits where it does, its advantages and risks, and the references it cited */
+.ai-rank-why { margin: 2px 0 4px; font-size: .82rem; color: var(--text-muted); }
+.ai-points { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 14px; margin-top: 6px; }
+.ai-points h5 { margin: 0 0 2px; font-family: 'Outfit', system-ui, sans-serif; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+.ai-points ul { margin: 0; padding-left: 18px; font-size: .86rem; }
+.ai-pros h5 { color: #86EFAC; }
+.ai-cons h5 { color: #FCA5A5; }
+.ai-refs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; }
+.ai-ref { display: inline-block; font-size: .72rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; cursor: help;
+    background: rgba(255, 255, 255, .08); color: var(--text-muted); }
+.ai-ref-guideline { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
+.ai-ref-case { background: rgba(56, 189, 248, .16); color: #BAE6FD; }
+.ai-ref-profiles { background: rgba(167, 139, 250, .18); color: #DDD6FE; }
+.ai-references li, .ai-rv-refs li { margin-bottom: 6px; }
+.ai-rv-refs p { margin: 2px 0 0; font-size: .86rem; }
+.an-group span.ai-pros { color: #86EFAC; }
+.an-group span.ai-cons { color: #FCA5A5; }
+.wp-up { color: #86EFAC; font-weight: 600; }
+.wp-down { color: #FCA5A5; font-weight: 600; }
