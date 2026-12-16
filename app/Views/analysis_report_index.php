@@ -101,12 +101,12 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         <div class="an-tile">
             <span class="an-tile-label"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</span>
             <span class="an-tile-value"><?= number_format($stats['hits']) ?></span>
-            <span class="an-tile-note">AI named the winner</span>
+            <span class="an-tile-note">half the picks or more in the top places</span>
         </div>
         <div class="an-tile">
             <span class="an-tile-label"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</span>
             <span class="an-tile-value"><?= number_format($stats['misses']) ?></span>
-            <span class="an-tile-note">winner not in the analysis</span>
+            <span class="an-tile-note">fewer picks than that placed</span>
         </div>
         <div class="an-tile an-tile-rate">
             <span class="an-tile-label">Hit rate</span>
@@ -119,6 +119,101 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             <span class="an-tile-note"><?= $stats['topWon'] ?> of <?= $stats['races'] ?> races</span>
         </div>
     </div>
+
+    <?php /* ---------- The AI against the market alone ---------- */
+    $mk = $stats['market']; ?>
+    <section class="an-card" id="vsMarket">
+        <h2 class="an-h">AI against the market</h2>
+        <p class="an-sub">The same hit rule applied to the market alone: its shortest-priced runners taken as the picks, as many as the AI picked.
+            The AI adds value only when it beats these. <?= $mk['races'] && $mk['preRace'] < $mk['races']
+                ? ($mk['races'] - $mk['preRace']) . ' race' . ($mk['races'] - $mk['preRace'] === 1 ? '' : 's') . ' had no saved pre-race odds and use the final odds instead.'
+                : 'Prices are the ones the AI saw when it made the analysis.' ?></p>
+        <?php if (! $mk['races']): ?>
+            <p class="muted-cell">No race in this view has odds to compare with.</p>
+        <?php else: ?>
+        <div class="table-wrap"><table class="table an-group">
+            <thead><tr><th></th><th class="num">Races</th><th>Hit rate</th><th>Winner picked first</th></tr></thead>
+            <tbody>
+                <tr>
+                    <th scope="row" class="an-name">AI analysis</th>
+                    <td class="num"><?= $mk['races'] ?></td>
+                    <td><?= $bar($rate($mk['aiHits'], $mk['races'])) ?></td>
+                    <td><?= $bar($rate($mk['aiTopWon'], $mk['races'])) ?></td>
+                </tr>
+                <tr>
+                    <th scope="row" class="an-name">Market only <small class="muted-cell">(shortest prices)</small></th>
+                    <td class="num"><?= $mk['races'] ?></td>
+                    <td><?= $bar($rate($mk['hits'], $mk['races']), 'miss') ?></td>
+                    <td><?= $bar($rate($mk['favWon'], $mk['races']), 'miss') ?></td>
+                </tr>
+            </tbody>
+        </table></div>
+        <p class="an-sub"><?php
+            $diff = $mk['aiHits'] - $mk['hits'];
+            echo $diff === 0 ? 'Same hit rate as the market alone: the AI picks have not added anything yet.'
+                : ($diff > 0 ? "The AI had {$diff} more hit" . ($diff === 1 ? '' : 's') . ' than the market alone.'
+                    : 'The market alone had ' . -$diff . ' more hit' . ($diff === -1 ? '' : 's') . ' than the AI.');
+            echo $mk['races'] < 30 ? ' Fewer than 30 races: treat the difference as noise for now.' : ''; ?></p>
+        <?php endif; ?>
+    </section>
+
+    <?php /* ---------- With and without case notes from past reviews ---------- */
+    $lw = $stats['learning']['with'];
+    $lo = $stats['learning']['without']; ?>
+    <section class="an-card" id="pastLessons">
+        <h2 class="an-h">With and without past-race lessons</h2>
+        <p class="an-sub">Analyses that were given the reviews of similar past races (case notes) against analyses made without them.
+            Analyses made before case notes existed count as "without", so early on this partly compares older analyses with newer ones.</p>
+        <div class="table-wrap"><table class="table an-group">
+            <thead><tr><th></th><th class="num">Analyses</th><th>Hit rate</th><th class="num">Top pick won</th></tr></thead>
+            <tbody>
+            <?php foreach (['With case notes' => $lw, 'Without' => $lo] as $label => $l): ?>
+                <tr>
+                    <th scope="row" class="an-name"><?= $label ?></th>
+                    <td class="num"><?= $l['races'] ?></td>
+                    <td><?= $bar($rate($l['hits'], $l['races'])) ?></td>
+                    <td class="num"><?= $pct($rate($l['topWon'], $l['races'])) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+        <?php if ($lw['races'] < 20 || $lo['races'] < 20): ?>
+            <p class="an-sub">Fewer than 20 analyses on one side: too few to tell whether the lessons help yet.</p>
+        <?php endif; ?>
+    </section>
+
+    <?php /* ---------- What the analyses cited, and how those races went ---------- */ ?>
+    <section class="an-card" id="references">
+        <h2 class="an-h">Guidelines and past races the AI relied on</h2>
+        <p class="an-sub">Each house guideline, past race review or winner profile the analyses cited for their ratings: how often,
+            the hit rate of those analyses, how often the picks that cited it finished in the top places, and what the post-race
+            reviews said it did. A guideline that keeps hurting is one to drop.</p>
+        <?php if ($stats['references'] === []): ?>
+            <p class="muted-cell">No analysis in this view cited any yet: only analyses made from now on record what they relied on.</p>
+        <?php else: ?>
+        <div class="table-wrap"><table class="table an-group">
+            <thead><tr>
+                <th>Reference</th><th class="num">Analyses</th><th>Hit rate</th>
+                <th class="num" title="Picks that cited it, and the share that finished within as many places as there were picks">Picks placed</th>
+                <th class="num" title="Post-race review verdicts: helped / hurt / no effect">Review says</th>
+            </tr></thead>
+            <tbody>
+            <?php foreach ($stats['references'] as $r): ?>
+                <tr>
+                    <th scope="row" class="an-name"><span class="ai-ref ai-ref-<?= esc($r['kind'], 'attr') ?>"><?= esc(['guideline' => 'Guideline', 'case' => 'Past races', 'profiles' => 'Profiles'][$r['kind']] ?? 'Other') ?></span>
+                        <?= esc($r['label']) ?></th>
+                    <td class="num"><?= $r['analyses'] ?></td>
+                    <td><?= $bar($rate($r['hits'], $r['analyses'])) ?></td>
+                    <td class="num"><?= $r['picks'] ? $r['picksPlaced'] . ' of ' . $r['picks'] . ' (' . $pct($rate($r['picksPlaced'], $r['picks'])) . ')' : '—' ?></td>
+                    <td class="num"><?= $r['helped'] + $r['hurt'] + $r['noEffect']
+                        ? '<span class="ai-pros">' . $r['helped'] . ' helped</span> · <span class="ai-cons">' . $r['hurt'] . ' hurt</span> · ' . $r['noEffect'] . ' no effect'
+                        : '<span class="muted-cell">not reviewed</span>' ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+        <?php endif; ?>
+    </section>
 
     <?php /* ---------- Which call named the winner ---------- */ ?>
     <section class="an-card">
@@ -182,7 +277,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <th><?= $col ?></th><th class="num">Analyses</th>
                 <th class="num"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</th>
                 <th class="num"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</th>
-                <th>Hit rate</th><th class="num">Top pick won</th><th class="num" title="Median odds of the race winners">Winner odds</th>
+                <th>Hit rate</th><th class="num" title="Hit rate of the market alone: its shortest-priced runners as the picks">Market hit rate</th><th class="num">Top pick won</th><th class="num" title="Median odds of the race winners">Winner odds</th>
             </tr></thead>
             <tbody>
             <?php foreach ($stats[$group] as $key => $g): ?>
@@ -192,6 +287,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                     <td class="num"><?= $g['hits'] ?></td>
                     <td class="num"><?= $g['misses'] ?></td>
                     <td><?= $bar($rate($g['hits'], $g['races'])) ?></td>
+                    <td class="num"><?= $pct($rate($g['mktHits'], $g['mktRaces'])) ?></td>
                     <td class="num"><?= $pct($rate($g['topWon'], $g['races'])) ?></td>
                     <td class="num"><?= $num($g['odds'], 2) ?></td>
                 </tr>

@@ -2,6 +2,7 @@
 
 namespace App\Libraries;
 
+use App\Models\RaceProfileModel;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -38,9 +39,11 @@ class RaceAnalysisService
         {
           "summary": "2-4 sentences: race shape, likely pace, key factors",
           "ratings": [
-            {"number": 0, "name": "", "adjust": 0, "confidence": "high|medium|low", "reason": "1-2 sentences: the evidence in the data for this rating"}
+            {"number": 0, "name": "", "adjust": 0, "confidence": "high|medium|low", "reason": "1-2 sentences: the evidence in the data for this rating",
+             "advantages": ["short point in its favour"], "risks": ["short point against it"], "refs": ["G1", "C2", "P"]}
           ],
-          "roughie": {"number": 0, "name": "", "reason": ""},
+          "roughie": {"number": 0, "name": "", "reason": "", "advantages": [], "risks": [], "refs": []},
+          "references": [{"ref": "G1", "how": "one sentence: what it made you do in this race"}],
           "avoid": [{"number": 0, "name": "", "reason": ""}],
           "bets": ["short suggested bets, e.g. \"#4 place\", \"4-7-2 trifecta box\""],
           "warnings": ["data gaps or risks, e.g. wet track, first-up runners, missing form"]
@@ -54,6 +57,11 @@ class RaceAnalysisService
           weight, jockey or driver, trainer, pace).
         The system turns the ratings into final win chances, ranks the picks from them and names a value bet only where the
         price beats the final chance: do not rank picks or name a value runner yourself.
+        Every rated runner (and the roughie) gets 1-3 "advantages" and 1-3 "risks": short, specific points from the data (form,
+        barrier, pace, market move, track, distance, weight, jockey or driver, class), so a reviewer can check them after the race.
+        "refs": the ids of what shaped that rating, only from those given: house guidelines (G1, G2…), case notes from past race
+        reviews (C1, C2…) and the winner profiles of past races like this one (P). Empty when none did. Never invent an id.
+        "references": one entry per id you cited anywhere, saying how it changed your ratings in this race; empty when none.
         "roughie" is a longer-priced runner with a real case for a place; it may be null. Suggest win bets only on runners you
         adjusted upward; otherwise prefer place or exotic bets.
         Use runner numbers and names exactly as given. Only include runners that are in the field and not scratched.
@@ -122,7 +130,26 @@ class RaceAnalysisService
             throw new InvalidArgumentException(self::NO_ODDS);
         }
 
-        $context   = $this->raceContext($race);
+        $context = $this->raceContext($race);
+
+        // Each runner's own profile (type and traits), and how it matches the winners of past races like this one
+        $profileModel = new RaceProfileModel();
+        try {
+            $matches = $profileModel->runnerMatches($race, $raceId);
+        } catch (\Throwable $e) {
+            log_message('error', 'AI race analysis: runner profiles failed: {msg}', ['msg' => $e->getMessage()]);
+            $matches = [];
+        }
+        foreach ($context['runners'] ?? [] as $i => $r) {
+            $m = $matches[(string) ($r['number'] ?? '')] ?? null;
+            if ($m !== null) {
+                $context['runners'][$i]['profile'] = $m['profile'];
+                if ($m['match'] !== '') {
+                    $context['runners'][$i]['profile_match'] = $m['match'];
+                }
+            }
+        }
+
         $userParts = [
             ['type' => 'text', 'text' => "Race data (Ladbrokes), as shown on the form guide:\n"
                 . json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)],
@@ -130,10 +157,39 @@ class RaceAnalysisService
             ['type' => 'text', 'text' => 'Analyse this race and give your tips in the JSON format described.'],
         ];
 
-        // Guidelines learned from post-race reviews (System → AI → Learnings from reviews)
+        // What won past races like this one (race and winner profiles made by post-race reviews)
+        $profiles = $profileModel->promptBlock($race, $raceId);
+        if ($profiles !== '') {
+            array_splice($userParts, 1, 0, [['type' => 'text', 'text' => "Winner profiles (cite as P):\n" . $profiles
+                . "\nEach runner in the race data has a \"profile\" (its type and traits, worked out the same way as these winners') and, where it"
+                . ' has one, a "profile_match": the traits that won clearly more or less often than chance in these races. Use a match in that'
+                . ' runner\'s advantages or risks and cite P. The samples are small: it must not override clear evidence in the form, the market'
+                . ' or the speed map, and a trait about as common in winners as in the field is no reason to move a runner.']]);
+        }
+
+        // Case notes: the reviews of the past races most like this one, with their single-race lessons (weaker evidence)
+        $cases = (new PastCases())->forRace($race, $raceId);
+        if ($cases['text'] !== '') {
+            array_splice($userParts, count($userParts) - 1, 0, [['type' => 'text', 'text' => $cases['text'] . "\n" . PastCases::PROMPT]]);
+        }
+
+        // Guidelines learned from post-race reviews (System → AI → Learnings from reviews), for this race type and distance
         $insights    = new ReviewInsightsService();
-        $guidelines  = $insights->promptBlock((string) ($race['discipline'] ?? ''));
+        $band        = RaceProfiler::preRaceKey($race)['distance_band'];
+        $guidelines  = $insights->promptBlock((string) ($race['discipline'] ?? ''), $band);
         $guidelineId = $guidelines !== '' ? $insights->currentId() : null; // saved with the analysis: accuracy per version
+
+        // What the analysis may cite: G1… guidelines, C1… case notes, P the winner profiles
+        $sources = [];
+        foreach ($insights->applied((string) ($race['discipline'] ?? ''), $band) as $ref => $text) {
+            $sources[$ref] = ['kind' => 'guideline', 'text' => $text];
+        }
+        foreach ($cases['refs'] as $ref => $c) {
+            $sources[$ref] = ['kind' => 'case', 'text' => $c['label'], 'analysis_id' => $c['id']];
+        }
+        if ($profiles !== '') {
+            $sources['P'] = ['kind' => 'profiles', 'text' => 'Winner profiles of past races like this one'];
+        }
 
         $config = config('Ai');
         $format = str_replace('{max}', (string) max(0, $config->raceAnalysisMaxAdjust), self::OUTPUT_FORMAT);
@@ -144,10 +200,10 @@ class RaceAnalysisService
         ], $this->options());
 
         $data   = $this->decode($reply);
-        $rating = $this->rate($data, $race['runners'], $config);
+        $rating = $this->rate($data, $race['runners'], $config, array_keys($sources));
 
         $result = [
-            'analysis'    => $this->clean($data, $race['runners'], $rating),
+            'analysis'    => $this->clean($data, $race['runners'], $rating, $sources),
             'model'       => $reply['model'],
             'tokens'      => (int) ($reply['usage']['total_tokens'] ?? 0),
             'cost'        => isset($reply['usage']['cost']) ? (float) $reply['usage']['cost'] : null,
@@ -157,6 +213,7 @@ class RaceAnalysisService
             'meeting'     => (string) ($race['meeting'] ?? ''),
             'preRace'     => $this->preRace($race, $rating),
             'guidelineId' => $guidelineId,
+            'caseIds'     => $cases['ids'],
         ];
 
         cache()->save($cacheKey, $result, self::CACHE_TTL);
@@ -270,7 +327,7 @@ class RaceAnalysisService
      *
      * @return array{baseline: string, picks: list<array>, value: ?array, chances: array<string, float>, market: array<string, float>, adjust: array<string, int>}
      */
-    public function rate(array $data, array $runners, \Config\Ai $config): array
+    public function rate(array $data, array $runners, \Config\Ai $config, ?array $refs = null): array
     {
         $market = MarketOdds::chances($runners);
         if ($market === null) {
@@ -295,7 +352,7 @@ class RaceAnalysisService
                 'adjust'     => is_numeric($x['adjust'] ?? null) ? (float) $x['adjust'] : null,
                 'confidence' => in_array($confidence, ['high', 'medium', 'low'], true) ? $confidence : '',
                 'reason'     => self::text($x['reason'] ?? ''),
-            ];
+            ] + self::points($x, $refs);
         }
 
         if ($ratings === []) {
@@ -337,10 +394,19 @@ class RaceAnalysisService
                 'chance'     => $pct($p[$n]),
                 'market_pct' => $pct($market[$n] ?? null),
                 'adjust'     => $adjust[$n] ?? null,
+                'advantages' => $x['advantages'] ?? [],
+                'risks'      => $x['risks'] ?? [],
+                'refs'       => $x['refs'] ?? [],
             ];
         };
 
         $picks = array_map($entry, array_slice($order, 0, count($field) >= 8 ? 4 : 3));
+
+        // Why each pick sits where it does: the system ranks on the final chances, so say so with the neighbours
+        foreach ($picks as $i => &$pick) {
+            $pick['rank_reason'] = self::rankReason($i, $order, $p, $market, $adjust, $field);
+        }
+        unset($pick);
 
         $value = null;
         $best  = $config->valueMinEdge;
@@ -375,8 +441,99 @@ class RaceAnalysisService
         ];
     }
 
+    /**
+     * The advantages, risks and cited references of one rated runner, cleaned: up to 3 short points each, and refs
+     * only from $refs (the ids the prompt offered; null = any id shaped like G1, C1 or P).
+     *
+     * @return array{advantages: list<string>, risks: list<string>, refs: list<string>}
+     */
+    public static function points(mixed $x, ?array $refs = null): array
+    {
+        $x    = is_array($x) ? $x : [];
+        $list = static fn ($v) => array_values(array_filter(array_map(static fn ($s) => self::text($s, 200), array_slice((array) $v, 0, 3))));
+
+        $cited = [];
+        foreach ((array) ($x['refs'] ?? []) as $r) {
+            $r = strtoupper(self::text($r, 6));
+            if (($refs === null ? preg_match('/^(?:[GC]\d{1,2}|P)$/', $r) : in_array($r, $refs, true)) && ! in_array($r, $cited, true)) {
+                $cited[] = $r;
+            }
+        }
+
+        return ['advantages' => $list($x['advantages'] ?? []), 'risks' => $list($x['risks'] ?? []), 'refs' => $cited];
+    }
+
+    /**
+     * "Ranked 2nd: final win chance 24% (market 20%, AI +4). Behind #3 (30%), ahead of #5 (18%)."
+     *
+     * @param list<string>          $order runner numbers, highest final chance first
+     * @param array<string, float>  $p     final chances (0-1)
+     * @param array<string, float>  $market market chances (0-1)
+     * @param array<string, int>    $adjust the AI's adjustments, in points
+     */
+    public static function rankReason(int $i, array $order, array $p, array $market, array $adjust, array $field): string
+    {
+        $pct  = static fn (float $v) => (int) round($v * 100) . '%';
+        $n    = $order[$i];
+        $name = static fn (string $k) => '#' . $k . (isset($field[$k]['name']) ? ' ' . $field[$k]['name'] : '');
+        $adj  = $adjust[$n] ?? 0;
+
+        $text = 'Ranked ' . (['1st', '2nd', '3rd', '4th'][$i] ?? ($i + 1) . 'th') . ': final win chance ' . $pct($p[$n])
+            . (isset($market[$n]) ? ' (market ' . $pct($market[$n]) . ($adj !== 0 ? ', AI ' . ($adj > 0 ? '+' : '') . $adj : ', not adjusted') . ')' : ' (no price)') . '.';
+
+        $near = [];
+        if ($i > 0) {
+            $near[] = 'behind ' . $name($order[$i - 1]) . ' (' . $pct($p[$order[$i - 1]]) . ')';
+        }
+        if (isset($order[$i + 1])) {
+            $next   = $order[$i + 1];
+            $near[] = 'ahead of ' . $name($next) . ' (' . $pct($p[$next]) . ')';
+        }
+
+        return $text . ($near !== [] ? ' ' . ucfirst(implode(', ', $near)) . '.' : '');
+    }
+
+    /**
+     * The guidelines, case notes and winner profiles the analysis cited, in the order offered (G…, C…, P): what each
+     * is, how the AI says it used it, and which tipped runners cite it. Only ids that were offered and cited.
+     *
+     * @param array<string, array{kind: string, text: string, analysis_id?: string}> $sources what the prompt offered, by id
+     * @param list<?array>                                                           $tips    picks, value and roughie
+     *
+     * @return list<array{ref: string, kind: string, text: string, how: string, runners: list<string>, analysis_id?: string}>
+     */
+    public static function references(mixed $listed, array $sources, array $tips): array
+    {
+        $how = [];
+        foreach ((array) $listed as $r) {
+            $id = is_array($r) ? strtoupper(self::text($r['ref'] ?? '', 6)) : '';
+            if (isset($sources[$id]) && ! isset($how[$id])) {
+                $how[$id] = self::text($r['how'] ?? '', 300);
+            }
+        }
+
+        $runners = [];
+        foreach ($tips as $t) {
+            foreach (is_array($t) ? ($t['refs'] ?? []) : [] as $id) {
+                if (! in_array((string) $t['number'], $runners[$id] ?? [], true)) {
+                    $runners[$id][] = (string) $t['number'];
+                }
+            }
+        }
+
+        $out = [];
+        foreach ($sources as $id => $s) {
+            if (isset($how[$id]) || isset($runners[$id])) {
+                $out[] = ['ref' => (string) $id, 'kind' => $s['kind'], 'text' => $s['text'], 'how' => $how[$id] ?? '', 'runners' => $runners[$id] ?? []]
+                    + (isset($s['analysis_id']) ? ['analysis_id' => $s['analysis_id']] : []);
+            }
+        }
+
+        return $out;
+    }
+
     /** Never trust the model: keep known keys, plain strings, and only runners that are in the field. */
-    private function clean(array $data, array $runners, array $rating): array
+    private function clean(array $data, array $runners, array $rating, array $sources = []): array
     {
         $field = [];
 
@@ -400,14 +557,20 @@ class RaceAnalysisService
             return ['number' => $number, 'name' => $field[$number], 'reason' => self::text($item['reason'] ?? '')];
         };
 
-        $list = static fn ($v, int $max) => array_values(array_filter(array_map(static fn ($s) => self::text($s, 300), array_slice((array) $v, 0, $max))));
+        $list    = static fn ($v, int $max) => array_values(array_filter(array_map(static fn ($s) => self::text($s, 300), array_slice((array) $v, 0, $max))));
+        $refKeys = array_keys($sources);
+        $roughie = $runner($data['roughie'] ?? null);
+        if ($roughie !== null) {
+            $roughie += self::points($data['roughie'], $refKeys);
+        }
 
         return [
             'summary'  => self::text($data['summary'] ?? '', 1200),
             'baseline' => $rating['baseline'],
             'picks'    => $rating['picks'],
             'value'    => $rating['value'],
-            'roughie'  => $runner($data['roughie'] ?? null),
+            'roughie'  => $roughie,
+            'references' => self::references($data['references'] ?? [], $sources, [...$rating['picks'], $rating['value'], $roughie]),
             // the system ranks the picks, so the AI's avoid list can name one of them: reviews flagged that contradiction
             'avoid'    => array_values(array_filter(array_map($runner, array_slice((array) ($data['avoid'] ?? []), 0, 4)),
                 static fn ($x) => $x !== null && ! in_array($x['number'], array_column($rating['picks'], 'number'), true))),

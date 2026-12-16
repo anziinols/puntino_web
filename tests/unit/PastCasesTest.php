@@ -1,0 +1,110 @@
+<?php
+
+use App\Libraries\AnalysisStats;
+use App\Libraries\PastCases;
+use CodeIgniter\Test\CIUnitTestCase;
+
+/**
+ * @internal
+ */
+final class PastCasesTest extends CIUnitTestCase
+{
+    private const NOW = ['band' => 'middle (351-450m)', 'meeting' => 'ballarat', 'track' => 'good', 'start' => '', 'class' => 'grade 5', 'size' => 8];
+
+    private static function row(array $over = [], array $race = []): array
+    {
+        return $over + [
+            'race_id' => 'R1', 'race_date' => '2026-12-15', 'meeting' => 'Ballarat', 'race_title' => 'Race 4',
+            'distance_band' => 'middle (351-450m)', 'track' => 'good', 'race_class' => 'grade 5', 'field_size' => 8,
+            'profile' => json_encode(['race' => $race + ['distance_m' => 390, 'track' => 'good', 'field_size' => 8, 'pace' => 'hot'],
+                'winner' => ['number' => '7', 'name' => 'Fast Dog', 'odds' => 6.5, 'type_label' => 'Fancied · on-pace · in form', 'barrier' => 7]]),
+            'analysis' => json_encode(['picks' => [['number' => '1', 'name' => 'Inside Dog'], ['number' => '7', 'name' => 'Fast Dog'], ['number' => '3', 'name' => 'Third']],
+                'roughie' => ['number' => '5']]),
+            'review' => json_encode(['positions' => ['1' => 4, '7' => 1, '3' => 2, '5' => 0], 'winner' => ['number' => '7', 'name' => 'Fast Dog', 'odds' => 6.5],
+                'went_wrong' => 'Rated the inside box too highly.', 'lessons' => ['Wide boxes with early speed suit 390m at Ballarat.', 'Respect firmers.']]),
+        ];
+    }
+
+    public function testSimilarityNeedsTheSameBandOrCourse(): void
+    {
+        [$score, $why] = PastCases::similarity(self::NOW, self::row());
+        $this->assertSame(4 + 3 + 2 + 1 + 1, $score); // band, course, track, class, field size (no start given)
+        $this->assertSame(['same distance band', 'same course', 'same track rating', 'same class', 'similar field size'], $why);
+
+        // another course and another band: not a case at all, however alike otherwise
+        [$score] = PastCases::similarity(self::NOW, self::row(['meeting' => 'Sale', 'distance_band' => 'short (to 350m)']));
+        $this->assertSame(0, $score);
+
+        // the same course at another distance still counts, below a same-band race
+        [$course] = PastCases::similarity(self::NOW, self::row(['distance_band' => 'short (to 350m)']));
+        [$band]   = PastCases::similarity(self::NOW, self::row(['meeting' => 'Sale']));
+        $this->assertGreaterThan(0, $course);
+        $this->assertGreaterThan($course, $band);
+    }
+
+    public function testNoteSaysWhatWasTippedHowItWentAndTheLessons(): void
+    {
+        $note = PastCases::note(2, self::row(), ['same distance band']);
+
+        $this->assertStringContainsString('Case C2: 2026-12-15 Ballarat – Race 4 (390m, good, 8 runners, hot pace). Match: same distance band.', $note);
+        $this->assertStringContainsString('pick 1 #1 Inside Dog → 4th; pick 2 #7 Fast Dog → won; pick 3 #3 Third → 2nd; roughie #5 → unplaced.', $note);
+        $this->assertStringContainsString('HIT: 2 of 3 picks finished in the top 3 (2 needed).', $note);
+        $this->assertStringContainsString('Winner: #7 Fast Dog ($6.5), Fancied · on-pace · in form, barrier 7.', $note);
+        $this->assertStringContainsString('What went wrong: Rated the inside box too highly.', $note);
+        $this->assertStringContainsString('Lessons: Wide boxes with early speed suit 390m at Ballarat. Respect firmers.', $note);
+    }
+
+    public function testLongReviewTextIsCut(): void
+    {
+        $row  = self::row(['review' => json_encode(['lessons' => str_repeat('word ', 200)])]);
+        $line = array_values(array_filter(explode("\n", PastCases::note(1, $row)), static fn ($l) => str_starts_with($l, 'Lessons: ')))[0];
+
+        $this->assertLessThanOrEqual(270, mb_strlen($line));
+        $this->assertStringEndsWith('…', $line);
+    }
+
+    public function testMarketPicksUseTheOddsTheAiSaw(): void
+    {
+        $pre   = ['runners' => [['n' => '1', 'odd' => 3.0], ['n' => '2', 'odd' => 2.2], ['n' => '3', 'odd' => 2.2], ['n' => '4', 'odd' => 9.0]]];
+        $field = ['1' => ['odd' => 1.5], '2' => ['odd' => 5.0], '3' => ['odd' => 4.0], '4' => ['odd' => 10.0]];
+
+        $m = AnalysisStats::marketPicks($pre, $field, 3);
+        $this->assertSame(['2', '3', '1'], $m['picks']);       // joint favourites by number, then the next price
+        $this->assertSame(['2', '3'], $m['favourites']);
+        $this->assertTrue($m['preRace']);
+
+        // no snapshot: the final odds, scratched runners left out
+        $field['1']['scr'] = true;
+        $m = AnalysisStats::marketPicks([], $field, 2);
+        $this->assertSame(['3', '2'], $m['picks']);
+        $this->assertFalse($m['preRace']);
+
+        $this->assertNull(AnalysisStats::marketPicks([], [], 3));
+        $this->assertNull(AnalysisStats::marketPicks($pre, $field, 0));
+    }
+
+    public function testAnalysisPageComparesTheAiWithTheMarketAndWithAndWithoutCases(): void
+    {
+        $outcome = static fn (array $pos) => json_encode(['status' => 'resulted', 'runners' => array_map(
+            static fn ($n, $p) => ['n' => (string) $n, 'nm' => "R{$n}", 'odd' => (float) $n + 1, 'pos' => $p], array_keys($pos), $pos)]);
+        $row = static fn (array $picks, array $pos, ?string $cases) => [
+            'id' => 'X', 'source' => 'ladbrokes', 'race_date' => '2026-12-17', 'race_title' => 'R', 'meeting' => 'M', 'discipline' => 'G',
+            'model' => 'm', 'case_ids' => $cases, 'pre_race' => null, 'outcome' => $outcome($pos),
+            'analysis' => json_encode(['picks' => array_map(static fn ($n) => ['number' => (string) $n], $picks)]),
+        ];
+
+        // odds rise with the runner number, so the market's picks are always 1, 2, 3
+        $stats = (new AnalysisStats())->build([
+            $row([4, 5, 1], [1 => 2, 2 => 5, 3 => 6, 4 => 1, 5 => 3], '["A"]'), // AI hit, pick 1 won; market (1,2,3) only 1 in the top 3: miss
+            $row([3, 4, 5], [1 => 1, 2 => 2, 3 => 4, 4 => 5, 5 => 6], null),    // AI miss; market hit, favourite won
+        ]);
+
+        $this->assertSame(['races' => 2, 'hits' => 1, 'favWon' => 1, 'aiHits' => 1, 'aiTopWon' => 1, 'preRace' => 0], $stats['market']);
+        $this->assertSame(['races' => 1, 'hits' => 1, 'topWon' => 1], $stats['learning']['with']);
+        $this->assertSame(['races' => 1, 'hits' => 0, 'topWon' => 0], $stats['learning']['without']);
+        $this->assertSame([2, 1], [$stats['byDiscipline']['G']['mktRaces'], $stats['byDiscipline']['G']['mktHits']]);
+        $this->assertTrue(AnalysisStats::hadCases('["A"]'));
+        $this->assertFalse(AnalysisStats::hadCases('[]'));
+        $this->assertFalse(AnalysisStats::hadCases(null));
+    }
+}

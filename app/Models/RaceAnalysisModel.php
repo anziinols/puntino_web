@@ -17,7 +17,7 @@ class RaceAnalysisModel extends Model
     protected $primaryKey    = 'id';
     protected $returnType    = 'array';
     protected $allowedFields = ['id', 'user_id', 'source', 'race_id', 'race_date', 'race_title', 'discipline', 'meeting', 'model',
-        'guideline_id', 'analysis', 'tokens', 'cost', 'generated_at', 'pre_race', 'minutes_to_jump', 'outcome', 'settled_at', 'checked_at',
+        'guideline_id', 'case_ids', 'analysis', 'tokens', 'cost', 'generated_at', 'pre_race', 'minutes_to_jump', 'outcome', 'settled_at', 'checked_at',
         'review', 'review_model', 'review_tokens', 'review_cost', 'reviewed_at', 'review_attempts'];
     protected $useTimestamps = true;
 
@@ -67,7 +67,7 @@ class RaceAnalysisModel extends Model
      */
     public function settledFor(string $userId, array $f = []): array
     {
-        $q = $this->select('id, source, race_id, race_date, race_title, discipline, meeting, model, analysis, outcome')
+        $q = $this->select('id, source, race_id, race_date, race_title, discipline, meeting, model, case_ids, analysis, pre_race, outcome, review')
             ->where('user_id', $userId)
             ->where('settled_at IS NOT NULL');
 
@@ -368,6 +368,8 @@ class RaceAnalysisModel extends Model
             'model'        => mb_substr($result['model'], 0, 120),
             // the guideline version attached to the prompt, to measure accuracy per version (null = none)
             'guideline_id' => $result['guidelineId'] ?? null,
+            // the reviewed past races shown to it as case notes (PastCases), to compare with and without them (null = none)
+            'case_ids'     => ! empty($result['caseIds']) ? json_encode(array_values($result['caseIds'])) : null,
             'analysis'     => json_encode($result['analysis'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'tokens'       => $result['tokens'],
             'cost'         => $result['cost'],

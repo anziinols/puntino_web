@@ -30,13 +30,18 @@ class ReviewInsightsService
     private const OUTPUT_FORMAT = <<<'TXT'
         Reply with ONE JSON object only — no prose, no code fences — in exactly this shape:
         {
-          "guidelines": [{"text": "one concrete instruction", "applies_to": "all|T|H|G", "tag": "error tag it fixes, or empty", "direction": "overrated|underrated|", "support": 0}],
+          "guidelines": [{"text": "one concrete instruction", "applies_to": "all|T|H|G", "distance": "distance band name, or empty", "tag": "error tag it fixes, or empty", "direction": "overrated|underrated|", "support": 0}],
           "summary": "1-3 sentences: what changed compared with the current guidelines and why",
           "analysis_assessment": "3-6 sentences on the race analysis AI: strengths, recurring mistakes, and whether it is improving",
           "market_assessment": "3-6 sentences comparing the tips with the market: pick 1 against simply backing the favourite; whether the AI's adjustments make the final chances more accurate than the market's (error_score_final vs error_score_market, lower is better); what happened when pick 1 was moved off the favourite",
           "improvements": [{"area": "analysis prompt|market|data|model choice|workflow|other", "suggestion": "a concrete upgrade to the system", "priority": "high|medium|low"}]
         }
-        applies_to: all = every race, T = thoroughbred, H = harness, G = greyhound.
+        applies_to: all = every race, T = thoroughbred, H = harness, G = greyhound. Use "all" only when the reviews behind the
+        guideline come from more than one race type; otherwise give that type. A guideline about one kind of race (e.g. staying
+        trips, short sprints) must not reach other kinds.
+        distance: only with a single race type, when every review behind the guideline is from one distance band (each review gives
+        its "distance_band"): T short sprint|sprint|middle|staying, H sprint|middle|long, G short|middle|long. Empty otherwise.
+        The system narrows applies_to and distance itself when the tagged reviews all come from one race type or band.
         support: how many of the reviews given show this guideline's pattern. Guidelines with support under {min} are dropped by the
         system, so do not write them.
         tag / direction: the error tag (and direction) from the measured error counts that the guideline corrects. Give one whenever a
@@ -128,7 +133,7 @@ class ReviewInsightsService
                     . 'Per tag: reviews showing it, by direction and by race type (T thoroughbred, H harness, G greyhound):' . "\n" . $this->json($errors)],
                 ['type' => 'text', 'text' => 'Accuracy by guideline version (exact): the guidelines attached when each analysis was made; "none" = no guidelines. '
                     . 'Lower error_score is better; error_vs_market_pct above 0 means better than the market alone. Current version: '
-                    . ($current['id'] ?? 'none') . ". Drop or rewrite guidelines from versions that made the analysis worse.\n" . $this->json($versions)],
+                    . ($current['id'] ?? 'none') . ". Drop or rewrite guidelines from versions that made the analysis worse, and guidelines the reviews' references_check often marks as hurt.\n" . $this->json($versions)],
                 ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the tips, where they finished, and the market at analysis time when it was recorded:\n" . $this->json(array_map([$this, 'compact'], $reviews))],
                 ...$this->focusPart($focus),
                 ...$this->features->contextParts(self::FEATURE),
@@ -179,7 +184,7 @@ class ReviewInsightsService
         $current = $this->current();
         $kept = []; // what an unchanged line keeps from the AI: support, tag, verified
         foreach ($current['list'] ?? [] as $g) {
-            $kept[$g['applies_to'] . '|' . mb_strtolower($g['text'])] = array_intersect_key($g, array_flip(['tag', 'direction', 'support', 'verified']));
+            $kept[self::scopeLabel($g) . '|' . mb_strtolower($g['text'])] = array_intersect_key($g, array_flip(['tag', 'direction', 'support', 'verified']));
         }
 
         $list = [];
@@ -187,13 +192,17 @@ class ReviewInsightsService
         foreach (preg_split('/\R/', $text) as $line) {
             $line  = trim(preg_replace('/^(?:[-*•]|\d+[.)])\s+/u', '', trim($line)) ?? ''); // list markers
             $scope = 'all';
+            $band  = '';
 
-            if (preg_match('/^\[(all|T|H|G)\]\s*(.*)$/i', $line, $m)) {
+            // "[T] …" for one race type, "[T staying] …" for one distance band of it
+            if (preg_match('/^\[(all|T|H|G)(?:\s+([a-z][a-z ]*?))?\s*\]\s*(.*)$/i', $line, $m)) {
                 $scope = strtolower($m[1]) === 'all' ? 'all' : strtoupper($m[1]);
-                $line  = trim($m[2]);
+                $band  = strtolower(trim($m[2] ?? ''));
+                $line  = trim($m[3]);
             }
 
-            $list[] = ['text' => $line, 'applies_to' => $scope] + ($kept[$scope . '|' . mb_strtolower($line)] ?? []);
+            $g      = ['text' => $line, 'applies_to' => $scope] + ($band !== '' ? ['distance' => $band] : []);
+            $list[] = $g + ($kept[self::scopeLabel($g) . '|' . mb_strtolower($line)] ?? []);
         }
 
         $list = $this->clean($list, 0, self::MANUAL_MAX);
@@ -210,30 +219,80 @@ class ReviewInsightsService
         return $this->current();
     }
 
-    /** The list as editable text: one guideline per line, "[T] " etc. for a single race type. */
+    /** The list as editable text: one guideline per line, "[T] " for a single race type, "[T staying] " for one distance band. */
     public static function toText(array $list): string
     {
-        return implode("\n", array_map(static fn ($g) => ($g['applies_to'] !== 'all' ? "[{$g['applies_to']}] " : '') . $g['text'], $list));
+        return implode("\n", array_map(static fn ($g) => ($g['applies_to'] !== 'all' ? '[' . self::scopeLabel($g) . '] ' : '') . $g['text'], $list));
+    }
+
+    /** "all", "T" or "T staying": the race type and distance band a guideline is limited to. */
+    public static function scopeLabel(array $g): string
+    {
+        $scope = (string) ($g['applies_to'] ?? 'all');
+
+        return $scope . ($scope !== 'all' && ! empty($g['distance']) ? ' ' . $g['distance'] : '');
+    }
+
+    /** For people: "Thoroughbred · staying (1801m+)", or '' for all races. */
+    public static function scopeName(array $g): string
+    {
+        $scope = (string) ($g['applies_to'] ?? 'all');
+        if ($scope === 'all' || ! isset(self::SCOPES[$scope])) {
+            return '';
+        }
+        $band = (string) ($g['distance'] ?? '');
+
+        return self::SCOPES[$scope] . ($band !== '' ? ' · ' . (RaceProfiler::bandNames($scope)[$band] ?? $band) : '');
+    }
+
+    /** True when guideline $g applies to a race of this type and distance band (full label or short name; '' = unknown). */
+    public static function appliesTo(array $g, string $discipline, string $band = ''): bool
+    {
+        $scope = (string) ($g['applies_to'] ?? 'all');
+        if ($scope === 'all') {
+            return true;
+        }
+        if ($scope !== $discipline) {
+            return false;
+        }
+
+        // A band-limited guideline needs the race's band to be known and the same
+        return empty($g['distance']) || ($band !== '' && RaceProfiler::bandKey($band) === $g['distance']);
     }
 
     /**
-     * The guideline block appended to the race analysis prompt, or '' when the feature is off or
-     * there is nothing for this race type. $discipline is T, H, G or '' (unknown: general ones only).
+     * The guideline block appended to the race analysis prompt, or '' when the feature is off or there is nothing
+     * for this race. $discipline is T, H, G or '' (unknown: general ones only); $band the race's distance band.
      */
-    public function promptBlock(string $discipline): string
+    public function promptBlock(string $discipline, string $band = ''): string
+    {
+        $applied = $this->applied($discipline, $band);
+        $lines   = array_map(static fn ($ref, $text) => "{$ref}. {$text}", array_keys($applied), $applied);
+
+        return $lines === [] ? '' : "House guidelines learned from reviewing past analyses against results (follow them where they apply; "
+            . "cite one by its id, e.g. G2, where it shaped a rating):\n" . implode("\n", $lines);
+    }
+
+    /**
+     * The guidelines that reach a race of this type and band, by reference: "G" + position in the current version's
+     * full list (so G3 means the same guideline in every race analysed under that version) => text.
+     *
+     * @return array<string, string>
+     */
+    public function applied(string $discipline, string $band = ''): array
     {
         if (! $this->features->settings(self::FEATURE)['enabled'] || ($current = $this->current()) === null) {
-            return '';
+            return [];
         }
 
-        $lines = [];
-        foreach ($current['list'] as $g) {
-            if ($g['applies_to'] === 'all' || $g['applies_to'] === $discipline) {
-                $lines[] = '- ' . $g['text'];
+        $out = [];
+        foreach ($current['list'] as $i => $g) {
+            if (self::appliesTo($g, $discipline, $band)) {
+                $out['G' . ($i + 1)] = $g['text'];
             }
         }
 
-        return $lines === [] ? '' : "House guidelines learned from reviewing past analyses against results (follow them where they apply):\n" . implode("\n", $lines);
+        return $out;
     }
 
     /**
@@ -455,6 +514,7 @@ class ReviewInsightsService
             $review = json_decode((string) ($row['review'] ?? ''), true) ?: [];
             $errors = array_filter((array) ($review['errors'] ?? []), static fn ($e) => is_array($e) && isset($config->reviewErrorTags[$e['tag'] ?? '']));
             $type   = (string) ($row['discipline'] ?? '');
+            $band   = self::bandOf($review) ?: '?'; // '?' = unknown (reviews made before race profiles)
             $seen   = [];
 
             if (! array_key_exists('errors', $review)) {
@@ -464,18 +524,20 @@ class ReviewInsightsService
 
             foreach ($errors as $e) {
                 $tag = $e['tag'];
-                $tags[$tag] ??= ['reviews' => 0, 'overrated' => 0, 'underrated' => 0, 'by_type' => [], 'by_type_direction' => []];
+                $tags[$tag] ??= ['reviews' => 0, 'overrated' => 0, 'underrated' => 0, 'by_type' => [], 'by_type_direction' => [], 'by_band' => []];
 
                 if (! isset($seen[$tag])) {
                     $tags[$tag]['reviews']++;
                     if (isset(self::SCOPES[$type]) && $type !== 'all') {
                         $tags[$tag]['by_type'][$type] = ($tags[$tag]['by_type'][$type] ?? 0) + 1;
+                        $tags[$tag]['by_band'][$type][$band]['all'] = ($tags[$tag]['by_band'][$type][$band]['all'] ?? 0) + 1;
                     }
                 }
                 if (in_array($e['direction'] ?? '', ['overrated', 'underrated'], true) && ! isset($seen[$tag . '|' . $e['direction']])) {
                     $tags[$tag][$e['direction']]++;
                     if (isset(self::SCOPES[$type]) && $type !== 'all') {
                         $tags[$tag]['by_type_direction'][$type][$e['direction']] = ($tags[$tag]['by_type_direction'][$type][$e['direction']] ?? 0) + 1;
+                        $tags[$tag]['by_band'][$type][$band][$e['direction']] = ($tags[$tag]['by_band'][$type][$band][$e['direction']] ?? 0) + 1;
                     }
                     $seen[$tag . '|' . $e['direction']] = true;
                 }
@@ -521,8 +583,9 @@ class ReviewInsightsService
             }
 
             $g['tag'] = $tag;
+            $g        = self::narrow($g, $counts);
             if ($active) {
-                $g['support']  = $this->support($counts, $tag, (string) ($g['direction'] ?? ''), (string) ($g['applies_to'] ?? 'all'));
+                $g['support']  = $this->support($counts, $tag, (string) ($g['direction'] ?? ''), (string) ($g['applies_to'] ?? 'all'), (string) ($g['distance'] ?? ''));
                 $g['verified'] = true;
             } else {
                 $g['verified'] = false;
@@ -533,8 +596,45 @@ class ReviewInsightsService
         return $out;
     }
 
-    /** Tagged reviews behind a tag: in one direction when given, for one race type unless the scope is all. */
-    private function support(array $counts, string $tag, string $direction, string $scope): int
+    /**
+     * Limits a tagged guideline to where its reviews came from: "all" becomes the one race type when every tagged review
+     * (in its direction) is of that type, and a race type gets a distance band when they are all from one known band.
+     * A scope the AI already narrowed is kept.
+     */
+    public static function narrow(array $g, array $counts): array
+    {
+        $t = $counts['tags'][$g['tag'] ?? ''] ?? null;
+        if ($t === null) {
+            return $g;
+        }
+        $dir = in_array($g['direction'] ?? '', ['overrated', 'underrated'], true) ? $g['direction'] : 'all';
+
+        if (($g['applies_to'] ?? 'all') === 'all') {
+            $types = array_keys(array_filter($dir === 'all' ? $t['by_type'] : array_map(static fn ($d) => $d[$dir] ?? 0, $t['by_type_direction']), static fn ($n) => $n > 0));
+            if (count($types) !== 1) {
+                return $g;
+            }
+            $g['applies_to'] = (string) $types[0];
+        }
+
+        if (empty($g['distance']) && isset($t['by_band'][$g['applies_to']])) {
+            $bands = array_keys(array_filter($t['by_band'][$g['applies_to']], static fn ($b) => ($b[$dir] ?? 0) > 0));
+            if (count($bands) === 1 && $bands[0] !== '?') {
+                $g['distance'] = (string) $bands[0];
+            }
+        }
+
+        return $g;
+    }
+
+    /** The short distance band name of a reviewed race, from the race profile saved with its review; '' when unknown. */
+    private static function bandOf(array $review): string
+    {
+        return RaceProfiler::bandKey((string) ($review['profile']['race']['distance_band'] ?? ''));
+    }
+
+    /** Tagged reviews behind a tag: in one direction when given, for one race type unless the scope is all, and one band when given. */
+    private function support(array $counts, string $tag, string $direction, string $scope, string $band = ''): int
     {
         $t = $counts['tags'][$tag] ?? null;
         if ($t === null) {
@@ -542,6 +642,10 @@ class ReviewInsightsService
         }
 
         $directed = in_array($direction, ['overrated', 'underrated'], true);
+
+        if ($band !== '' && isset(self::SCOPES[$scope]) && $scope !== 'all') {
+            return (int) ($t['by_band'][$scope][$band][$directed ? $direction : 'all'] ?? 0);
+        }
 
         // A race-type guideline counts only reviews of that type, in its direction when it has one
         if (isset(self::SCOPES[$scope]) && $scope !== 'all') {
@@ -670,6 +774,8 @@ class ReviewInsightsService
         return array_filter([
             'race'            => $row['race_title'],
             'type'            => self::SCOPES[$row['discipline'] ?? ''] ?? null,
+            'distance_band'   => self::bandOf($r) ?: null,
+            'start'           => $r['profile']['race']['start'] ?? null,
             'date'            => $row['race_date'],
             'analysis_model'  => $row['model'] ?? null,
             'winner'          => isset($r['winner']['number']) ? "#{$r['winner']['number']} " . ($r['winner']['name'] ?? '') . (isset($r['winner']['odds']) ? " (odds {$r['winner']['odds']})" : '') : null,
@@ -694,6 +800,9 @@ class ReviewInsightsService
             'errors'          => array_map(static fn ($e) => trim($e['tag'] . ' ' . $e['direction'] . ($e['runner'] !== '' ? " #{$e['runner']}" : '') . ($e['note'] !== '' ? ": {$e['note']}" : '')),
                 array_filter((array) ($r['errors'] ?? []), 'is_array')) ?: null,
             'guideline_version' => $row['guideline_id'] ?? null,
+            // what the reviewer said each cited guideline / case note did in this race
+            'references_check'  => array_map(static fn ($c) => trim("{$c['ref']} ({$c['kind']}: " . mb_substr($c['text'], 0, 120) . ") {$c['verdict']}"
+                . ($c['note'] !== '' ? ": {$c['note']}" : '')), array_filter((array) ($r['references_check'] ?? []), 'is_array')) ?: null,
         ], static fn ($v) => $v !== null && $v !== '' && $v !== []);
     }
 
@@ -723,8 +832,13 @@ class ReviewInsightsService
             $tag  = is_array($g) && is_scalar($g['tag'] ?? null) && isset($tags[(string) $g['tag']]) ? (string) $g['tag'] : null;
             $dir  = $tag !== null && in_array($g['direction'] ?? '', ['overrated', 'underrated'], true) ? $g['direction'] : null;
 
+            // A distance band only with one race type, by its short name ("staying (1801m+)" is accepted as "staying")
+            $scope = isset(self::SCOPES[$scope]) ? $scope : 'all';
+            $band  = is_array($g) && is_scalar($g['distance'] ?? null) ? strtolower(RaceProfiler::bandKey(trim((string) $g['distance']))) : '';
+            $band  = $scope !== 'all' && isset(RaceProfiler::bandNames($scope)[$band]) ? $band : '';
+
             $seen[$key] = true;
-            $out[]      = ['text' => $text, 'applies_to' => isset(self::SCOPES[$scope]) ? $scope : 'all']
+            $out[]      = ['text' => $text, 'applies_to' => $scope] + ($band !== '' ? ['distance' => $band] : [])
                 + ($tag !== null ? ['tag' => $tag] : []) + ($dir !== null ? ['direction' => $dir] : [])
                 + ($support !== null ? ['support' => $support] : [])
                 + (isset($g['verified']) ? ['verified' => (bool) $g['verified']] : []);

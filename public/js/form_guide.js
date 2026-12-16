@@ -393,6 +393,15 @@
         // Market baseline: the odds-implied chance and the AI's adjustment to it (analyses made before it have neither)
         const marketNote = x => x.market_pct != null
             ? ` <span class="muted-cell">(market ${esc(x.market_pct)}%${x.adjust ? `, AI ${x.adjust > 0 ? '+' : ''}${esc(x.adjust)}` : ''})</span>` : '';
+        // Guidelines (G…), past-race case notes (C…) and winner profiles (P) the analysis cited; older analyses have none
+        const refs = Object.fromEntries((a.references || []).map(r => [r.ref, r]));
+        const refKind = { guideline: 'House guideline', case: 'Past race review', profiles: 'Winner profiles' };
+        const refChips = list => (list || []).length ? `<span class="ai-refs">${list.map(id => `<span class="ai-ref ai-ref-${esc(refs[id]?.kind || 'other')}"
+            title="${esc((refKind[refs[id]?.kind] || 'Reference') + (refs[id] ? ': ' + refs[id].text : ''))}">${esc(id)}</span>`).join('')}</span>` : '';
+        const points = x => (x.advantages?.length || x.risks?.length) ? `<div class="ai-points">
+                ${x.advantages?.length ? `<div class="ai-pros"><h5>Advantages</h5><ul>${x.advantages.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
+                ${x.risks?.length ? `<div class="ai-cons"><h5>Risks</h5><ul>${x.risks.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
+            </div>` : '';
         const picks = a.picks.map((p, i) => `
             <li class="ai-pick ai-pick-${i + 1}">
                 <span class="ai-rank">${i + 1}</span>
@@ -400,11 +409,19 @@
                     <div class="ai-pick-head">${runner(p)}
                         ${p.confidence ? `<span class="badge ai-conf ai-conf-${esc(p.confidence)}">${esc(p.confidence)} confidence</span>` : ''}
                         ${p.win_chance ? `<span class="ai-chance">${esc(p.win_chance)} to win${marketNote(p)}</span>` : ''}
+                        ${refChips(p.refs)}
                     </div>
+                    ${p.rank_reason ? `<p class="ai-rank-why">${esc(p.rank_reason)}</p>` : ''}
                     <p>${esc(p.reason)}</p>
+                    ${points(p)}
                 </div>
             </li>`).join('');
-        const special = (label, x, cls) => x ? `<div class="ai-special ${cls}"><span class="fg-label">${label}</span>${runner(x)}<p>${esc(x.reason)}</p></div>` : '';
+        const special = (label, x, cls) => x ? `<div class="ai-special ${cls}"><span class="fg-label">${label}</span>${runner(x)} ${refChips(x.refs)}<p>${esc(x.reason)}</p>${points(x)}</div>` : '';
+        const references = (a.references || []).length ? `<div class="ai-list ai-references"><h4>What this analysis drew on</h4><ul>${a.references.map(r => `
+            <li>${refChips([r.ref])} <span class="muted-cell">${esc(refKind[r.kind] || 'Reference')}:</span> ${esc(r.text)}
+                ${r.how ? `<br><span>${esc(r.how)}</span>` : ''}
+                ${r.runners?.length ? `<br><span class="muted-cell">Cited for ${r.runners.map(n => '#' + esc(n)).join(', ')}</span>` : ''}</li>`).join('')}</ul></div>`
+            : (a.picks.some(p => 'refs' in p) ? '<p class="ai-note">This analysis did not rely on any house guideline, past race review or winner profile.</p>' : '');
         const list = (title, items, cls) => items.length ? `<div class="ai-list ${cls}"><h4>${title}</h4><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul></div>` : '';
         const when = savedView
             ? new Date(d.generatedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -441,6 +458,7 @@
                     ${list('Risks to avoid', a.avoid.map(x => `${runner(x)} — ${esc(x.reason)}`), 'ai-avoid')}
                     ${list('Watch out for', a.warnings.map(esc), 'ai-warn')}
                 </div>
+                ${references}
                 <p class="ai-disclaimer">AI tips are an opinion based on the form shown here, not a guarantee. Bet responsibly.</p>
                 ${reviewSlot}
             </div>`;
@@ -473,12 +491,16 @@
                 </p>
                 ${rv.summary ? `<p class="ai-summary">${esc(rv.summary)}</p>` : ''}
                 ${rv.winner_missed ? `<div class="ai-special"><span class="fg-label">${rv.caughtBy ? 'Why the winner won' : 'Why we missed the winner'}</span><p>${esc(rv.winner_missed)}</p></div>` : ''}
+${profilesHtml(rv)}
                 ${tips ? `<div class="ai-list"><h4>Tips, one by one</h4><ul class="ai-rv-tips">${tips}</ul></div>` : ''}
                 <div class="ai-lists">
                     ${ul('What went right', rv.went_right, 'ai-bets')}
                     ${ul('Where it went wrong', rv.went_wrong, 'ai-avoid')}
                     ${rv.luck ? ul('Luck / unknowable', [rv.luck], 'ai-warn') : ''}
                 </div>
+                ${rv.references_check?.length ? `<div class="ai-list ai-rv-refs"><h4>Did the guidelines and past races help?</h4><ul>${rv.references_check.map(c => `
+                    <li><span class="badge ai-rv-${c.verdict === 'helped' ? 'right' : c.verdict === 'hurt' ? 'wrong' : 'none'}">${esc((c.verdict || '—').replace('_', ' '))}</span>
+                        <span class="ai-ref ai-ref-${esc(c.kind || 'other')}">${esc(c.ref)}</span> ${esc(c.text)}${c.note ? `<p>${esc(c.note)}</p>` : ''}</li>`).join('')}</ul></div>` : ''}
                 ${rv.errors?.length ? `<div class="ai-list ai-rv-errors"><h4>Mistakes, tagged</h4><ul>${rv.errors.map(e => `
                     <li><span class="badge insights-scope">${esc(e.tag.replace(/_/g, ' '))}</span>${e.direction ? ` <span class="muted-cell">${esc(e.direction)}</span>` : ''}${e.runner ? ` <b>#${esc(e.runner)}</b>` : ''}${e.note ? ` — ${esc(e.note)}` : ''}</li>`).join('')}</ul></div>` : ''}
                 ${d.learning ? `<p class="ai-note">${esc(d.learning)}</p>` : ''}
@@ -489,6 +511,79 @@
                         : ul('Recommendations', rv.recommendations, 'ai-rv-recs')}
                     ${ul('Lessons for next time', rv.lessons, 'ai-rv-lessons')}
                 </div>
+            </div>`;
+    }
+
+    // Race and winner profiles (RaceProfiler facts, the AI's one-liners, and how past winners of races like it compare)
+    const TRAIT_LABEL = {
+        favourite: 'Favourite', market_top3: 'Top 3 in market', outsider: 'Outsider $15+', firmed: 'Firmed', drifted: 'Drifted',
+        inside: 'Inside barrier', wide: 'Wide barrier', led: 'Leader', on_pace: 'On pace', back: 'Off pace / back',
+        last_start_win: 'Won last start', last_start_place: 'Placed last start', in_form: '2+ wins in last 5',
+        first_up: 'First start / no form', top_earner: 'Top-3 prize money', fastest: 'Fastest best time',
+        ai_top: 'AI rated it 1st', ai_tipped: 'Tipped by the AI',
+    };
+    function profilesHtml(rv) {
+        const p = rv.profile;
+        if (!p?.race && !rv.winner_profile && !rv.race_profile) return '';
+        const w = p?.winner || {};
+        const r = p?.race || {};
+        const cmp = rv.profile_compare;
+        const ord = n => n ? ({ 1: '1st', 2: '2nd', 3: '3rd' }[n] || `${n}th`) : '';
+        const money = v => v == null ? '' : `$${Number(v).toFixed(2).replace(/\.00$/, '')}`;
+        const facts = items => { const f = items.filter(Boolean); return f.length ? `<ul class="fg-profile-facts">${f.map(x => `<li>${x}</li>`).join('')}</ul>` : ''; };
+        const share = t => cmp?.races ? Math.round(((cmp.traits?.[t] || 0) * 100) / cmp.races) : null;
+
+        const winnerFacts = facts([
+            w.barrier ? `Barrier ${esc(w.barrier)}${w.barrier_place ? ` (${esc(w.barrier_place)})` : ''}` : '',
+            w.odds ? `${money(w.odds)}${w.market_rank ? `, ${w.market_rank === 1 ? 'favourite' : `${ord(w.market_rank)} in the market`}` : ''}${w.price_move ? `, ${esc(w.price_move)}` : ''}` : '',
+            w.run_style ? `Run style: ${esc(w.run_style)}` : '',
+            w.last_start ? `Last start ${w.last_start >= 10 ? '10th+' : ord(w.last_start)}, ${esc(w.wins_last5 ?? 0)} win${w.wins_last5 === 1 ? '' : 's'} in last 5` : (w.form === '' || w.form == null ? 'No recent form' : ''),
+            [w.age ? `${esc(w.age)}yo` : '', esc(w.sex || ''), w.weight_kg ? `${esc(w.weight_kg)}kg` : ''].filter(Boolean).join(' '),
+            w.prize_rank ? `${ord(w.prize_rank)} for prize money` : '',
+            w.best_time_rank ? `${ord(w.best_time_rank)} best time (${esc(w.best_time)}s)` : '',
+            w.ai_rank ? `AI rated it ${ord(w.ai_rank)}${w.tipped_as ? `, tipped as ${esc(w.tipped_as)}` : ', not tipped'}` : '',
+        ]);
+        const traits = (w.traits || []).map(t => {
+            const s = share(t);
+            const e = cmp?.edges?.[t];
+            const lift = e && e.lift != null ? ` · ${e.lift}x chance` : '';
+            return `<span class="fg-trait" title="${s == null ? '' : `${s}% of winners of ${cmp.races} past races like this had it${e ? ` (${e.wins} winners vs ${e.expected} by chance)` : ''}`}">${esc(TRAIT_LABEL[t] || t)}${s == null ? '' : ` <small>${s}%${esc(lift)}</small>`}</span>`;
+        }).join('');
+
+        const sm = r.speed_map ? Object.entries(r.speed_map).map(([k, v]) => `${v} ${esc(k.toLowerCase())}`).join(', ') : '';
+        const raceFacts = facts([
+            r.distance_m ? `${esc(r.distance_m)}m${r.distance_band ? ` · ${esc(r.distance_band.replace(/ \(.*\)/, ''))}` : ''}` : '',
+            r.track ? `Track: ${esc(r.track)}` : '',
+            r.start ? `Start: ${esc(r.start)}` : '',
+            r.class ? `Class: ${esc(r.class)}` : '',
+            r.field_size ? `${esc(r.field_size)} starters, ${esc(r.under_10 ?? 0)} under $10` : '',
+            r.market ? `Market: ${esc(r.market)}${r.favourite_odds ? ` (${money(r.favourite_odds)})` : ''}${r.favourite_finished ? `, favourite finished ${ord(r.favourite_finished)}` : ', favourite unplaced'}` : '',
+            r.pace ? `Pace: ${esc(r.pace)}${sm ? ` (${sm})` : ''}` : '',
+            r.winner_odds ? `Won at ${money(r.winner_odds)}${r.margin ? ` by ${esc(r.margin)}` : ''}` : '',
+        ]);
+
+        const marketCmp = cmp?.market ? Object.entries(cmp.market).map(([k, v]) => `${esc(k)} ${Math.round(v * 100 / cmp.races)}%`).join(', ') : '';
+
+        return `
+            <div class="fg-profiles">
+                <div class="fg-profile">
+                    <h4>Winner profile${w.number ? ` · #${esc(w.number)} ${esc(w.name || '')}` : ''}</h4>
+                    ${w.type_label ? `<p class="fg-wtype">Winning type: <b>${esc(w.type_label)}</b>${(() => {
+                        const t = cmp?.types?.find(x => x.key === w.type);
+                        return cmp?.races ? ` <span class="muted-cell">· won ${t ? t.wins : 0} of ${esc(cmp.races)} past races like this</span>` : '';
+                    })()}</p>` : ''}
+                    ${rv.winner_profile ? `<p>${esc(rv.winner_profile)}</p>` : ''}
+                    ${winnerFacts}
+                    ${traits ? `<div class="fg-traits">${traits}</div>` : ''}
+                </div>
+                <div class="fg-profile">
+                    <h4>Race profile</h4>
+                    ${rv.race_profile ? `<p>${esc(rv.race_profile)}</p>` : ''}
+                    ${raceFacts}
+                </div>
+                ${cmp?.types?.length ? `<p class="fg-profile-cmp muted-cell">Most common winning types in those races: ${cmp.types.slice(0, 3).map(t => `${esc(t.label)} (${t.wins})`).join(', ')}.</p>` : ''}
+                ${cmp?.races ? `<p class="fg-profile-cmp muted-cell">Compared with ${esc(cmp.races)} past reviewed races like this (${esc(cmp.label)}): the % on each trait is how many of their winners shared it.${marketCmp ? ` Winners in the market: ${marketCmp}.` : ''}</p>`
+                    : (p ? '<p class="fg-profile-cmp muted-cell">Too few past reviewed races like this one to compare yet.</p>' : '')}
             </div>`;
     }
 

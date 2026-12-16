@@ -3,6 +3,7 @@
 namespace App\Libraries;
 
 use App\Models\RaceAnalysisModel;
+use App\Models\RaceProfileModel;
 use InvalidArgumentException;
 use Throwable;
 
@@ -75,6 +76,16 @@ class ChatTools
                 . 'trainer, odds, market chance) and the result and dividends once it has run. Says if the user has a saved analysis of it.', [
                     'race_id' => ['type' => 'string', 'description' => 'Race id from list_meetings (a UUID)'],
                 ], ['race_id']),
+            $tool('get_winner_profiles', 'What past winners had in common, from the race and winner profiles made by post-race reviews '
+                . '(every user\'s reviewed races, each race once): the most common winning types (market standing · run style · recent form) '
+                . 'with example winners, the winning types per course, the winner\'s market rank, barrier (inside/middle/wide), run style, '
+                . 'pace of the race, median winning price and how often winners had each trait (favourite, firmed, led, won last start, '
+                . 'top prize money, fastest time, AI rated it 1st...). Narrow it by course, distance and track.', [
+                    'race_type'  => $type,
+                    'distance_m' => ['type' => 'integer', 'description' => 'Race distance in metres: compares races in the same distance band'],
+                    'track'      => ['type' => 'string', 'description' => 'Track condition word, e.g. good, soft, heavy'],
+                    'course'     => ['type' => 'string', 'description' => 'Meeting / course name exactly as in the race data, e.g. "Ballarat"'],
+                ], ['race_type']),
             $tool('get_guidelines', 'The racing guidelines the system learnt from post-race reviews (added to every race analysis), '
                 . 'accuracy by guideline version and the mistakes reviews tagged most often.'),
         ];
@@ -95,6 +106,7 @@ class ChatTools
                 'get_performance_stats' => $this->stats($args),
                 'list_meetings'         => $this->meetings($args),
                 'get_race_card'         => $this->raceCard($args),
+                'get_winner_profiles'   => $this->winnerProfiles($args),
                 'get_guidelines'        => $this->guidelines(),
                 default                 => throw new InvalidArgumentException("Unknown tool {$name}."),
             };
@@ -222,6 +234,35 @@ class ChatTools
         return $out;
     }
 
+    private function winnerProfiles(array $args): array
+    {
+        $disc = self::TYPES[$args['race_type'] ?? ''] ?? null;
+        if ($disc === null) {
+            throw new InvalidArgumentException('race_type must be thoroughbred, greyhound or harness.');
+        }
+        $band  = isset($args['distance_m']) && is_numeric($args['distance_m']) ? RaceProfiler::distanceBand($disc, (float) $args['distance_m']) : '';
+        $track = strtolower(trim((string) ($args['track'] ?? '')));
+        $scope = [
+            'discipline'    => $disc,
+            'distance_band' => $band,
+            'track'         => preg_match('/^[a-z]{1,20}$/', $track) ? $track : '',
+            'meeting'       => mb_substr(trim((string) ($args['course'] ?? '')), 0, 120),
+        ];
+        $model = new RaceProfileModel();
+        $stats = $model->stats($scope);
+
+        return [
+            'compared'     => $scope,
+            'races'        => $stats['races'],
+            'by_course'    => $scope['meeting'] === '' ? array_slice($model->breakdown($scope, 'meeting'), 0, 15) : null,
+            'note'         => $stats['races'] < RaceProfileModel::MIN_RACES ? 'Too few reviewed races to draw conclusions.' : null,
+            'trait_labels' => RaceProfiler::TRAITS,
+            'edges_note'   => 'stats.edges and stats.type_edges compare winners with the whole field: wins = winners with it, expected = '
+                . 'winners chance alone would give (every runner equally likely), lift = wins / expected (above 1 = won more often than chance).',
+            'stats'        => $stats,
+        ];
+    }
+
     private function guidelines(): array
     {
         $insights = new ReviewInsightsService();
@@ -237,7 +278,8 @@ class ChatTools
                 'guidelines'   => array_map(static fn ($g) => array_filter([
                     'text'       => $g['text'] ?? null,
                     'applies_to' => $g['applies_to'] ?? null,
-                    'support'    => $g['support'] ?? null,
+                    'distance'   => $g['distance'] ?? null,
+                    'support'   => $g['support'] ?? null,
                     'tag'        => $g['tag'] ?? null,
                     'direction'  => $g['direction'] ?? null,
                 ], static fn ($v) => $v !== null && $v !== ''), $current['list']),

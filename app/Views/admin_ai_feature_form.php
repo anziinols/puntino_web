@@ -198,7 +198,7 @@
             <?php if ($guidelines && $guidelines['list']): ?>
                 <ol class="insights-list">
                     <?php foreach ($guidelines['list'] as $g): ?>
-                        <li><?php if ($g['applies_to'] !== 'all'): ?><span class="badge insights-scope"><?= esc($scopes[$g['applies_to']]) ?></span> <?php endif; ?><?= esc($g['text']) ?><?php if (isset($g['support'])): ?> <small class="muted-cell">(<?= (int) $g['support'] ?> reviews<?= ! empty($g['verified']) ? ', counted from tags' : (array_key_exists('verified', $g) ? ', AI estimate' : '') ?>)</small><?php endif; ?><?php if (! empty($g['tag'])): ?> <span class="badge insights-scope" title="Error tag this guideline corrects"><?= esc(str_replace('_', ' ', $g['tag']) . (! empty($g['direction']) ? ' · ' . $g['direction'] : '')) ?></span><?php endif; ?></li>
+                        <li><?php if ($g['applies_to'] !== 'all'): ?><span class="badge insights-scope"><?= esc(\App\Libraries\ReviewInsightsService::scopeName($g)) ?></span> <?php endif; ?><?= esc($g['text']) ?><?php if (isset($g['support'])): ?> <small class="muted-cell">(<?= (int) $g['support'] ?> reviews<?= ! empty($g['verified']) ? ', counted from tags' : (array_key_exists('verified', $g) ? ', AI estimate' : '') ?>)</small><?php endif; ?><?php if (! empty($g['tag'])): ?> <span class="badge insights-scope" title="Error tag this guideline corrects"><?= esc(str_replace('_', ' ', $g['tag']) . (! empty($g['direction']) ? ' · ' . $g['direction'] : '')) ?></span><?php endif; ?></li>
                     <?php endforeach; ?>
                 </ol>
             <?php endif; ?>
@@ -285,7 +285,7 @@
                 <summary class="link">Edit guidelines by hand</summary>
                 <form action="<?= site_url('admin/ai/insights') ?>" method="post" class="mt">
                     <?= csrf_field() ?>
-                    <label class="block-label">One guideline per line. Start a line with [T], [H] or [G] for thoroughbred, harness or greyhound races only.
+                    <label class="block-label">One guideline per line. Start a line with [T], [H] or [G] for thoroughbred, harness or greyhound races only, and add a distance band for one distance only: [T staying], [H long], [G short] (T: short sprint, sprint, middle, staying; H: sprint, middle, long; G: short, middle, long).
                         <textarea name="guidelines" class="sys-input wide" rows="12" maxlength="20000"><?= esc(\App\Libraries\ReviewInsightsService::toText($guidelines['list'] ?? [])) ?></textarea>
                     </label>
                     <button type="submit" class="btn-ghost">Save as new version</button>

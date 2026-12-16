@@ -92,9 +92,9 @@ final class ReviewInsightsServiceTest extends CIUnitTestCase
     }
 
     /** A reviewed row: discipline, error tags as [tag, direction] pairs (null = review written before tags). */
-    private static function tagged(string $type, ?array $errors): array
+    private static function tagged(string $type, ?array $errors, string $band = ''): array
     {
-        $review = ['verdict' => 'miss'];
+        $review = ['verdict' => 'miss'] + ($band !== '' ? ['profile' => ['race' => ['distance_band' => $band]]] : []);
         if ($errors !== null) {
             $review['errors'] = array_map(static fn ($e) => ['tag' => $e[0], 'direction' => $e[1] ?? '', 'runner' => '', 'note' => ''], $errors);
         }
@@ -115,7 +115,8 @@ final class ReviewInsightsServiceTest extends CIUnitTestCase
         $this->assertSame(5, $c['reviews']);
         $this->assertSame(4, $c['tagged_reviews']);
         $this->assertSame(['reviews' => 2, 'overrated' => 1, 'underrated' => 1, 'by_type' => ['T' => 2],
-            'by_type_direction' => ['T' => ['underrated' => 1, 'overrated' => 1]]], $c['tags']['track_condition']);
+            'by_type_direction' => ['T' => ['underrated' => 1, 'overrated' => 1]],
+            'by_band' => ['T' => ['?' => ['all' => 2, 'underrated' => 1, 'overrated' => 1]]]], $c['tags']['track_condition']);
         $this->assertSame(1, $c['tags']['barrier_box']['reviews']);
         $this->assertTrue($c['tags']['luck']['not_an_error']);
         $this->assertArrayNotHasKey('made_up', $c['tags']);
@@ -218,5 +219,62 @@ final class ReviewInsightsServiceTest extends CIUnitTestCase
         $list = [['text' => 'General rule', 'applies_to' => 'all'], ['text' => 'Dog rule', 'applies_to' => 'G']];
 
         $this->assertSame("General rule\n[G] Dog rule", ReviewInsightsService::toText($list));
+
+        $band = [['text' => 'Stayers: stamina', 'applies_to' => 'T', 'distance' => 'staying'], ['text' => 'Sprint dogs', 'applies_to' => 'T', 'distance' => 'short sprint']];
+        $this->assertSame("[T staying] Stayers: stamina\n[T short sprint] Sprint dogs", ReviewInsightsService::toText($band));
+        $this->assertSame('Thoroughbred · staying (1801m+)', ReviewInsightsService::scopeName($band[0]));
+    }
+
+    public function testGuidelinesAreNarrowedToTheRaceTypeAndBandTheirReviewsCameFrom(): void
+    {
+        $counts = $this->service()->errorCounts([
+            self::tagged('T', [['market_too_trusted', 'overrated']], 'staying (1801m+)'),
+            self::tagged('T', [['market_too_trusted', 'overrated']], 'staying (1801m+)'),
+            self::tagged('G', [['market_too_trusted', 'underrated']], 'short (to 350m)'),
+            self::tagged('G', [['barrier_box', 'overrated']], 'short (to 350m)'),
+            self::tagged('G', [['barrier_box', 'overrated']], 'middle (351-450m)'),
+        ]);
+
+        // all overrated market_too_trusted reviews are thoroughbred stayers: "all" becomes [T staying]
+        $g = ReviewInsightsService::narrow(['text' => 'x', 'applies_to' => 'all', 'tag' => 'market_too_trusted', 'direction' => 'overrated'], $counts);
+        $this->assertSame(['T', 'staying'], [$g['applies_to'], $g['distance']]);
+
+        // without a direction the tag spans two race types: left as it is
+        $g = ReviewInsightsService::narrow(['text' => 'x', 'applies_to' => 'all', 'tag' => 'market_too_trusted'], $counts);
+        $this->assertSame('all', $g['applies_to']);
+        $this->assertArrayNotHasKey('distance', $g);
+
+        // one race type but two bands: the type only
+        $g = ReviewInsightsService::narrow(['text' => 'x', 'applies_to' => 'all', 'tag' => 'barrier_box', 'direction' => 'overrated'], $counts);
+        $this->assertSame('G', $g['applies_to']);
+        $this->assertArrayNotHasKey('distance', $g);
+
+        // the support of a band-limited guideline counts that band only
+        $config                     = config('Ai');
+        $original                   = $config->insightsVerifyFrom;
+        $config->insightsVerifyFrom = 1;
+        $list = $this->service()->verify([['text' => 'x', 'applies_to' => 'G', 'distance' => 'short', 'tag' => 'barrier_box', 'direction' => 'overrated', 'support' => 9]], $counts, $config);
+        $config->insightsVerifyFrom = $original;
+        $this->assertSame(1, $list[0]['support']);
+    }
+
+    public function testBandLimitedGuidelinesOnlyReachRacesOfThatBand(): void
+    {
+        $staying = ['text' => 'x', 'applies_to' => 'T', 'distance' => 'staying'];
+
+        $this->assertTrue(ReviewInsightsService::appliesTo($staying, 'T', 'staying (1801m+)'));
+        $this->assertFalse(ReviewInsightsService::appliesTo($staying, 'T', 'sprint (1101-1400m)'));
+        $this->assertFalse(ReviewInsightsService::appliesTo($staying, 'T', ''));   // band unknown: not applied
+        $this->assertFalse(ReviewInsightsService::appliesTo($staying, 'G', 'long (451m+)'));
+        $this->assertTrue(ReviewInsightsService::appliesTo(['text' => 'x', 'applies_to' => 'all'], 'G', ''));
+        $this->assertTrue(ReviewInsightsService::appliesTo(['text' => 'x', 'applies_to' => 'G'], 'G', ''));
+
+        // clean() keeps a known band of the guideline's race type, by its short name, and drops it otherwise
+        $list = $this->service()->clean([
+            ['text' => 'a', 'applies_to' => 'T', 'distance' => 'staying (1801m+)'],
+            ['text' => 'b', 'applies_to' => 'G', 'distance' => 'staying'],   // not a greyhound band
+            ['text' => 'c', 'applies_to' => 'all', 'distance' => 'short'],   // a band needs one race type
+        ]);
+        $this->assertSame(['staying', null, null], array_map(static fn ($g) => $g['distance'] ?? null, $list));
     }
 }

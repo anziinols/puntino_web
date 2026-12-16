@@ -13,12 +13,12 @@ final class ChatToolsTest extends CIUnitTestCase
     {
         $names = array_map(static fn ($t) => $t['function']['name'], ChatTools::definitions());
 
-        $this->assertSame(['search_saved_analyses', 'get_saved_analysis', 'get_performance_stats', 'list_meetings', 'get_race_card', 'get_guidelines'], $names);
+        $this->assertSame(['search_saved_analyses', 'get_saved_analysis', 'get_performance_stats', 'list_meetings', 'get_race_card', 'get_winner_profiles', 'get_guidelines'], $names);
         foreach ($names as $name) {
             $this->assertDoesNotMatchRegularExpression('/user|audit|setting|key/i', $name);
         }
         // the definitions must encode as a JSON schema object, even with no parameters
-        $this->assertStringContainsString('"properties":{}', json_encode(ChatTools::definitions()[5]));
+        $this->assertStringContainsString('"properties":{}', json_encode(ChatTools::definitions()[6]));
     }
 
     public function testUnknownToolsAndBadIdsComeBackAsErrorsForTheModel(): void

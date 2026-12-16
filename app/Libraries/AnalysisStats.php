@@ -28,6 +28,12 @@ class AnalysisStats
             'byModel' => [], 'byDiscipline' => [],
             'profiles' => ['all' => ['hit' => [], 'miss' => []]],
             'recent' => [],
+            // The market alone under the same hit rule: its top N runners as the picks (N = the AI's number of picks)
+            'market' => ['races' => 0, 'hits' => 0, 'favWon' => 0, 'aiHits' => 0, 'aiTopWon' => 0, 'preRace' => 0],
+            // Analyses that were shown case notes from past reviews (race_analyses.case_ids) against those that were not
+            'learning' => ['with' => ['races' => 0, 'hits' => 0, 'topWon' => 0], 'without' => ['races' => 0, 'hits' => 0, 'topWon' => 0]],
+            // What the analyses cited (guidelines, past-race case notes, winner profiles) and how those races went
+            'references' => [],
         ];
 
         foreach ($rows as $row) {
@@ -71,12 +77,37 @@ class AnalysisStats
                 $out['caughtBy'][$caughtBy]++;
             }
 
+            // The market's own picks, from the odds the AI saw (pre-race snapshot) or else the final odds
+            $positions = array_map(static fn ($r) => empty($r['scr']) ? ($r['pos'] ?? null) : null, $field);
+            $market    = self::marketPicks(json_decode((string) ($row['pre_race'] ?? ''), true) ?: [], $field, count(HitRule::picks($analysis)));
+            if ($market !== null) {
+                $mHit = HitRule::score($market['picks'], $positions)['hit'];
+                $out['market']['races']++;
+                $out['market']['hits']     += $mHit ? 1 : 0;
+                $out['market']['favWon']   += in_array((string) $winner['n'], $market['favourites'], true) ? 1 : 0;
+                $out['market']['aiHits']   += $hit ? 1 : 0;
+                $out['market']['aiTopWon'] += $topWon ? 1 : 0;
+                $out['market']['preRace']  += $market['preRace'] ? 1 : 0;
+            }
+
+            self::countReferences($out['references'], $analysis, json_decode((string) ($row['review'] ?? ''), true) ?: [], $hit, $positions);
+
+            $l = &$out['learning'][self::hadCases($row['case_ids'] ?? null) ? 'with' : 'without'];
+            $l['races']++;
+            $l['hits']   += $hit ? 1 : 0;
+            $l['topWon'] += $topWon ? 1 : 0;
+            unset($l);
+
             foreach (['byModel' => $row['model'], 'byDiscipline' => $disc] as $group => $key) {
                 $g = &$out[$group][$key];
-                $g ??= ['races' => 0, 'hits' => 0, 'misses' => 0, 'topWon' => 0, 'odds' => []];
+                $g ??= ['races' => 0, 'hits' => 0, 'misses' => 0, 'topWon' => 0, 'odds' => [], 'mktRaces' => 0, 'mktHits' => 0];
                 $g['races']++;
                 $g[$hit ? 'hits' : 'misses']++;
                 $g['topWon'] += $topWon ? 1 : 0;
+                if ($market !== null) {
+                    $g['mktRaces']++;
+                    $g['mktHits'] += $mHit ? 1 : 0;
+                }
                 if (isset($winner['odd'])) {
                     $g['odds'][] = $winner['odd'];
                 }
@@ -106,6 +137,8 @@ class AnalysisStats
             uasort($out[$group], static fn ($a, $b) => $b['races'] <=> $a['races']);
         }
 
+        uasort($out['references'], static fn ($a, $b) => [$b['analyses'], $a['label']] <=> [$a['analyses'], $b['label']]);
+
         foreach ($out['profiles'] as $key => $sides) {
             $out['profiles'][$key] = ['hit' => $this->profile($sides['hit'] ?? []), 'miss' => $this->profile($sides['miss'] ?? [])];
         }
@@ -114,6 +147,112 @@ class AnalysisStats
     }
 
     // ---------------- per race ----------------
+
+    /**
+     * The market's top $n runners, shortest price first (ties by runner number), and its favourite(s). Uses the odds
+     * the analysis was made on (pre-race snapshot) when it has them, else the final odds in the result. Null when
+     * there are no odds or no picks to match.
+     *
+     * @return array{picks: list<string>, favourites: list<string>, preRace: bool}|null
+     */
+    public static function marketPicks(array $preRace, array $field, int $n): ?array
+    {
+        if ($n <= 0) {
+            return null;
+        }
+
+        $odds = [];
+        foreach ((array) ($preRace['runners'] ?? []) as $r) {
+            if (is_array($r) && isset($r['n']) && is_numeric($r['odd'] ?? null) && $r['odd'] > 0) {
+                $odds[(string) $r['n']] = (float) $r['odd'];
+            }
+        }
+        $pre = $odds !== [];
+
+        if (! $pre) {
+            foreach ($field as $num => $r) {
+                if (empty($r['scr']) && is_numeric($r['odd'] ?? null) && $r['odd'] > 0) {
+                    $odds[(string) $num] = (float) $r['odd'];
+                }
+            }
+        }
+        if ($odds === []) {
+            return null;
+        }
+
+        uksort($odds, static fn ($a, $b) => [$odds[$a], (int) $a] <=> [$odds[$b], (int) $b]);
+        $min = min($odds);
+
+        return [
+            'picks'      => array_map('strval', array_slice(array_keys($odds), 0, $n)),
+            'favourites' => array_map('strval', array_keys(array_filter($odds, static fn ($o) => abs($o - $min) < 0.0001))),
+            'preRace'    => $pre,
+        ];
+    }
+
+    /**
+     * Adds one analysis's cited references to $refs. A guideline is counted by its text (the same wording in two
+     * guideline versions is one row); case notes and winner profiles are one row each. Per row: analyses citing it and
+     * their hits, picks citing it and how many finished in the top N (N = number of picks), and the post-race review's
+     * verdicts on it (helped / hurt / no effect).
+     *
+     * @param array<string, int|string|null> $positions runner number => finishing position
+     */
+    public static function countReferences(array &$refs, array $analysis, array $review, bool $hit, array $positions): void
+    {
+        $places = count(HitRule::picks($analysis));
+        $keys   = [];   // ref id => row key
+        $once   = [];   // row keys already counted for this analysis (C1 and C2 are both "case")
+
+        foreach ((array) ($analysis['references'] ?? []) as $r) {
+            if (! is_array($r) || ! isset($r['ref'], $r['kind'])) {
+                continue;
+            }
+            [$key, $label] = match ($r['kind']) {
+                'guideline' => ['g:' . mb_strtolower((string) $r['text']), (string) $r['text']],
+                'case'      => ['case', 'Past race reviews (case notes)'],
+                default     => ['profiles', 'Winner profiles of past races'],
+            };
+            $keys[$r['ref']] = $key;
+
+            $refs[$key] ??= ['label' => $label, 'kind' => $r['kind'], 'analyses' => 0, 'hits' => 0, 'picks' => 0, 'picksPlaced' => 0,
+                'helped' => 0, 'hurt' => 0, 'noEffect' => 0];
+            if (! isset($once[$key])) {
+                $once[$key] = true;
+                $refs[$key]['analyses']++;
+                $refs[$key]['hits'] += $hit ? 1 : 0;
+            }
+        }
+
+        // Picks that cited each reference, and whether they finished in the top N
+        $cited = [];
+        foreach (array_slice(array_values((array) ($analysis['picks'] ?? [])), 0, 4) as $p) {
+            foreach (is_array($p) ? (array) ($p['refs'] ?? []) : [] as $ref) {
+                if (isset($keys[$ref]) && ! isset($cited[$keys[$ref] . '|' . $p['number']])) {
+                    $cited[$keys[$ref] . '|' . $p['number']] = true;
+                    $pos = (int) ($positions[(string) $p['number']] ?? 0);
+                    $refs[$keys[$ref]]['picks']++;
+                    $refs[$keys[$ref]]['picksPlaced'] += $pos >= 1 && $pos <= $places ? 1 : 0;
+                }
+            }
+        }
+
+        foreach ((array) ($review['references_check'] ?? []) as $c) {
+            $key = is_array($c) ? ($keys[$c['ref'] ?? ''] ?? null) : null;
+            $v   = ['helped' => 'helped', 'hurt' => 'hurt', 'no_effect' => 'noEffect'][$c['verdict'] ?? ''] ?? null;
+            if ($key !== null && $v !== null) {
+                $refs[$key][$v]++;
+            }
+        }
+    }
+
+    /** True when the analysis was shown case notes (race_analyses.case_ids holds a non-empty JSON list). */
+    public static function hadCases(?string $caseIds): bool
+    {
+        $ids = json_decode((string) $caseIds, true);
+
+        return is_array($ids) && $ids !== [];
+    }
 
     /** The AI's calls in order: picks 1–4, then value and roughie. */
     private function roles(array $analysis): array

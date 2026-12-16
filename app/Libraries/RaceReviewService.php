@@ -3,6 +3,7 @@
 namespace App\Libraries;
 
 use App\Models\RaceAnalysisModel;
+use App\Models\RaceProfileModel;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -13,6 +14,10 @@ use RuntimeException;
  * the pre-race data (as the analysis saw it), the saved analysis, and the official result, and
  * explains what went right, why tips missed, and what to change. The review is stored on the
  * saved analysis row (race_analyses.review) for future reference.
+ *
+ * Each review also profiles the race and its winner (RaceProfiler: facts from the data, plus the AI's one-line
+ * "winner_profile" and "race_profile"). The facts go into the review and into race_profiles, where profiles of
+ * many races are compared and shown to the AI before it analyses a similar race.
  *
  * Hit / miss is worked out here by the same rule as the Analysis page (HitRule): a HIT when at least half of the
  * picks finish within as many places as there are picks (2 of 3 in the top 3, 2 of 4 in the top 4).
@@ -28,13 +33,20 @@ class RaceReviewService
           "went_right": ["what the analysis got right"],
           "went_wrong": ["where the analysis went wrong"],
           "winner_missed": "why the winner won, which pre-race signals pointed to it, and why the analysis did or did not rate it (empty if the top pick won)",
-          "tips": [{"number": 0, "name": "", "verdict": "right|wrong|unlucky", "comment": "did the reasoning hold up"}],
+          "tips": [{"number": 0, "name": "", "verdict": "right|wrong|unlucky", "comment": "did the reasoning hold up: which listed advantages and risks proved true"}],
+          "references_check": [{"ref": "G1", "verdict": "helped|hurt|no_effect", "note": "one short sentence"}],
           "luck": "events that could not be known before the race, if any (empty if none)",
           "recommendations": ["concrete changes for analysing races like this next time"],
           "lessons": ["short reusable rules learnt, e.g. \"Wet tracks: weight recent wet form above dry form\""],
+          "winner_profile": "1-2 sentences: what type of runner won (run style, market standing, form, class, barrier) and what gave it the edge",
+          "race_profile": "1-2 sentences: how the race was run and what it favoured (pace, track, barrier, on-pace or off-pace runners)",
           "errors": [{"tag": "one tag from the list below", "direction": "overrated|underrated|", "runner": 0, "note": "one short sentence"}]
         }
+        "winner_profile" and "race_profile" describe the type, so they can be compared across races: use the profile facts given.
         Rules: one "tips" entry per tipped runner, using runner numbers exactly as given. 2-5 recommendations, 1-4 lessons.
+        "references_check": one entry per item in the analysis's "references" (house guidelines G…, past-race case notes C…,
+        winner profiles P), judged on this result: helped = it moved the ratings the right way, hurt = the wrong way,
+        no_effect = it made no difference. Empty when the analysis cited none.
         "errors": 0-4 entries, the analysis mistakes that mattered most for this result, each tagged with exactly one tag below.
         "direction": overrated = the analysis rated the runner too high on that factor, underrated = too low, empty when neither fits.
         "runner": the runner the mistake was about (0 if it was about the race as a whole). Leave "errors" empty if the analysis
@@ -114,6 +126,9 @@ class RaceReviewService
 
         [$before, $label] = $this->beforeRace($race, $row['pre_race'] ?? null);
 
+        // Profiles of the race and its winner (facts from the data), for comparing races later (RaceProfileModel)
+        $profile = RaceProfiler::profile($race, json_decode((string) ($row['pre_race'] ?? ''), true) ?: null, $analysis);
+
         $reply = $this->ai->chat(self::FEATURE, [
             ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n" . self::outputFormat()],
             ['role' => 'user', 'content' => [
@@ -123,12 +138,17 @@ class RaceReviewService
                     . "\n\nScored as: " . strtoupper($verdict['verdict']) . ' — ' . HitRule::describe($verdict['score'])
                     . '. A HIT needs at least half of the picks in the first N places, N = the number of picks; value and roughie do not count. '
                     . ($verdict['caughtBy'] ? "The winner was tipped as {$verdict['caughtBy']}." : 'The winner was not tipped.')],
+                ['type' => 'text', 'text' => "Profile facts worked out from the race data (race, and the winner with its traits):\n" . $this->json($profile)],
                 ...$this->features->contextParts(self::FEATURE),
                 ['type' => 'text', 'text' => 'Review the analysis against the result in the JSON format described.'],
             ]],
         ], $this->options());
 
-        $review = $this->clean($this->decode($reply), $analysis) + $verdict + ['winner' => $result['finish'][0] ?? null];
+        $review = $this->clean($this->decode($reply), $analysis) + $verdict + [
+            'winner'          => $result['finish'][0] ?? null,
+            'profile'         => $profile,
+            'profile_compare' => RaceProfileModel::compareFor($race, (string) $row['race_id']),
+        ];
         $out    = [
             'review' => $review,
             'model'  => $reply['model'],
@@ -137,6 +157,12 @@ class RaceReviewService
         ];
 
         $this->analyses->saveReview($row['id'], $out);
+
+        try {
+            (new RaceProfileModel())->saveFor($row, $profile);
+        } catch (\Throwable $e) { // the review itself is saved: a profile that fails to save is rebuilt by spark profiles:build
+            log_message('error', 'Race profile not saved for {id}: {msg}', ['id' => $row['id'], 'msg' => $e->getMessage()]);
+        }
 
         return $out + ['reviewedAt' => date('c'), 'race' => (string) $row['race_title'], 'id' => (string) $row['id']];
     }
@@ -319,7 +345,10 @@ class RaceReviewService
             'luck'            => $str($data['luck'] ?? '', 600),
             'recommendations' => $list($data['recommendations'] ?? [], 6),
             'lessons'         => $list($data['lessons'] ?? [], 5),
+            'winner_profile'  => $str($data['winner_profile'] ?? '', 600),
+            'race_profile'    => $str($data['race_profile'] ?? '', 600),
             'errors'          => $this->errors($data['errors'] ?? []),
+            'references_check' => self::referencesCheck($data['references_check'] ?? [], $analysis),
         ];
 
         if ($review['summary'] === '' && $review['recommendations'] === []) {
@@ -327,6 +356,40 @@ class RaceReviewService
         }
 
         return $review;
+    }
+
+    /**
+     * The reviewer's verdict on each reference the analysis cited: only refs the analysis lists, one each, with the
+     * reference's text copied in so it stays readable after the guidelines change.
+     *
+     * @return list<array{ref: string, kind: string, text: string, verdict: string, note: string}>
+     */
+    public static function referencesCheck(mixed $data, array $analysis): array
+    {
+        $cited = [];
+        foreach ((array) ($analysis['references'] ?? []) as $r) {
+            if (is_array($r) && isset($r['ref'])) {
+                $cited[(string) $r['ref']] = $r;
+            }
+        }
+
+        $out = [];
+        foreach ((array) $data as $c) {
+            $ref = is_array($c) && is_scalar($c['ref'] ?? null) ? strtoupper(trim((string) $c['ref'])) : '';
+            if (! isset($cited[$ref]) || isset($out[$ref])) {
+                continue;
+            }
+            $verdict   = strtolower(trim(is_scalar($c['verdict'] ?? null) ? (string) $c['verdict'] : ''));
+            $out[$ref] = [
+                'ref'     => $ref,
+                'kind'    => (string) ($cited[$ref]['kind'] ?? ''),
+                'text'    => (string) ($cited[$ref]['text'] ?? ''),
+                'verdict' => in_array($verdict, ['helped', 'hurt', 'no_effect'], true) ? $verdict : '',
+                'note'    => mb_substr(trim(is_scalar($c['note'] ?? null) ? (string) $c['note'] : ''), 0, 300),
+            ];
+        }
+
+        return array_values($out);
     }
 
     /**
