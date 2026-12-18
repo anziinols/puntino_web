@@ -9,7 +9,7 @@
          data-ai-saved-ids-url="<?= esc(site_url('racing/ai-analysis/saved-ids'), 'attr') ?>">
     <div class="panel-head db-head">
         <div>
-            <p class="eyebrow"><span>Today's racing</span> <span id="todayLabel" class="db-date"></span></p>
+            <p class="eyebrow"><span>Racing</span> <span id="todayLabel" class="db-date"></span></p>
             <h1 class="h-page">Welcome back, <span class="gold"><?= esc($name) ?></span>.</h1>
         </div>
     </div>

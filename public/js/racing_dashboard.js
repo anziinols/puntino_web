@@ -23,7 +23,7 @@
     const viewTabs   = document.getElementById('viewTabs');
 
     const todayLabel = document.getElementById('todayLabel');
-    if (todayLabel) todayLabel.textContent = '· ' + new Date().toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    if (todayLabel) todayLabel.textContent = '· last 12 h and next 12 h';
 
     // Restore the user's race-type choice (per browser)
     try {
@@ -41,9 +41,13 @@
         status.textContent = 'Failed';
     }
 
-    function localDate() {
-        const d = new Date();
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    // The dashboard shows races within WINDOW_HOURS either side of now, not one calendar date,
+    // so it does not empty out when the date changes at midnight
+    const WINDOW_HOURS = 12;
+
+    // Today's UTC date: the saved-analyses lookup reads a day either side of it, which covers the window
+    function utcDate() {
+        return new Date().toISOString().slice(0, 10);
     }
 
     // --- Filters ---
@@ -121,13 +125,13 @@
         return payload;
     }
 
-    // Ladbrokes (the only racing feed): one call per race type (T/H/G)
+    // Ladbrokes (the only racing feed): one call per race type (T/H/G), for the races within WINDOW_HOURS of now
     async function fetchFeed(source) {
-        const date = localDate();
+        const date = utcDate();
         const meetings = [];
         const notes = [];
         const cats = ['T', 'H', 'G'];
-        const res  = await Promise.allSettled(cats.map(c => getFeed({ source: 'lad_meetings', date, category: c })));
+        const res  = await Promise.allSettled(cats.map(c => getFeed({ source: 'lad_meetings', hours: WINDOW_HOURS, category: c })));
         const raws = {};
         res.forEach((r, i) => {
             if (r.status === 'fulfilled') {
@@ -180,15 +184,17 @@
 
             // Form guide link for this meeting, optionally on a given race
             const formHref = raceId => {
-                const q = new URLSearchParams({ source, date, meeting: m.id });
+                const q = new URLSearchParams({ source, date: m.date || date, meeting: m.id }); // the meeting's own date
                 if (source === 'ladbrokes') q.set('category', m.disc);
                 if (raceId) q.set('race', raceId);
                 return `${FORM_URL}?${q}`;
             };
             const country = [m.state && m.state !== m.country ? m.state : '', m.country].filter(Boolean).join(', ');
 
-            // Every race that has finished (or was abandoned) becomes a "Results" row
-            races.filter(r => DONE_STATUS.test(r.status || '')).forEach(r => done.push({
+            // Every race that has finished (or was abandoned) within the window becomes a "Results" row.
+            // Meetings come whole, so drop finished races that started before the window
+            const windowStart = Date.now() - WINDOW_HOURS * 3600000;
+            races.filter(r => DONE_STATUS.test(r.status || '') && !(r.start && Date.parse(r.start) < windowStart)).forEach(r => done.push({
                 disc: m.disc,
                 country,
                 course: m.name,
@@ -350,8 +356,8 @@
 
         results.innerHTML = rows.length === 0
             ? `<p class="rc-empty">${isResults
-                ? (lists.results.length ? 'None of today\'s finished races has a saved AI analysis yet. Save an analysis on the form guide and its result shows here.' : 'No races have finished yet today.')
-                : 'No meetings returned for today.'}</p>`
+                ? (lists.results.length ? `None of the races finished in the last ${WINDOW_HOURS} hours has a saved AI analysis yet. Save an analysis on the form guide and its result shows here.` : `No races have finished in the last ${WINDOW_HOURS} hours.`)
+                : `No meetings racing within ${WINDOW_HOURS} hours of now.`}</p>`
             : `
             <h2 class="rc-title">${isResults ? 'Finished races with a saved AI analysis' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
             <div class="table-wrap"><table class="table rc-table">

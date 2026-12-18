@@ -27,11 +27,49 @@ class RacingFeeds
 
     public function ladbrokesMeetings(string $date, string $category): array
     {
+        return ['source' => 'ladbrokes', 'date' => $date, 'meetings' => $this->ladbrokesMeetingList($date, $date, $category)];
+    }
+
+    /**
+     * Meetings with at least one race starting within $hours either side of now, whatever their calendar date,
+     * so the dashboard does not empty out when the date changes at midnight. Meetings are kept whole (every
+     * race), and each carries its own date for the form guide link.
+     */
+    public function ladbrokesMeetingsAround(int $hours, string $category): array
+    {
+        $now  = time();
+        $from = $now - $hours * 3600;
+        $to   = $now + $hours * 3600;
+
+        // Ladbrokes files meetings under their local (mostly Australian) date: pad a day each side to be sure
+        $meetings = $this->ladbrokesMeetingList(
+            gmdate('Y-m-d', $from - 86400),
+            gmdate('Y-m-d', $to + 86400),
+            $category
+        );
+
+        $inWindow = static function (array $race) use ($from, $to): bool {
+            $t = $race['start'] ? strtotime((string) $race['start']) : false;
+
+            return $t !== false && $t >= $from && $t <= $to;
+        };
+        $meetings = array_values(array_filter($meetings, static fn ($m) => array_filter($m['races'], $inWindow) !== []));
+
+        return [
+            'source'   => 'ladbrokes',
+            'from'     => gmdate('c', $from),
+            'to'       => gmdate('c', $to),
+            'meetings' => $meetings,
+        ];
+    }
+
+    private function ladbrokesMeetingList(string $dateFrom, string $dateTo, string $category): array
+    {
         if (! in_array($category, self::CATEGORIES, true)) {
             throw new RuntimeException('Invalid category. Use T, H or G.', 400);
         }
 
-        $query = http_build_query(['date_from' => $date, 'date_to' => $date, 'category' => $category]);
+        $query = http_build_query(['date_from' => $dateFrom, 'date_to' => $dateTo, 'category' => $category]);
         $j     = $this->cachedJson(self::LAD_URL . 'meetings?' . $query, [
             // The feed asks callers to identify themselves
             'From: ' . (env('LADBROKES_FROM') ?: 'puntino'),
@@ -54,6 +92,7 @@ class RacingFeeds
             $out[] = [
                 'id'      => $m['meeting'] ?? '',
                 'name'    => $m['name'] ?? '',
+                'date'    => substr((string) ($m['date'] ?? ''), 0, 10), // the meeting's own date (YYYY-MM-DD)
                 'country' => $m['country'] ?? '',
                 'state'   => $m['state'] ?? '',
                 'group'   => $m['category_name'] ?? '',
@@ -62,7 +101,7 @@ class RacingFeeds
             ];
         }
 
-        return ['source' => 'ladbrokes', 'date' => $date, 'meetings' => $out];
+        return $out;
     }
 
     // ---------------- Form guide: Ladbrokes race ----------------

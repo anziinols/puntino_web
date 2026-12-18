@@ -9,7 +9,8 @@ use RuntimeException;
 /**
  * JSON endpoints for the dashboard race viewer and the form guide (signed-in users only — see Routes.php).
  *
- * GET racing/feed?source=lad_meetings|lad_race|lad_odds [&date=YYYY-MM-DD][&category=T|H|G][&id=<race id>]
+ * GET racing/feed?source=lad_meetings|lad_race|lad_odds [&date=YYYY-MM-DD][&hours=1-24][&category=T|H|G][&id=<race id>]
+ * lad_meetings with hours: meetings racing within that many hours either side of now, instead of one date.
  * Ladbrokes is the only racing feed.
  */
 class RacingFeed extends BaseController
@@ -25,7 +26,7 @@ class RacingFeed extends BaseController
 
         try {
             $data = match ($source) {
-                'lad_meetings' => $feeds->ladbrokesMeetings($this->date(), strtoupper((string) ($this->request->getGet('category') ?: 'T'))),
+                'lad_meetings' => $this->meetings($feeds, strtoupper((string) ($this->request->getGet('category') ?: 'T'))),
                 'lad_race'     => $feeds->ladbrokesRace($id),
                 'lad_odds'     => $this->odds($feeds->ladbrokesRace($id)),
                 default        => throw new RuntimeException('Unknown source. Use lad_meetings, lad_race or lad_odds.', 400),
@@ -58,6 +59,20 @@ class RacingFeed extends BaseController
         $code = $e->getCode() >= 400 && $e->getCode() < 600 ? $e->getCode() : 500;
 
         return $this->response->setStatusCode($code)->setJSON(['error' => $e->getMessage()]);
+    }
+
+    private function meetings(RacingFeeds $feeds, string $category): array
+    {
+        $hours = (string) $this->request->getGet('hours');
+
+        if ($hours === '') {
+            return $feeds->ladbrokesMeetings($this->date(), $category);
+        }
+        if (! ctype_digit($hours) || (int) $hours < 1 || (int) $hours > 24) {
+            throw new RuntimeException('Invalid hours. Use a whole number from 1 to 24.', 400);
+        }
+
+        return $feeds->ladbrokesMeetingsAround((int) $hours, $category);
     }
 
     private function date(): string
