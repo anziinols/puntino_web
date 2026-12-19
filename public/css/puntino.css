@@ -1052,6 +1052,12 @@ h1 {
 .fg-silk { width: 30px; height: 30px; object-fit: contain; vertical-align: middle; }
 .fg-form { font-family: Consolas, ui-monospace, monospace; letter-spacing: 1px; color: var(--gold-light); }
 .fg-odds { color: var(--gold-light); font-weight: 700; }
+.fg-match { display: inline-block; min-width: 3.2em; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+.fg-match-up { color: #86EFAC; background: rgba(134, 239, 172, .1); }
+.fg-match-down { color: #FCA5A5; background: rgba(252, 165, 165, .08); }
+.fg-match-zero { color: var(--text-muted); }
+.fg-match-best { color: var(--ink); background: linear-gradient(180deg, var(--gold-light), var(--gold)); box-shadow: 0 0 0 1px var(--gold); }
+.fg-match-note { margin-top: 10px; }
 
 .table tr.fg-detail td {
     padding: 14px 18px 18px;

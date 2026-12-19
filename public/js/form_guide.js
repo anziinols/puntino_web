@@ -152,7 +152,7 @@
         try {
             const payload = await getJson({ source: 'lad_race', id: race.id });
             if (token !== loadToken || !document.body.contains(area)) return;
-            renderRace(area, { ...payload.race, id: race.id });
+            renderRace(area, { ...payload.race, id: race.id, profileMatch: payload.profile_match || null });
             status.textContent = 'Form guide loaded';
         } catch (err) {
             if (token === loadToken) showError(area, err);
@@ -199,6 +199,23 @@
         return `${n.slice(0, cut)}<span class="nowrap">${n.slice(cut)}&nbsp;<span class="fg-caret">▸</span></span>`;
     }
 
+    // One runner's profile match score: +n matches past winners, -n does not; ★ on the best match
+    function matchCell(pm, x) {
+        const m = pm.runners[String(x.number)];
+        if (!m || x.scratched) return '<td class="num fg-c-match"><span class="muted-cell">—</span></td>';
+        const s = Number(m.score) || 0;
+        // Ties share the star: every runner on the top score
+        const top  = pm.best != null ? Number(pm.runners[String(pm.best)]?.score) : NaN;
+        const best = Number.isFinite(top) && s === top;
+        const tip = [
+            m.for?.length ? 'Won more often than chance: ' + m.for.join(', ') : '',
+            m.against?.length ? 'Won less often than chance: ' + m.against.join(', ') : '',
+        ].filter(Boolean).join('\n') || 'No trait that won clearly more or less often than chance';
+        const cls = s > 0 ? 'fg-match-up' : s < 0 ? 'fg-match-down' : 'fg-match-zero';
+        return `<td class="num fg-c-match" title="${esc((best ? 'Best profile match\n' : '') + tip)}">
+            <span class="fg-match ${cls}${best ? ' fg-match-best' : ''}">${best ? '<span aria-label="Best match">★</span> ' : ''}${s > 0 ? '+' : s < 0 ? '−' : ''}${Math.abs(s).toFixed(1)}</span></td>`;
+    }
+
     function renderRace(area, r) {
         const resulted = runners => runners.some(x => x.position);
         let runners = r.runners || [];
@@ -208,7 +225,9 @@
 
         const hasBarrier = runners.some(x => x.barrier != null && x.barrier !== '');
         const hasOdds    = runners.some(x => x.odds != null);
-        const cols = 7 + (hasBarrier ? 1 : 0) + (hasOdds ? 1 : 0) + (isResulted ? 1 : 0);
+        // Profile match score per runner (server: RaceProfileModel::profileScores), null with too few past races
+        const pm       = r.profileMatch?.runners ? r.profileMatch : null;
+        const cols = 7 + (hasBarrier ? 1 : 0) + (hasOdds ? 1 : 0) + (isResulted ? 1 : 0) + (pm ? 1 : 0);
 
         const rows = runners.map((x, i) => {
             const silk = safeImg(x.silk);
@@ -242,6 +261,7 @@
                     <td class="hide-sm">${esc(x.trainer)}</td>
                     <td class="num fg-hide-m">${esc(x.weight)}</td>
                     ${hasOdds ? `<td class="num fg-odds">${x.odds != null ? Number(x.odds).toFixed(2) : '—'}</td>` : ''}
+                    ${pm ? matchCell(pm, x) : ''}
                 </tr>${detail}`;
         }).join('');
 
@@ -265,9 +285,12 @@
             <p class="fg-hint">${isResulted ? 'Runners in finishing order. ' : ''}Select a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
             <div class="table-wrap"><table class="table fg-runners">
                 <thead><tr>${isResulted ? '<th class="num">Fin</th>' : ''}<th class="num">#</th><th><span class="sr-only">Silk</span></th><th>Runner</th>${hasBarrier ? '<th class="num fg-hide-m">Bar</th>' : ''}
-                    <th class="fg-hide-m">Form</th><th class="hide-sm">Jockey</th><th class="hide-sm">Trainer</th><th class="num fg-hide-m">Wt</th>${hasOdds ? '<th class="num">Odds</th>' : ''}</tr></thead>
+                    <th class="fg-hide-m">Form</th><th class="hide-sm">Jockey</th><th class="hide-sm">Trainer</th><th class="num fg-hide-m">Wt</th>${hasOdds ? '<th class="num">Odds</th>' : ''}${pm ? '<th class="num fg-c-match" title="Profile match: how well the runner\'s type and traits match the winners of past races like this one">Match</th>' : ''}</tr></thead>
                 <tbody>${rows || `<tr><td colspan="${cols}" class="muted-cell">No runners</td></tr>`}</tbody>
-            </table></div>`;
+            </table></div>
+            ${pm ? `<p class="fg-hint fg-match-note"><b>Match</b> = how well each runner's type and traits match the winners of ${esc(pm.races)} past reviewed races
+                (${esc(pm.basis)}): traits that won more often than chance add to it, traits that won less often take away.
+                ${pm.best ? '★ marks the best match (runners level on the top score share it). ' : ''}Small samples, so it is a guide only: it does not change the AI's win chances.</p>` : ''}`;
 
         const toggle = tr => {
             const d = tr.dataset.detail && document.getElementById(tr.dataset.detail);
