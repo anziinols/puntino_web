@@ -1705,6 +1705,52 @@ button.is-busy::before {
     .an-caught .an-bar-track { min-width: 18px; }
     .an-tabs { display: flex; width: 100%; }
     .an-tabs button { flex: 1 1 auto; justify-content: center; }
+
+    /* Small tables (AI vs market, past-race lessons) fit the screen: cells wrap, bars shrink */
+    .an-fit { table-layout: fixed; }
+    .an-fit thead th:first-child { width: 34%; }
+    .an-fit thead th:nth-child(2) { width: 21%; }
+    .an-fit th, .an-fit td { white-space: normal !important; min-width: 0; max-width: none; padding: 9px 8px; font-size: .84rem; }
+    .an-fit thead th { font-size: .66rem; letter-spacing: .08em; }
+    .an-fit .an-bar { min-width: 0; width: 100%; gap: 6px; }
+    .an-fit .an-bar-track { min-width: 18px; height: 6px; }
+    .an-fit .an-bar-val { min-width: 34px; font-size: .8rem; }
+
+    /* Where the calls finished: a grid of counts, kept as a table but compact */
+    .an-tally th, .an-tally td { padding: 8px 6px !important; font-size: .8rem; }
+    .an-tally thead th { font-size: .62rem; letter-spacing: .04em; }
+
+    /* Wide tables (references, by type, by model, race by race) become one card per row, each value with its label */
+    .an-stack, .an-stack tbody, .an-stack tr, .an-stack th, .an-stack td { display: block; }
+    .an-stack thead { display: none; }
+    .an-stack tbody tr { padding: 12px 14px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+    .an-stack tbody tr:last-child { border-bottom: 0; }
+    .an-stack tbody tr:hover { background: transparent; }
+    .an-card .an-stack th, .an-card .an-stack td { padding: 3px 0; border: 0; white-space: normal !important; text-align: left; max-width: none; min-width: 0; overflow-wrap: anywhere; }
+    .an-card .an-stack th[scope="row"] { margin-bottom: 4px; font-size: 1rem; }
+    .an-stack td[data-label] { position: relative; padding-left: 9.6rem !important; }
+    .an-stack td[data-label]::before {
+        content: attr(data-label); position: absolute; left: 0; top: 3px; width: 9.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        color: var(--text-muted); font-family: 'Outfit', system-ui, sans-serif; font-size: .7rem; font-weight: 600;
+        letter-spacing: .08em; line-height: 1.9; text-transform: uppercase;
+    }
+    .an-stack .an-bar { min-width: 0; width: 100%; max-width: 240px; gap: 8px; }
+    .an-stack .an-model { overflow: visible; text-overflow: clip; }
+
+    /* Race by race: tick box, result, date and delete on the first line, the race under it, then the details */
+    .an-races thead { display: block; }
+    .an-races thead tr { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+    .an-races thead th { display: none; }
+    .an-races thead th.an-sel { display: flex; align-items: center; gap: 10px; width: auto; padding: 0; border: 0; }
+    .an-races thead th.an-sel::after { content: 'Select all'; color: var(--text-muted); font-size: .78rem; letter-spacing: .08em; }
+    .an-races tbody tr { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; column-gap: 10px; }
+    .an-races td.an-sel { grid-row: 1; grid-column: 1; width: auto; }
+    .an-races td.an-c-result { grid-row: 1; grid-column: 2; }
+    .an-races td.an-c-result small { display: block; margin-top: 3px; white-space: nowrap; }
+    .an-races td.an-c-date { grid-row: 1; grid-column: 3; }
+    .an-races td.an-c-del { grid-row: 1; grid-column: 4; }
+    .an-races td.an-race { grid-column: 1 / -1; margin: 4px 0 2px; color: #fff; font-weight: 600; }
+    .an-races td[data-label] { grid-column: 1 / -1; }
 }
 
 /* ---------- AI chat on every page (templates/chat_widget.php) ---------- */

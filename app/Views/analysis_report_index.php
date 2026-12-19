@@ -131,7 +131,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         <?php if (! $mk['races']): ?>
             <p class="muted-cell">No race in this view has odds to compare with.</p>
         <?php else: ?>
-        <div class="table-wrap"><table class="table an-group">
+        <div class="table-wrap"><table class="table an-group an-fit">
             <thead><tr><th></th><th class="num">Races</th><th>Hit rate</th><th>Winner picked first</th></tr></thead>
             <tbody>
                 <tr>
@@ -164,7 +164,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         <h2 class="an-h">With and without past-race lessons</h2>
         <p class="an-sub">Analyses that were given the reviews of similar past races (case notes) against analyses made without them.
             Analyses made before case notes existed count as "without", so early on this partly compares older analyses with newer ones.</p>
-        <div class="table-wrap"><table class="table an-group">
+        <div class="table-wrap"><table class="table an-group an-fit">
             <thead><tr><th></th><th class="num">Analyses</th><th>Hit rate</th><th class="num">Top pick won</th></tr></thead>
             <tbody>
             <?php foreach (['With case notes' => $lw, 'Without' => $lo] as $label => $l): ?>
@@ -191,7 +191,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         <?php if ($stats['references'] === []): ?>
             <p class="muted-cell">No analysis in this view cited any yet: only analyses made from now on record what they relied on.</p>
         <?php else: ?>
-        <div class="table-wrap"><table class="table an-group">
+        <div class="table-wrap"><table class="table an-group an-stack">
             <thead><tr>
                 <th>Reference</th><th class="num">Analyses</th><th>Hit rate</th>
                 <th class="num" title="Picks that cited it, and the share that finished within as many places as there were picks">Picks placed</th>
@@ -202,10 +202,10 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <tr>
                     <th scope="row" class="an-name"><span class="ai-ref ai-ref-<?= esc($r['kind'], 'attr') ?>"><?= esc(['guideline' => 'Guideline', 'case' => 'Past races', 'profiles' => 'Profiles'][$r['kind']] ?? 'Other') ?></span>
                         <?= esc($r['label']) ?></th>
-                    <td class="num"><?= $r['analyses'] ?></td>
-                    <td><?= $bar($rate($r['hits'], $r['analyses'])) ?></td>
-                    <td class="num"><?= $r['picks'] ? $r['picksPlaced'] . ' of ' . $r['picks'] . ' (' . $pct($rate($r['picksPlaced'], $r['picks'])) . ')' : '—' ?></td>
-                    <td class="num"><?= $r['helped'] + $r['hurt'] + $r['noEffect']
+                    <td class="num" data-label="Analyses"><?= $r['analyses'] ?></td>
+                    <td data-label="Hit rate"><?= $bar($rate($r['hits'], $r['analyses'])) ?></td>
+                    <td class="num" data-label="Picks placed"><?= $r['picks'] ? $r['picksPlaced'] . ' of ' . $r['picks'] . ' (' . $pct($rate($r['picksPlaced'], $r['picks'])) . ')' : '—' ?></td>
+                    <td class="num" data-label="Review says"><?= $r['helped'] + $r['hurt'] + $r['noEffect']
                         ? '<span class="ai-pros">' . $r['helped'] . ' helped</span> · <span class="ai-cons">' . $r['hurt'] . ' hurt</span> · ' . $r['noEffect'] . ' no effect'
                         : '<span class="muted-cell">not reviewed</span>' ?></td>
                 </tr>
@@ -272,7 +272,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     <?php foreach (['byDiscipline' => ['By race type', 'Type'], 'byModel' => ['By AI model', 'Model']] as $group => [$title, $col]): ?>
     <section class="an-card">
         <h2 class="an-h"><?= $title ?></h2>
-        <div class="table-wrap"><table class="table an-group">
+        <div class="table-wrap"><table class="table an-group an-stack">
             <thead><tr>
                 <th><?= $col ?></th><th class="num">Analyses</th>
                 <th class="num"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</th>
@@ -283,13 +283,13 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             <?php foreach ($stats[$group] as $key => $g): ?>
                 <tr>
                     <th scope="row" class="an-name"><?= esc($group === 'byDiscipline' ? $disc((string) $key) : (string) $key) ?></th>
-                    <td class="num"><?= $g['races'] ?></td>
-                    <td class="num"><?= $g['hits'] ?></td>
-                    <td class="num"><?= $g['misses'] ?></td>
-                    <td><?= $bar($rate($g['hits'], $g['races'])) ?></td>
-                    <td class="num"><?= $pct($rate($g['mktHits'], $g['mktRaces'])) ?></td>
-                    <td class="num"><?= $pct($rate($g['topWon'], $g['races'])) ?></td>
-                    <td class="num"><?= $num($g['odds'], 2) ?></td>
+                    <td class="num" data-label="Analyses"><?= $g['races'] ?></td>
+                    <td class="num" data-label="Hits"><?= $g['hits'] ?></td>
+                    <td class="num" data-label="Misses"><?= $g['misses'] ?></td>
+                    <td data-label="Hit rate"><?= $bar($rate($g['hits'], $g['races'])) ?></td>
+                    <td class="num" data-label="Market hit rate"><?= $pct($rate($g['mktHits'], $g['mktRaces'])) ?></td>
+                    <td class="num" data-label="Top pick won"><?= $pct($rate($g['topWon'], $g['races'])) ?></td>
+                    <td class="num" data-label="Winner odds"><?= $num($g['odds'], 2) ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
@@ -374,7 +374,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             <span id="anSelCount" class="muted-cell">Tick races to delete them.</span>
             <button type="button" class="btn-danger an-delete-btn" id="anDeleteSel" disabled>Delete selected</button>
         </div>
-        <div class="table-wrap"><table class="table an-races">
+        <div class="table-wrap"><table class="table an-races an-stack">
             <thead><tr>
                 <th class="an-sel"><input type="checkbox" id="anSelAll" aria-label="Select all races shown" title="Select all races shown"></th>
                 <th>Result</th><th>Date</th><th>Race</th><th>Type</th><th>Winner</th><th>Named as</th><th>Top pick finished</th><th>Model</th><th><span class="sr-only">Delete</span></th>
@@ -384,19 +384,19 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <?php $label = \App\Libraries\ChatService::raceLabel(['race_date' => $r['date'], 'meeting' => $r['meeting'], 'race_title' => $r['race']]); ?>
                 <tr data-race-row="<?= esc($r['id'], 'attr') ?>">
                     <td class="an-sel"><input type="checkbox" class="an-sel-box" value="<?= esc($r['id'], 'attr') ?>" aria-label="Select <?= esc($label, 'attr') ?>"></td>
-                    <td><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(\App\Libraries\HitRule::describe($r['score']), 'attr') ?>"><?= $r['hit'] ? 'Hit' : 'Miss' ?></span>
+                    <td class="an-c-result"><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(\App\Libraries\HitRule::describe($r['score']), 'attr') ?>"><?= $r['hit'] ? 'Hit' : 'Miss' ?></span>
                         <small class="muted-cell"><?= (int) $r['score']['inTop'] ?>/<?= (int) $r['score']['places'] ?> in top <?= (int) $r['score']['places'] ?></small></td>
-                    <td class="muted-cell"><?= esc(date('j M', strtotime($r['date']))) ?></td>
+                    <td class="muted-cell an-c-date"><?= esc(date('j M', strtotime($r['date']))) ?></td>
                     <td class="an-race"><?= esc($r['meeting'] ? $r['meeting'] . ' · ' : '') ?><?= esc($r['race']) ?>
                         <button type="button" class="an-ask" data-chat-race="<?= esc($r['id'], 'attr') ?>"
                             data-chat-label="<?= esc($label, 'attr') ?>"
                             title="Ask the chat about this race">Ask</button></td>
-                    <td><span class="rc-type rc-type-<?= esc($r['discipline']) ?>"><?= esc($disc($r['discipline'])) ?></span></td>
-                    <td>#<?= esc($r['winner']['number']) ?> <?= esc($r['winner']['name']) ?><?= $r['winner']['odds'] !== null ? ' <span class="muted-cell">' . $num($r['winner']['odds'], 2) . '</span>' : '' ?></td>
-                    <td><?= $r['caughtBy'] ? esc(AnalysisStats::ROLES[$r['caughtBy']]) : '<span class="muted-cell">Not named</span>' ?></td>
-                    <td><?= $r['top'] ? '#' . esc($r['top']['number']) . ' ' . esc($r['top']['name']) . ' <span class="muted-cell">· ' . esc(AnalysisStats::BUCKETS[$r['topPos']] ?? '—') . '</span>' : '—' ?></td>
-                    <td class="muted-cell an-model"><?= esc($r['model']) ?></td>
-                    <td><button type="button" class="an-del" data-delete-race="<?= esc($r['id'], 'attr') ?>" data-label="<?= esc($label, 'attr') ?>"
+                    <td data-label="Type"><span class="rc-type rc-type-<?= esc($r['discipline']) ?>"><?= esc($disc($r['discipline'])) ?></span></td>
+                    <td data-label="Winner">#<?= esc($r['winner']['number']) ?> <?= esc($r['winner']['name']) ?><?= $r['winner']['odds'] !== null ? ' <span class="muted-cell">' . $num($r['winner']['odds'], 2) . '</span>' : '' ?></td>
+                    <td data-label="Named as"><?= $r['caughtBy'] ? esc(AnalysisStats::ROLES[$r['caughtBy']]) : '<span class="muted-cell">Not named</span>' ?></td>
+                    <td data-label="Top pick finished"><?= $r['top'] ? '#' . esc($r['top']['number']) . ' ' . esc($r['top']['name']) . ' <span class="muted-cell">· ' . esc(AnalysisStats::BUCKETS[$r['topPos']] ?? '—') . '</span>' : '—' ?></td>
+                    <td class="muted-cell an-model" data-label="Model"><?= esc($r['model']) ?></td>
+                    <td class="an-c-del"><button type="button" class="an-del" data-delete-race="<?= esc($r['id'], 'attr') ?>" data-label="<?= esc($label, 'attr') ?>"
                             title="Delete this race's saved analysis permanently" aria-label="Delete <?= esc($label, 'attr') ?>">🗑</button></td>
                 </tr>
             <?php endforeach; ?>
