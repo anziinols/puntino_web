@@ -136,9 +136,11 @@ class RaceAnalysisService
         $profileModel = new RaceProfileModel();
         try {
             $matches = $profileModel->runnerMatches($race, $raceId);
+            $scores  = $profileModel->profileScores($race, $raceId); // null with too few past races
         } catch (\Throwable $e) {
             log_message('error', 'AI race analysis: runner profiles failed: {msg}', ['msg' => $e->getMessage()]);
             $matches = [];
+            $scores  = null;
         }
         foreach ($context['runners'] ?? [] as $i => $r) {
             $m = $matches[(string) ($r['number'] ?? '')] ?? null;
@@ -146,6 +148,9 @@ class RaceAnalysisService
                 $context['runners'][$i]['profile'] = $m['profile'];
                 if ($m['match'] !== '') {
                     $context['runners'][$i]['profile_match'] = $m['match'];
+                }
+                if ($scores !== null) {
+                    $context['runners'][$i]['profile_score'] = $m['score'];
                 }
             }
         }
@@ -162,7 +167,8 @@ class RaceAnalysisService
         if ($profiles !== '') {
             array_splice($userParts, 1, 0, [['type' => 'text', 'text' => "Winner profiles (cite as P):\n" . $profiles
                 . "\nEach runner in the race data has a \"profile\" (its type and traits, worked out the same way as these winners') and, where it"
-                . ' has one, a "profile_match": the traits that won clearly more or less often than chance in these races. Use a match in that'
+                . ' has one, a "profile_match": the traits that won clearly more or less often than chance in these races, summed up as'
+                . ' "profile_score" (above 0 matches these winners, below 0 does not; the highest is the best match). Use a match in that'
                 . ' runner\'s advantages or risks and cite P. The samples are small: it must not override clear evidence in the form, the market'
                 . ' or the speed map, and a trait about as common in winners as in the field is no reason to move a runner.']]);
         }
@@ -203,7 +209,8 @@ class RaceAnalysisService
         $rating = $this->rate($data, $race['runners'], $config, array_keys($sources));
 
         $result = [
-            'analysis'    => $this->clean($data, $race['runners'], $rating, $sources),
+            // with the profile match scores shown on the form guide, so later reviews can see how the best match ran
+            'analysis'    => $this->clean($data, $race['runners'], $rating, $sources) + ($scores !== null ? ['profile_match' => $scores] : []),
             'model'       => $reply['model'],
             'tokens'      => (int) ($reply['usage']['total_tokens'] ?? 0),
             'cost'        => isset($reply['usage']['cost']) ? (float) $reply['usage']['cost'] : null,
