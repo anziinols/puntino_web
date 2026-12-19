@@ -434,6 +434,9 @@ h1 {
 
 /* ---------- Table ---------- */
 .table-wrap {
+    /* Containing block for absolutely positioned content (e.g. .sr-only header labels): without it they escape the
+       scroll box and stretch the whole page to the table's width on phones */
+    position: relative;
     overflow-x: auto;
     border-radius: var(--radius);
     background: rgba(255, 255, 255, .03);
