@@ -360,11 +360,74 @@ class RaceProfileModel extends Model
         return self::matches(RaceProfiler::runners($race), $c['stats'] ?? null);
     }
 
+    /** A trait's lift counts at most this much either way in the profile match score (log2 4 = 2 points). */
+    public const SCORE_LIFT_CAP = 4.0;
+
+    /**
+     * Profile match score of every runner of $race: how well its type and traits match the winners of past races
+     * like it. Null when there are too few past races. Shown next to the runners and given to the AI as context;
+     * it does not change the win chances.
+     *
+     * @return array{basis: string, races: int, best: ?string, runners: array<string, array{score: float, for: list<string>, against: list<string>}>}|null
+     */
+    public function profileScores(array $race, string $raceId = ''): ?array
+    {
+        $c = $this->comparable(RaceProfiler::preRaceKey($race), $raceId);
+        if ($c === null || $c['stats']['field_races'] <= 0) {
+            return null;
+        }
+
+        $runners = [];
+        foreach (self::matches(RaceProfiler::runners($race), $c['stats']) as $n => $m) {
+            $runners[$n] = ['score' => $m['score'], 'for' => $m['for'], 'against' => $m['against']];
+        }
+
+        return ['basis' => $c['label'], 'races' => $c['stats']['races'], 'best' => self::bestMatch($runners, $race), 'runners' => $runners];
+    }
+
+    /** The runner with the highest score above 0 (scratched runners left out), or null when none scores above 0. */
+    public static function bestMatch(array $runners, array $race = []): ?string
+    {
+        $scratched = [];
+        foreach ($race['runners'] ?? [] as $r) {
+            if (! empty($r['scratched']) && isset($r['number'])) {
+                $scratched[(string) $r['number']] = true;
+            }
+        }
+
+        $best = null;
+        foreach ($runners as $n => $r) {
+            if (! isset($scratched[(string) $n]) && $r['score'] > 0 && ($best === null || $r['score'] > $runners[$best]['score'])) {
+                $best = (string) $n;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Profile match score of one trait or type: log2 of its lift (wins ÷ what chance would give), counted only when
+     * edgeOf() calls it clearly more or less often than chance, capped at SCORE_LIFT_CAP either way.
+     */
+    public static function scoreOf(?array $e): float
+    {
+        $edge = self::edgeOf($e);
+        if ($edge === null) {
+            return 0.0;
+        }
+        $lift = max(1 / self::SCORE_LIFT_CAP, min(self::SCORE_LIFT_CAP, (float) $e['lift']));
+
+        return $lift > 0 ? log($lift, 2) : -log(self::SCORE_LIFT_CAP, 2);
+    }
+
     /**
      * @param array<string, array{type: string, type_label: string, traits: list<string>}> $runners RaceProfiler::runners()
      * @param array|null                                                                    $stats   stats() of the past races, or null
      *
-     * @return array<string, array{profile: string, match: string}>
+     * score: the sum of scoreOf() over the runner's traits and type (0 when there are no past races), for / against:
+     * the traits behind it.
+     *
+     * @return array<string, array{profile: string, match: string, score: float, for: list<string>, against: list<string>}>
      */
     public static function matches(array $runners, ?array $stats): array
     {
@@ -374,6 +437,7 @@ class RaceProfileModel extends Model
                 static fn ($t) => mb_strtolower(RaceProfiler::TRAITS[$t] ?? $t), $r['traits'])) : '');
 
             $for = $against = [];
+            $score = 0.0;
             if ($stats !== null && $stats['field_races'] > 0) {
                 $items = [];
                 foreach ($r['traits'] as $t) {
@@ -382,7 +446,8 @@ class RaceProfileModel extends Model
                 $items[] = [$stats['type_edges'][$r['type']] ?? null, "type {$r['type_label']}"];
 
                 foreach ($items as [$e, $what]) {
-                    $edge = self::edgeOf($e);
+                    $edge   = self::edgeOf($e);
+                    $score += self::scoreOf($e);
                     if ($edge === 'up') {
                         $for[] = "{$what} ({$e['lift']}x)";
                     } elseif ($edge === 'down') {
@@ -394,7 +459,7 @@ class RaceProfileModel extends Model
             $out[(string) $n] = ['profile' => $profile, 'match' => implode('; ', array_filter([
                 $for !== [] ? 'won more often than chance: ' . implode(', ', $for) : '',
                 $against !== [] ? 'won less often than chance: ' . implode(', ', $against) : '',
-            ]))];
+            ])), 'score' => round($score, 1), 'for' => $for, 'against' => $against];
         }
 
         return $out;

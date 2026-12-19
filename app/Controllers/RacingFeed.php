@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Libraries\MarketOdds;
 use App\Libraries\RacingFeeds;
+use App\Models\RaceProfileModel;
 use RuntimeException;
 
 /**
@@ -27,7 +28,7 @@ class RacingFeed extends BaseController
         try {
             $data = match ($source) {
                 'lad_meetings' => $this->meetings($feeds, strtoupper((string) ($this->request->getGet('category') ?: 'T'))),
-                'lad_race'     => $feeds->ladbrokesRace($id),
+                'lad_race'     => $this->withProfileMatch($feeds->ladbrokesRace($id), $id),
                 'lad_odds'     => $this->odds($feeds->ladbrokesRace($id)),
                 default        => throw new RuntimeException('Unknown source. Use lad_meetings, lad_race or lad_odds.', 400),
             };
@@ -36,6 +37,22 @@ class RacingFeed extends BaseController
         } catch (RuntimeException $e) {
             return $this->jsonError($e);
         }
+    }
+
+    /**
+     * Adds each runner's profile match score (how its type and traits match the winners of past races like this one)
+     * as profile_match, or null when there are too few past races. The race itself is left out of the past races.
+     */
+    private function withProfileMatch(array $data, string $id): array
+    {
+        try {
+            $data['profile_match'] = is_array($data['race'] ?? null) ? (new RaceProfileModel())->profileScores($data['race'], $id) : null;
+        } catch (\Throwable $e) {
+            log_message('error', 'Profile match scores failed: {msg}', ['msg' => $e->getMessage()]);
+            $data['profile_match'] = null;
+        }
+
+        return $data;
     }
 
     /**

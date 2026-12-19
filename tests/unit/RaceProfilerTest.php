@@ -187,5 +187,19 @@ final class RaceProfilerTest extends CIUnitTestCase
         $this->assertSame('won more often than chance: leader on the speed map (2x); won less often than chance: favourite (0.4x)', $m['1']['match']);
         $this->assertStringStartsWith('Favourite · on-pace · in form; favourite, top 3 in the market', $m['1']['profile']);
         $this->assertSame('', RaceProfileModel::matches($runners, null)['2']['match']);
+
+        // profile match score: log2 of each clear edge's lift, summed (led 2x = +1, favourite 0.4x = -1.32)
+        $this->assertSame(-0.3, $m['1']['score']);
+        $this->assertSame(['leader on the speed map (2x)'], $m['1']['for']);
+        $this->assertSame(0.0, RaceProfileModel::matches($runners, null)['1']['score']);
+        $this->assertSame(0.0, RaceProfileModel::scoreOf(['wins' => 3, 'expected' => 2.8, 'lift' => 1.07])); // about chance: no score
+        $this->assertSame(2.0, RaceProfileModel::scoreOf(['wins' => 9, 'expected' => 1.0, 'lift' => 9.0]));  // capped at 4x
+        $this->assertSame(-2.0, RaceProfileModel::scoreOf(['wins' => 0, 'expected' => 3.0, 'lift' => 0.0])); // capped at 1/4x
+
+        // best match: the highest score above 0, never a scratched runner
+        $scores = ['1' => ['score' => 1.5], '2' => ['score' => 0.8], '3' => ['score' => -0.4]];
+        $this->assertSame('1', RaceProfileModel::bestMatch($scores));
+        $this->assertSame('2', RaceProfileModel::bestMatch($scores, ['runners' => [['number' => 1, 'scratched' => true]]]));
+        $this->assertNull(RaceProfileModel::bestMatch(['1' => ['score' => 0.0], '2' => ['score' => -1.0]]));
     }
 }
