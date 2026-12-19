@@ -308,22 +308,30 @@
         const box = area.querySelector('#aiArea');
         const btn = area.querySelector('#aiBtn');
         if (!box) return;
-        Puntino.busy(btn, true);
+        if (btn) btn.hidden = true; // the panel takes its place; it comes back only if the analysis fails
         box.innerHTML = `<div class="ai-panel ai-loading"><span class="ai-spinner" aria-hidden="true"></span>
             Analysing ${esc(r.title)}… this can take up to a minute.</div>`;
         const race = { source: SOURCE, race: r.id, date: dateInput.value };
 
+        let data;
         try {
-            const data = await postJson(AI_URL, { ...race, force });
-            if (!document.body.contains(box)) return;
-            box.innerHTML = aiResult(data, isResulted);
-            wirePanel(box, area, r, isResulted);
+            data = await postJson(AI_URL, { ...race, force });
         } catch (err) {
             console.error('[Form guide AI Error]', err);
+            if (!document.body.contains(box)) return;
             box.innerHTML = `<div class="flash flash-error rc-error">AI analysis failed: ${esc(err.message)}</div>`;
-        } finally {
-            Puntino.busy(btn, false);
+            if (btn) btn.hidden = false;
+            return;
         }
+        if (!document.body.contains(box)) return;
+        box.innerHTML = aiResult(data, isResulted);
+        wirePanel(box, area, r, isResulted);
+        btn?.remove();
+        area.querySelector('#aiReason')?.remove();
+
+        // Every analysis is saved as soon as it is made (a re-run replaces the earlier save). If saving fails,
+        // the panel's Save button stays for a manual retry
+        if (await saveAnalysis(box.querySelector('[data-ai-save]'), race)) showSavedAnalysis(area, r, isResulted);
     }
 
     // Re-run and Save buttons of a rendered analysis panel
