@@ -45,7 +45,7 @@ final class ChatToolsTest extends CIUnitTestCase
         $this->assertSame('2026-12-16 · Taree · R5', $item['race']);
         $this->assertSame('resulted', $item['status']);
         $this->assertSame('hit', $item['result']);
-        $this->assertSame('2/3 picks in the top 3', $item['score']);
+        $this->assertSame('Pick 2 won', $item['score']);
         $this->assertSame('#2 B @3.5', $item['winner']);
         $this->assertSame('#1 A', $item['pick1']);
     }

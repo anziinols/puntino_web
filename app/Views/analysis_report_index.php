@@ -72,9 +72,8 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         <a href="<?= site_url('analysis') ?>" class="an-reset">Reset</a>
     </form>
 
-    <p class="an-rule"><strong>Hit</strong> = at least half of the AI's picks finished within as many places as there are picks:
-        2 of 3 picks in the top 3, or 2 of 4 picks in the top 4. Value and roughie tips don't count.
-        <strong>Miss</strong> = fewer picks than that finished there.</p>
+    <p class="an-rule"><strong>Hit</strong> = the winner was the AI's pick 1 or pick 2.
+        <strong>Miss</strong> = the winner was any other runner. Lower picks, value and roughie tips don't count.</p>
 
     <div id="settleBox" class="an-settle" role="status" <?= $pending ? '' : 'hidden' ?>>
         <span class="ai-spinner" aria-hidden="true"></span>
@@ -124,7 +123,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     $mk = $stats['market']; ?>
     <section class="an-card" id="vsMarket">
         <h2 class="an-h">AI against the market</h2>
-        <p class="an-sub">The same hit rule applied to the market alone: its shortest-priced runners taken as the picks, as many as the AI picked.
+        <p class="an-sub">The same hit rule applied to the market alone: a hit when the winner was one of the two shortest-priced runners.
             The AI adds value only when it beats these. <?= $mk['races'] && $mk['preRace'] < $mk['races']
                 ? ($mk['races'] - $mk['preRace']) . ' race' . ($mk['races'] - $mk['preRace'] === 1 ? '' : 's') . ' had no saved pre-race odds and use the final odds instead.'
                 : 'Prices are the ones the AI saw when it made the analysis.' ?></p>
@@ -277,7 +276,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <th><?= $col ?></th><th class="num">Analyses</th>
                 <th class="num"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</th>
                 <th class="num"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</th>
-                <th>Hit rate</th><th class="num" title="Hit rate of the market alone: its shortest-priced runners as the picks">Market hit rate</th><th class="num">Top pick won</th><th class="num" title="Median odds of the race winners">Winner odds</th>
+                <th>Hit rate</th><th class="num" title="Hit rate of the market alone: the winner was one of its two shortest-priced runners">Market hit rate</th><th class="num">Top pick won</th><th class="num" title="Median odds of the race winners">Winner odds</th>
             </tr></thead>
             <tbody>
             <?php foreach ($stats[$group] as $key => $g): ?>
@@ -385,7 +384,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <tr data-race-row="<?= esc($r['id'], 'attr') ?>">
                     <td class="an-sel"><input type="checkbox" class="an-sel-box" value="<?= esc($r['id'], 'attr') ?>" aria-label="Select <?= esc($label, 'attr') ?>"></td>
                     <td class="an-c-result"><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(\App\Libraries\HitRule::describe($r['score']), 'attr') ?>"><?= $r['hit'] ? 'Hit' : 'Miss' ?></span>
-                        <small class="muted-cell"><?= (int) $r['score']['inTop'] ?>/<?= (int) $r['score']['places'] ?> in top <?= (int) $r['score']['places'] ?></small></td>
+                        <small class="muted-cell"><?= esc(\App\Libraries\HitRule::short($r['score'])) ?></small></td>
                     <td class="muted-cell an-c-date"><?= esc(date('j M', strtotime($r['date']))) ?></td>
                     <td class="an-race"><?= esc($r['meeting'] ? $r['meeting'] . ' · ' : '') ?><?= esc($r['race']) ?>
                         <button type="button" class="an-ask" data-chat-race="<?= esc($r['id'], 'attr') ?>"

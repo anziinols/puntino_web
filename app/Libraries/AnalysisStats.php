@@ -6,8 +6,8 @@ namespace App\Libraries;
  * Hit / miss statistics for the Analysis page, worked out from settled saved analyses
  * (RaceAnalysisModel::settledFor). Pure: no database or feed access.
  *
- * One verdict per analysis (HitRule): a HIT when at least half of the picks finish within as many places as
- * there are picks (2 of 3 in the top 3, 2 of 4 in the top 4); value and roughie do not count. Otherwise a MISS.
+ * One verdict per analysis (HitRule): a HIT when the winner is pick 1 or pick 2; lower picks, value and
+ * roughie do not count. Otherwise a MISS.
  * Separately, caughtBy says which call (if any) named the winner, and the profiles compare the winners the AI
  * named with the ones it did not (profile keys 'hit' = named, 'miss' = not named).
  */
@@ -28,7 +28,7 @@ class AnalysisStats
             'byModel' => [], 'byDiscipline' => [],
             'profiles' => ['all' => ['hit' => [], 'miss' => []]],
             'recent' => [],
-            // The market alone under the same hit rule: its top N runners as the picks (N = the AI's number of picks)
+            // The market alone under the same hit rule: its market order as the picks, so a hit when the winner was one of its top 2
             'market' => ['races' => 0, 'hits' => 0, 'favWon' => 0, 'aiHits' => 0, 'aiTopWon' => 0, 'preRace' => 0],
             // Analyses that were shown case notes from past reviews (race_analyses.case_ids) against those that were not
             'learning' => ['with' => ['races' => 0, 'hits' => 0, 'topWon' => 0], 'without' => ['races' => 0, 'hits' => 0, 'topWon' => 0]],
@@ -55,7 +55,7 @@ class AnalysisStats
                 $out['tally'][$role][$this->bucket($field[(string) $p['number']] ?? null)]++;
             }
 
-            // The verdict: at least half of the picks in the first N places (HitRule)
+            // The verdict: the winner is pick 1 or pick 2 (HitRule)
             $score = HitRule::score(HitRule::picks($analysis), array_map(static fn ($r) => empty($r['scr']) ? ($r['pos'] ?? null) : null, $field));
             $hit   = $score['hit'];
 

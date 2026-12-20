@@ -460,7 +460,7 @@ class ReviewInsightsService
     }
 
     /**
-     * HIT by the current rule (HitRule: at least half of the picks in the first N places), worked out again from the
+     * HIT by the current rule (HitRule: the winner is pick 1 or pick 2), worked out again from the
      * pick positions saved on the review, so reviews scored under the old rule (winner named by any tip) count the
      * same way. Falls back to the stored verdict when the analysis or positions are missing.
      */

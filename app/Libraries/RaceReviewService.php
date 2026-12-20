@@ -19,8 +19,8 @@ use RuntimeException;
  * "winner_profile" and "race_profile"). The facts go into the review and into race_profiles, where profiles of
  * many races are compared and shown to the AI before it analyses a similar race.
  *
- * Hit / miss is worked out here by the same rule as the Analysis page (HitRule): a HIT when at least half of the
- * picks finish within as many places as there are picks (2 of 3 in the top 3, 2 of 4 in the top 4).
+ * Hit / miss is worked out here by the same rule as the Analysis page (HitRule): a HIT when the winner is
+ * pick 1 or pick 2.
  */
 class RaceReviewService
 {
@@ -136,7 +136,7 @@ class RaceReviewService
                 ['type' => 'text', 'text' => "The pre-race analysis ({$row['model']}):\n" . $this->json($analysis)],
                 ['type' => 'text', 'text' => "Official result:\n" . $this->json($result)
                     . "\n\nScored as: " . strtoupper($verdict['verdict']) . ' — ' . HitRule::describe($verdict['score'])
-                    . '. A HIT needs at least half of the picks in the first N places, N = the number of picks; value and roughie do not count. '
+                    . '. A HIT needs the winner to be pick 1 or pick 2; lower picks, value and roughie do not count. '
                     . ($verdict['caughtBy'] ? "The winner was tipped as {$verdict['caughtBy']}." : 'The winner was not tipped.')],
                 ['type' => 'text', 'text' => "Profile facts worked out from the race data (race, and the winner with its traits):\n" . $this->json($profile)],
                 ...$this->features->contextParts(self::FEATURE),
@@ -224,7 +224,7 @@ class RaceReviewService
     }
 
     /**
-     * HIT by HitRule (at least half of the picks in the first N places, same as AnalysisStats), plus which call named
+     * HIT by HitRule (the winner is pick 1 or pick 2, same as AnalysisStats), plus which call named
      * the winner and the finishing position of every tipped runner.
      */
     public function verdict(array $analysis, array $result): array
@@ -253,7 +253,7 @@ class RaceReviewService
 
         return [
             'verdict'   => $score['hit'] ? 'hit' : 'miss',
-            'score'     => $score,    // picks in the first N places, and how many were needed
+            'score'     => $score,    // which pick won (0 = none) and how many top picks count
             'caughtBy'  => $caughtBy, // the call that named the winner, if any (not what decides a hit)
             'topWon'    => $caughtBy === 'pick 1',
             'positions' => $tipped, // tipped runner number => finishing position (null = unplaced)

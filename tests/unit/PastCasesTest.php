@@ -48,7 +48,7 @@ final class PastCasesTest extends CIUnitTestCase
 
         $this->assertStringContainsString('Case C2: 2026-12-15 Ballarat – Race 4 (390m, good, 8 runners, hot pace). Match: same distance band.', $note);
         $this->assertStringContainsString('pick 1 #1 Inside Dog → 4th; pick 2 #7 Fast Dog → won; pick 3 #3 Third → 2nd; roughie #5 → unplaced.', $note);
-        $this->assertStringContainsString('HIT: 2 of 3 picks finished in the top 3 (2 needed).', $note);
+        $this->assertStringContainsString('HIT: Pick 2 won (the winner must be one of the top 2 picks).', $note);
         $this->assertStringContainsString('Winner: #7 Fast Dog ($6.5), Fancied · on-pace · in form, barrier 7.', $note);
         $this->assertStringContainsString('What went wrong: Rated the inside box too highly.', $note);
         $this->assertStringContainsString('Lessons: Wide boxes with early speed suit 390m at Ballarat. Respect firmers.', $note);
@@ -95,7 +95,7 @@ final class PastCasesTest extends CIUnitTestCase
 
         // odds rise with the runner number, so the market's picks are always 1, 2, 3
         $stats = (new AnalysisStats())->build([
-            $row([4, 5, 1], [1 => 2, 2 => 5, 3 => 6, 4 => 1, 5 => 3], '["A"]'), // AI hit, pick 1 won; market (1,2,3) only 1 in the top 3: miss
+            $row([4, 5, 1], [1 => 2, 2 => 5, 3 => 6, 4 => 1, 5 => 3], '["A"]'), // AI hit, pick 1 won; market (1,2,3) did not have the winner in its top 2: miss
             $row([3, 4, 5], [1 => 1, 2 => 2, 3 => 4, 4 => 5, 5 => 6], null),    // AI miss; market hit, favourite won
         ]);
 

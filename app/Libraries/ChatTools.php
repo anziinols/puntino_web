@@ -339,7 +339,7 @@ class ChatTools
             }
             $score          = HitRule::score(HitRule::picks($analysis), $positions);
             $item['result'] = $score['hit'] ? 'hit' : 'miss';
-            $item['score']  = $score['inTop'] . '/' . $score['places'] . ' picks in the top ' . $score['places'];
+            $item['score']  = HitRule::short($score);
             $item['winner'] = $winner;
         } elseif (! empty($row['settled_at'])) {
             $item['status'] = (string) ($outcome['status'] ?? '') ?: 'no result';
@@ -365,7 +365,7 @@ class ChatTools
 
         $out = [
             'filters'  => array_filter($filters),
-            'hit_rule' => 'HIT = at least half of the picks finished within the first N places, N = number of picks; value and roughie do not count.',
+            'hit_rule' => 'HIT = the winner was pick 1 or pick 2; otherwise a MISS. Lower picks, value and roughie do not count.',
             'summary'  => [
                 'races'            => $stats['races'],
                 'hits'             => $stats['hits'],
@@ -398,7 +398,7 @@ class ChatTools
                 'id'     => $r['id'] ?? null,
                 'date'   => $r['date'],
                 'race'   => trim(($r['meeting'] ? $r['meeting'] . ' · ' : '') . $r['race']),
-                'result' => ($r['hit'] ? 'hit' : 'miss') . ' ' . $r['score']['inTop'] . '/' . $r['score']['places'],
+                'result' => ($r['hit'] ? 'hit' : 'miss') . ' (' . HitRule::short($r['score']) . ')',
                 'winner' => '#' . $r['winner']['number'] . ' ' . $r['winner']['name'],
                 'named_as' => $r['caughtBy'] !== null ? (AnalysisStats::ROLES[$r['caughtBy']] ?? $r['caughtBy']) : null,
                 'model'  => $r['model'],

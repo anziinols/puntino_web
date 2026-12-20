@@ -39,31 +39,47 @@ final class RaceReviewServiceTest extends CIUnitTestCase
 
     public function testValueWinnerAloneIsAMiss(): void
     {
-        // value #9 wins, only one pick (#4) in the top 3: 1 of 3, 2 needed
+        // value #9 wins: none of the picks won
         $v = $this->service()->verdict($this->threePicks(), $this->finish([9, 4, 11, 7]));
 
         $this->assertSame('miss', $v['verdict']);
         $this->assertSame('value', $v['caughtBy']);
-        $this->assertSame(['hit' => false, 'inTop' => 1, 'needed' => 2, 'places' => 3], $v['score']);
+        $this->assertSame(['hit' => false, 'winnerPick' => 0, 'top' => 2], $v['score']);
         $this->assertFalse($v['topWon']);
         $this->assertSame(2, $v['positions'][4]);
         $this->assertSame(4, $v['positions'][7]);
         $this->assertNull($v['positions'][2]);
     }
 
-    public function testHitWhenHalfThePicksFinishInTheTopN(): void
+    public function testHitOnlyWhenPick1OrPick2Wins(): void
     {
-        // two picks fill 2nd and 3rd behind an untipped winner: still a hit
-        $v = $this->service()->verdict($this->threePicks(), $this->finish([12, 7, 2, 4]));
+        // pick 1 or pick 2 wins: hit
+        $v = $this->service()->verdict($this->threePicks(), $this->finish([4, 12, 7]));
         $this->assertSame('hit', $v['verdict']);
-        $this->assertNull($v['caughtBy']);
-        $this->assertSame(2, $v['score']['inTop']);
+        $this->assertSame(1, $v['score']['winnerPick']);
+        $v = $this->service()->verdict($this->threePicks(), $this->finish([7, 12, 4]));
+        $this->assertSame('hit', $v['verdict']);
+        $this->assertSame(2, $v['score']['winnerPick']);
 
-        // four picks: 2 of 4 in the top 4 is enough, 1 is not
-        $four          = $this->threePicks();
-        $four['picks'][] = ['number' => '5', 'name' => 'Echo'];
-        $this->assertSame('hit', $this->service()->verdict($four, $this->finish([1, 3, 5, 2]))['verdict']);
-        $this->assertSame('miss', $this->service()->verdict($four, $this->finish([1, 3, 6, 2, 4]))['verdict']);
+        // pick 3 wins: miss
+        $v = $this->service()->verdict($this->threePicks(), $this->finish([2, 4, 7]));
+        $this->assertSame('miss', $v['verdict']);
+        $this->assertSame(3, $v['score']['winnerPick']);
+
+        // picks fill 2nd and 3rd behind an untipped winner: miss
+        $v = $this->service()->verdict($this->threePicks(), $this->finish([12, 7, 4]));
+        $this->assertSame('miss', $v['verdict']);
+        $this->assertNull($v['caughtBy']);
+    }
+
+    public function testOldReviewIsRescoredByTheCurrentRule(): void
+    {
+        $old = ['verdict' => 'hit', 'score' => ['hit' => true, 'inTop' => 2, 'needed' => 2, 'places' => 3],
+            'positions' => ['4' => 3, '7' => 2, '2' => null]];
+        $review = \App\Libraries\HitRule::rescore($old, $this->threePicks());
+
+        $this->assertSame('miss', $review['verdict']);
+        $this->assertSame(['hit' => false, 'winnerPick' => 0, 'top' => 2], $review['score']);
     }
 
     public function testReviewerSeesTheOddsTheAnalysisSaw(): void
