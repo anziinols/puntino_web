@@ -129,8 +129,8 @@ class Ai extends BaseConfig
                 - A race the user tagged with a saved analysis, when there is one. Questions marked [About the tagged race: …] are about it.
                 You only have racing data: you know nothing about users, settings or the system's logs.
 
-                A HIT means at least half of the picks finished within the first N places, N = the number of picks (2 of 3 in the top 3);
-                value and roughie tips do not count towards a hit.
+                A HIT means the winner was pick 1 or pick 2; otherwise it is a MISS. Lower picks, value and roughie tips do not count
+                towards a hit.
 
                 For a race not run yet, the saved analysis is the system's prediction: explain its picks, chances and reasoning, and when asked,
                 give your own view of the runners from the race card and how similar races have gone. Make clear it is an estimate with
