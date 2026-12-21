@@ -17,6 +17,7 @@ function getMainMenu(): array
                 ['label' => 'Form guide', 'url' => 'form-guide', 'icon' => '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h7"/>'],
                 ['label' => 'Analysis',   'url' => 'analysis',   'icon' => '<path d="M3 21h18"/><rect x="5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="16" y="3" width="3" height="15" rx="1"/>'],
                 ['label' => 'Winner profiles', 'url' => 'winner-profiles', 'icon' => '<circle cx="12" cy="8" r="4.5"/><path d="M9 12.5 7.5 21l4.5-2.5 4.5 2.5-1.5-8.5"/>'],
+                ['label' => 'Benter model', 'url' => 'benter',   'icon' => '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/><path d="M7.5 12.5l2-2.5 2 1.5 2-3"/>'],
             ],
         ],
         [
