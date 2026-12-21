@@ -13,7 +13,8 @@ use RuntimeException;
  * An admin asks the AI to read the post-race reviews and the current guidelines and write an
  * updated guideline list. Each list is saved as a new version in ai_guidelines; the newest one is
  * attached to the race analysis prompt (promptBlock()), filtered to the race type.
- * Admins can also edit the list by hand, which saves a new version too.
+ * Admins can also edit the list by hand, which saves a new version too, and have the AI draft changes to the
+ * list or to this feature's prompt from the additional context they typed (draftGuidelines(), draftPrompt()).
  */
 class ReviewInsightsService
 {
@@ -141,15 +142,8 @@ class ReviewInsightsService
             ]],
         ];
 
-        $reply = $this->ai->chat(self::FEATURE, $messages, $this->options($config->insightsMaxTokens));
-
-        // Reasoning ("thinking") models can spend the whole allowance before answering: retry once with double
-        if ($reply['finish'] === 'length' && $this->extract($reply['content']) === null) {
-            log_message('warning', 'AI review insights: {model} hit the output limit; retrying with a larger allowance.', ['model' => $reply['model']]);
-            $reply = $this->ai->chat(self::FEATURE, $messages, $this->options($config->insightsMaxTokens * 2));
-        }
-
-        $data = $this->decode($reply);
+        $reply = $this->ask($messages);
+        $data  = $this->decode($reply);
         $list = $this->clean($this->verify($data['guidelines'] ?? [], $errors, $config), $config->insightsMinSupport);
 
         if ($list === []) {
@@ -170,6 +164,96 @@ class ReviewInsightsService
         ]);
 
         return $this->current();
+    }
+
+    /**
+     * The current guidelines changed as the admin's additional context asks, for the admin to check and save.
+     * Reads no reviews and saves nothing.
+     *
+     * @return array{text: string, summary: string} text = editable lines, as toText() and saveManual() use
+     */
+    public function draftGuidelines(): array
+    {
+        $data = $this->draft(<<<'TXT'
+            You maintain the house guidelines of an AI racing tips system covering thoroughbred, harness and greyhound racing.
+            They are added to the race analysis prompt. The analysis starts from each runner's odds-implied win chance and
+            adjusts it for specific evidence, so a guideline says when to move a runner up or down from its market chance.
+
+            Update the current guidelines to take in the admin's additional context and any reference material:
+            - Change only what the context calls for. Copy every other guideline word for word.
+            - Each guideline is one concrete instruction of at most 400 characters, on one line.
+            - Never invent facts or statistics that are not in the material given.
+
+            Reply with ONE JSON object only, no prose, no code fences:
+            {"guidelines": [{"text": "one concrete instruction", "applies_to": "all|T|H|G", "distance": "distance band name, or empty"}],
+             "summary": "1-3 sentences: what you changed and why"}
+            applies_to: all = every race, T = thoroughbred, H = harness, G = greyhound.
+            distance: only with a single race type. T short sprint|sprint|middle|staying, H sprint|middle|long, G short|middle|long.
+            TXT,
+            "Current guidelines:\n" . $this->json($this->current()['list'] ?? []),
+            'Write the complete updated list. At most ' . self::MANUAL_MAX . ' guidelines.');
+
+        $list = $this->clean($data['guidelines'] ?? [], 0, self::MANUAL_MAX);
+        if ($list === []) {
+            throw new RuntimeException('The AI returned no guidelines. Try again, or reword the additional context.');
+        }
+
+        // One guideline per line in the edit box
+        $list = array_map(static fn ($g) => ['text' => preg_replace('/\s+/u', ' ', $g['text'])] + $g, $list);
+
+        return ['text' => self::toText($list), 'summary' => $this->draftSummary($data)];
+    }
+
+    /**
+     * This feature's prompt changed as the admin's additional context asks, for the admin to check and save.
+     *
+     * @return array{text: string, summary: string}
+     */
+    public function draftPrompt(): array
+    {
+        $data = $this->draft(<<<'TXT'
+            You edit the instructions (prompt) of an AI that audits a racing tips system: it reads post-race reviews and measured
+            stats, assesses the system and writes the guidelines used in later race analyses.
+
+            Update the current prompt to take in the admin's additional context and any reference material:
+            - Change only what the context calls for. Keep everything else word for word, with the same layout.
+            - Write instructions, not a description of the changes. Never invent facts or statistics.
+            - Do not describe the reply format: the system adds that itself.
+
+            Reply with ONE JSON object only, no prose, no code fences:
+            {"prompt": "the complete updated prompt", "summary": "1-3 sentences: what you changed and why"}
+            TXT,
+            "Current prompt:\n" . $this->features->settings(self::FEATURE)['prompt'],
+            'Write the complete updated prompt.');
+
+        $prompt = is_string($data['prompt'] ?? null) ? trim($data['prompt']) : '';
+        if ($prompt === '') {
+            throw new RuntimeException('The AI returned no prompt. Try again, or reword the additional context.');
+        }
+
+        return ['text' => $prompt, 'summary' => $this->draftSummary($data)];
+    }
+
+    /** Asks for a draft: the saved additional context and files go between the current text and the task. */
+    private function draft(string $system, string $current, string $task): array
+    {
+        if ($this->features->settings(self::FEATURE)['context'] === '') {
+            throw new InvalidArgumentException('Write some additional context first.');
+        }
+
+        return $this->decode($this->ask([
+            ['role' => 'system', 'content' => $system],
+            ['role' => 'user', 'content' => [
+                ['type' => 'text', 'text' => $current],
+                ...$this->features->contextParts(self::FEATURE),
+                ['type' => 'text', 'text' => $task],
+            ]],
+        ]));
+    }
+
+    private function draftSummary(array $data): string
+    {
+        return mb_substr(trim(is_scalar($data['summary'] ?? null) ? (string) $data['summary'] : ''), 0, 1000);
     }
 
     /** Most guidelines a hand-edited list may hold (the AI's own limit is Config\Ai::$insightsMaxGuidelines). */
@@ -869,6 +953,20 @@ class ReviewInsightsService
         return $options;
     }
 
+    /** One chat request; reasoning ("thinking") models can spend the whole allowance before answering: retry once with double. */
+    private function ask(array $messages): array
+    {
+        $max   = config('Ai')->insightsMaxTokens;
+        $reply = $this->ai->chat(self::FEATURE, $messages, $this->options($max));
+
+        if ($reply['finish'] === 'length' && $this->extract($reply['content']) === null) {
+            log_message('warning', 'AI review insights: {model} hit the output limit; retrying with a larger allowance.', ['model' => $reply['model']]);
+            $reply = $this->ai->chat(self::FEATURE, $messages, $this->options($max * 2));
+        }
+
+        return $reply;
+    }
+
     /** LLMs sometimes wrap JSON in prose or fences: take the first { to the last }. */
     private function extract(string $content): ?array
     {
@@ -889,7 +987,7 @@ class ReviewInsightsService
             ]);
 
             throw new RuntimeException($reply['finish'] === 'length'
-                ? "The AI ({$reply['model']}) ran out of reply space before writing the guidelines, even after a retry with more room. Choose a non-reasoning model for \"Learnings from reviews\" under System → AI → Model per feature."
+                ? "The AI ({$reply['model']}) ran out of reply space before finishing its answer, even after a retry with more room. Choose a non-reasoning model for \"Learnings from reviews\" under System → AI → Model per feature."
                 : 'The AI reply could not be read. Try again, or choose a different model.');
         }
 
