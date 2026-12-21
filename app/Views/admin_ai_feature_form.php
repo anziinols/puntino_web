@@ -44,7 +44,7 @@
                 </p>
             <?php elseif ($key === \App\Libraries\ReviewInsightsService::FEATURE): ?>
                 <p class="note">
-                    "Analyse reviews" sends your prompt, the current guidelines and the post-race reviews you choose (all users; written from the
+                    "Analyse reviews" sends your prompt, your additional context, the current guidelines and the post-race reviews you choose (all users; written from the
                     date and time you pick, up to the newest <?= (int) $config->insightsMaxReviews ?>) to the model, with performance stats the system measures, including how the tips compare with simply backing the favourite.
                     It returns an assessment, suggested system improvements and an updated list of up to <?= (int) $config->insightsMaxGuidelines ?> guidelines,
                     saved together as a new version. While this feature is on, the guidelines are added to every
@@ -62,7 +62,29 @@
         </div>
     </div>
 
+    <?php
+    $guidelineDraft = ($draft['target'] ?? '') === 'guidelines' ? $draft : null;
+    $promptDraft    = ($draft['target'] ?? '') === 'prompt' ? $draft : null;
+    ?>
     <?php if ($key === \App\Libraries\ReviewInsightsService::FEATURE): ?>
+        <div class="sys-card">
+            <h2>Additional context</h2>
+            <p class="note">
+                Anything the AI should know or do that the reviews don't show, such as track changes, your own observations or what the guidelines
+                should focus on. It is sent with every review analysis, including the automatic ones.
+                You can also have the AI update the guidelines or the prompt from it now: the draft opens on this page for you to check, and is only used once you save it.
+            </p>
+            <form action="<?= site_url('admin/ai/insights/context') ?>" method="post">
+                <?= csrf_field() ?>
+                <label class="block-label">Context for the AI
+                    <textarea name="context" class="sys-input wide" rows="7" maxlength="<?= \App\Libraries\AiFeatureService::CONTEXT_MAX ?>" spellcheck="true"><?= esc(old('context', $settings['context'], false)) ?></textarea>
+                </label>
+                <button type="submit" name="next_step" value="save" class="btn-gold btn-inline">Save context</button>
+                <button type="submit" name="next_step" value="guidelines" class="btn-ghost" <?= $model ? '' : 'disabled title="Choose a model first"' ?>>Save &amp; draft guidelines</button>
+                <button type="submit" name="next_step" value="prompt" class="btn-ghost" <?= $model ? '' : 'disabled title="Choose a model first"' ?>>Save &amp; draft prompt</button>
+            </form>
+        </div>
+
         <?php $scopes = \App\Libraries\ReviewInsightsService::SCOPES; ?>
         <div class="sys-card">
             <div class="insights-head">
@@ -281,13 +303,21 @@
                 <?php endif; ?>
             <?php endif; ?>
 
-            <details class="mt">
+            <details class="mt" id="edit-guidelines" <?= $guidelineDraft ? 'open' : '' ?>>
                 <summary class="link">Edit guidelines by hand</summary>
+                <?php if ($guidelineDraft): ?>
+                    <p class="ai-note mt"><strong>AI draft, not saved yet.</strong> <?= esc($guidelineDraft['summary']) ?></p>
+                <?php endif; ?>
                 <form action="<?= site_url('admin/ai/insights') ?>" method="post" class="mt">
                     <?= csrf_field() ?>
+                    <?php if ($guidelineDraft): ?><input type="hidden" name="from_draft" value="1"><?php endif; ?>
                     <label class="block-label">One guideline per line. Start a line with [T], [H] or [G] for thoroughbred, harness or greyhound races only, and add a distance band for one distance only: [T staying], [H long], [G short] (T: short sprint, sprint, middle, staying; H: sprint, middle, long; G: short, middle, long).
-                        <textarea name="guidelines" class="sys-input wide" rows="12" maxlength="20000"><?= esc(\App\Libraries\ReviewInsightsService::toText($guidelines['list'] ?? [])) ?></textarea>
+                        <textarea name="guidelines" class="sys-input wide" rows="12" maxlength="20000"><?= esc($guidelineDraft['text'] ?? \App\Libraries\ReviewInsightsService::toText($guidelines['list'] ?? [])) ?></textarea>
                     </label>
+                    <p class="note">
+                        "Analyse reviews" and the review trigger rewrite this list and drop guidelines that fewer than <?= (int) $config->insightsMinSupport ?> reviews support,
+                        including ones you add here.
+                    </p>
                     <button type="submit" class="btn-ghost">Save as new version</button>
                 </form>
             </details>
@@ -316,15 +346,18 @@
         </div>
     <?php endif; ?>
 
-    <div class="sys-card">
+    <div class="sys-card" id="prompt">
         <h2>Prompt</h2>
+        <?php if ($promptDraft): ?>
+            <p class="ai-note"><strong>AI draft, not saved yet.</strong> <?= esc($promptDraft['summary']) ?></p>
+        <?php endif; ?>
         <form action="<?= site_url('admin/ai/features/' . $key) ?>" method="post">
             <?= csrf_field() ?>
             <div class="field-check sys-check">
                 <label><input type="checkbox" name="enabled" value="1" <?= $settings['enabled'] ? 'checked' : '' ?>> Feature switched on</label>
             </div>
             <label class="block-label">Instructions for the AI
-                <textarea name="prompt" class="sys-input wide mono" rows="16" maxlength="20000" spellcheck="true"><?= esc($settings['prompt']) ?></textarea>
+                <textarea name="prompt" class="sys-input wide mono" rows="16" maxlength="20000" spellcheck="true"><?= esc($promptDraft['text'] ?? $settings['prompt']) ?></textarea>
             </label>
             <p class="note">Clear the box and save to go back to the built-in prompt.</p>
             <button type="submit" class="btn-gold btn-inline">Save settings</button>
@@ -378,4 +411,7 @@
         </form>
     </div>
 </section>
+<?php if ($guidelineDraft || $promptDraft): ?>
+    <script>setTimeout(() => document.getElementById('<?= $promptDraft ? 'prompt' : 'edit-guidelines' ?>')?.scrollIntoView()); // after app.js scrolls the swapped page to the top</script>
+<?php endif; ?>
 <?= $this->endSection() ?>

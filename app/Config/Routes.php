@@ -63,6 +63,7 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->post('ai/features/(:segment)/files/delete', 'Ai::deleteContext/$1');
     $routes->post('ai/insights/generate', 'Ai::generateInsights');
     $routes->post('ai/insights', 'Ai::saveInsights');
+    $routes->post('ai/insights/context', 'Ai::saveInsightsContext');
 
     // System: self-update from Git
     $routes->get('updates', 'Updates::index');

@@ -70,6 +70,8 @@ class Ai extends BaseController
             'live'        => $insights ? (new ReviewInsightsService())->liveReport() : null,
             // The review trigger (decision model): recurring recommendation categories since the current guidelines
             'trigger'     => $insights ? (new \App\Libraries\ReviewTriggerService())->status() : null,
+            // AI draft of the guidelines or prompt, made from the additional context: ['target', 'text', 'summary']
+            'draft'       => $insights ? session()->getFlashdata('ai_draft') : null,
             // The "from" time offered first: when analyses started using the market baseline
             'defaultFrom' => $insights ? (new RaceAnalysisModel())->firstMarketAnalysis() : null,
         ]);
@@ -133,7 +135,8 @@ class Ai extends BaseController
         }
 
         try {
-            $saved = (new ReviewInsightsService())->saveManual($text, (string) session()->get('user_id'));
+            $saved = (new ReviewInsightsService())->saveManual($text, (string) session()->get('user_id'),
+                $this->request->getPost('from_draft') ? 'Updated from the additional context (AI draft, checked by hand).' : null);
         } catch (Throwable $e) {
             log_message('error', 'Saving AI guidelines failed: {msg}', ['msg' => $e->getMessage()]);
 
@@ -143,6 +146,52 @@ class Ai extends BaseController
         $this->audit->record('ai_insights', true, 'Guidelines edited by hand: ' . count($saved['list']) . ' guidelines.');
 
         return $this->backTo(ReviewInsightsService::FEATURE, 'success', 'Guidelines saved.');
+    }
+
+    /**
+     * POST admin/ai/insights/context — saves the additional context. With next_step "guidelines" or "prompt" the AI
+     * then drafts that update; the draft fills the edit box on the page and is only used once the admin saves it.
+     */
+    public function saveInsightsContext()
+    {
+        $key    = ReviewInsightsService::FEATURE;
+        $target = (string) $this->request->getPost('next_step');
+
+        try {
+            (new AiFeatureService())->saveContext($key, (string) $this->request->getPost('context'));
+        } catch (InvalidArgumentException $e) {
+            return $this->backTo($key, 'error', $e->getMessage())->withInput();
+        } catch (RuntimeException $e) {
+            return $this->backTo($key, 'error', 'The context could not be saved. Check that writable/ is writable.')->withInput();
+        }
+
+        $this->audit->record('ai_feature', true, 'Learnings from reviews: additional context saved.', $key);
+
+        if (! in_array($target, ['guidelines', 'prompt'], true)) {
+            return $this->backTo($key, 'success', 'Additional context saved.');
+        }
+
+        if ($this->throttled('ai-insights', 3)) {
+            return $this->backTo($key, 'error', 'Context saved, but no draft was made: too many attempts. Wait a minute and try again.');
+        }
+
+        try {
+            $service = new ReviewInsightsService();
+            $draft   = $target === 'prompt' ? $service->draftPrompt() : $service->draftGuidelines();
+        } catch (InvalidArgumentException $e) {
+            return $this->backTo($key, 'error', $e->getMessage());
+        } catch (Throwable $e) {
+            $message = $e instanceof RuntimeException ? $e->getMessage() : 'Details are in the application log.';
+            log_message('error', 'AI {target} draft failed: {msg}', ['target' => $target, 'msg' => $e->getMessage()]);
+            $this->audit->record('ai_insights', false, "Drafting the {$target} from the additional context failed: {$message}");
+
+            return $this->backTo($key, 'error', 'Context saved, but no draft was made. ' . $message);
+        }
+
+        $this->audit->record('ai_insights', true, "AI draft of the {$target} made from the additional context (not saved yet).");
+
+        return $this->backTo($key, 'success', "Draft {$target} ready. Check it below and save it to use it.")
+            ->with('ai_draft', ['target' => $target] + $draft);
     }
 
     public function saveFeature(string $key)
