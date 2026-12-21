@@ -25,10 +25,6 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('analysis/settle', 'Analysis::settle');
     $routes->post('analysis/delete', 'Analysis::delete');
     $routes->get('winner-profiles', 'WinnerProfiles::index');
-    $routes->get('benter', 'BenterPredictions::index');
-    $routes->post('benter/races', 'BenterPredictions::races');
-    $routes->post('benter/update', 'BenterPredictions::update');
-    $routes->get('benter/status', 'BenterPredictions::status');
     $routes->get('saved-races', 'SavedRaces::index');
     $routes->post('saved-races/delete', 'SavedRaces::delete');
     $routes->post('chat', 'Chat::ask');

@@ -79,7 +79,6 @@ $RECYCLE.BIN/
 /writable/ai-settings.json
 /writable/ai-features.json
 /writable/ai-context/
-/writable/research/
 /writable/*.tmp
 
 # Local notes with database connection details

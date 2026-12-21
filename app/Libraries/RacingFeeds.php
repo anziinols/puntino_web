@@ -106,12 +106,7 @@ class RacingFeeds
 
     // ---------------- Form guide: Ladbrokes race ----------------
 
-    /**
-     * @param bool $fresh  skip the feed cache (bulk pulls of past races: nothing to share, and no cache files left behind)
-     * @param bool $benter add the facts only the Benter model uses (open_odds, settling, margin), so every other feature
-     *                     gets exactly the race it always did
-     */
-    public function ladbrokesRace(string $id, bool $fresh = false, bool $benter = false): array
+    public function ladbrokesRace(string $id): array
     {
         if (! preg_match('/^[0-9a-f-]{36}$/i', $id)) {
             throw new RuntimeException('Invalid race id.', 400);
@@ -120,7 +115,7 @@ class RacingFeeds
         $j    = $this->cachedJson(self::LAD_URL . 'events/' . $id, [
             'From: ' . (env('LADBROKES_FROM') ?: 'puntino'),
             'X-Partner: ' . (env('LADBROKES_PARTNER') ?: 'Puntino'),
-        ], 'Ladbrokes', ! $fresh);
+        ], 'Ladbrokes');
         $d    = $j['data'] ?? [];
         $race = $d['race'] ?? [];
 
@@ -178,13 +173,6 @@ class RacingFeeds
             $runner['note']     = ! empty($res['margin_length']) ? $res['margin_length'] . 'L' : '';
         }
         unset($runner);
-        if ($benter) {
-            $raw = array_column($d['runners'] ?? [], null, 'entrant_id');
-            foreach ($runners as &$runner) {
-                $runner += self::benterFacts($raw[$runner['id']] ?? [], $finish[$runner['id']] ?? []);
-            }
-            unset($runner);
-        }
 
         // Tote dividends, e.g. "Tote Win (QLD)  6  $24.20"
         $dividends = [];
@@ -254,26 +242,12 @@ class RacingFeeds
         return 'Price moves: opened ' . $money($open) . ', now ' . $money($now) . " ({$trend})" . (! empty($r['mover']) ? ', market mover' : '');
     }
 
-    /** Opening price, expected place in running (speed map: 9 = leading, 1 = last) and margin (BenterModel::behind()). */
-    private static function benterFacts(array $r, array $result): array
-    {
-        $open   = $r['flucs_with_timestamp']['open']['fluc'] ?? null;
-        $settle = $r['speedmap']['settling_lengths'] ?? null;
-        $margin = $result['margin_length'] ?? null;
-
-        return [
-            'open_odds' => is_numeric($open) ? (float) $open : null,
-            'settling'  => ! empty($r['speedmap']['label']) && is_numeric($settle) ? (int) $settle : null,
-            'margin'    => is_numeric($margin) ? (float) $margin : null,
-        ];
-    }
-
     // ---------------- HTTP helpers ----------------
 
-    private function cachedJson(string $url, array $headers, string $label, bool $useCache = true): array
+    private function cachedJson(string $url, array $headers, string $label): array
     {
         $key = 'racing_feed_' . md5($url);
-        if ($useCache && is_array($j = cache($key))) {
+        if (is_array($j = cache($key))) {
             return $j;
         }
 
@@ -287,9 +261,7 @@ class RacingFeeds
             throw new RuntimeException("{$label} returned HTTP {$r['status']} without valid JSON.", 502);
         }
 
-        if ($useCache) {
-            cache()->save($key, $j, self::FEED_CACHE_SECONDS);
-        }
+        cache()->save($key, $j, self::FEED_CACHE_SECONDS);
 
         return $j;
     }
