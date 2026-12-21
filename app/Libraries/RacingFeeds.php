@@ -155,6 +155,7 @@ class RacingFeeds
                     ($r['gear'] ?? '') !== '' ? 'Gear: ' . $r['gear'] : '',
                     ($r['prize_money'] ?? '') !== '' ? 'Prize money: $' . number_format((float) $r['prize_money']) : '',
                     ($r['owners'] ?? '') !== '' ? 'Owners: ' . $r['owners'] : '',
+                    $this->formIndicators($r['form_indicators'] ?? null),
                     ...$stats,
                 ])),
                 'recent'    => [],
@@ -209,6 +210,11 @@ class RacingFeeds
                 ($race['track_condition'] ?? '') !== '' ? 'Track: ' . $race['track_condition'] : '',
                 ($race['weather'] ?? '') !== '' ? 'Weather: ' . $race['weather'] : '',
                 ($race['rail_position'] ?? '') !== '' ? 'Rail: ' . $race['rail_position'] : '',
+                // The course: which way it is run and where, so the AI can weigh track and country form
+                $this->direction((string) ($race['track_direction'] ?? '')),
+                ! empty($race['track_home_straight']) ? 'Home straight: ' . $race['track_home_straight'] . 'm' : '',
+                ($race['country'] ?? '') !== '' ? 'Location: ' . implode(', ', array_filter([$race['state'] ?? '', $race['country']])) : '',
+                ($race['group'] ?? '') !== '' ? 'Group: ' . $race['group'] : '',
                 // Harness: a mobile (behind the car) or standing start changes what a barrier is worth
                 ($race['start_type'] ?? '') !== '' ? 'Start: ' . $race['start_type'] : '',
                 isset($race['prize_monies']['total_value']) ? 'Prize: $' . number_format((float) $race['prize_monies']['total_value']) : '',
@@ -219,6 +225,33 @@ class RacingFeeds
             'resulted'  => $finish !== [],
             'dividends' => $dividends,
         ]];
+    }
+
+    /** "Direction: left-handed (anticlockwise)" from the feed's track_direction, or ''. */
+    private function direction(string $dir): string
+    {
+        return match (strtolower(trim($dir))) {
+            ''      => '',
+            'left'  => 'Direction: left-handed (anticlockwise)',
+            'right' => 'Direction: right-handed (clockwise)',
+            default => 'Direction: ' . $dir,
+        };
+    }
+
+    /**
+     * The feed's form flags as one line, e.g. "Form indicators: 4th Up Record, Track / Distance Specialist", with
+     * flags against the runner marked "(negative)"; '' when there are none.
+     */
+    private function formIndicators(mixed $flags): string
+    {
+        $names = [];
+        foreach (is_array($flags) ? $flags : [] as $f) {
+            if (is_array($f) && is_string($f['name'] ?? null) && trim($f['name']) !== '') {
+                $names[] = trim($f['name']) . (! empty($f['negative']) ? ' (negative)' : '');
+            }
+        }
+
+        return $names === [] ? '' : 'Form indicators: ' . implode(', ', $names);
     }
 
     /**
