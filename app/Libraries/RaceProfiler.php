@@ -192,18 +192,21 @@ class RaceProfiler
     public const AI_TRAITS = ['ai_top', 'ai_tipped'];
 
     /**
-     * Before the race: every starter's type and traits, worked out the same way as a winner's, by runner number.
+     * Before the race: every starter's type and traits, worked out the same way as a winner's, by runner number,
+     * plus the facts behind them (odds, market rank, barrier place, run style, price move).
      * Odds are the current feed prices unless a pre-race snapshot is given.
      *
-     * @return array<string, array{type: string, type_label: string, traits: list<string>}>
+     * @return array<string, array{type: string, type_label: string, traits: list<string>, odds: ?float, rank: ?int, place: ?string, style: ?string, move: ?string, form: array, prize: ?float, best: ?float, weight: ?float}>
      */
     public static function runners(array $race, ?array $preRace = null): array
     {
         $ctx = self::field($race, $preRace);
         $out = [];
-        foreach (array_keys($ctx['field']) as $n) {
+        foreach ($ctx['field'] as $n => $field) {
             $f               = self::runnerFacts((string) $n, $ctx, (string) ($race['discipline'] ?? ''));
-            $out[(string) $n] = ['type' => $f['type'], 'type_label' => $f['type_label'], 'traits' => $f['traits']];
+            $out[(string) $n] = ['type' => $f['type'], 'type_label' => $f['type_label'], 'traits' => $f['traits'],
+                'odds' => $field['odds'], 'rank' => $ctx['market'][$n] ?? null, 'place' => $f['place'], 'style' => $field['style'], 'move' => $field['move'],
+                'form' => $f['form'], 'prize' => $field['prize'], 'best' => $field['best'], 'weight' => $field['weight']];
         }
 
         return $out;

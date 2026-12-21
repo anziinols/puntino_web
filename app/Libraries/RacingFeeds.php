@@ -106,7 +106,8 @@ class RacingFeeds
 
     // ---------------- Form guide: Ladbrokes race ----------------
 
-    public function ladbrokesRace(string $id): array
+    /** @param bool $fresh skip the feed cache (bulk pulls of past races: nothing to share, and no cache files left behind) */
+    public function ladbrokesRace(string $id, bool $fresh = false): array
     {
         if (! preg_match('/^[0-9a-f-]{36}$/i', $id)) {
             throw new RuntimeException('Invalid race id.', 400);
@@ -115,7 +116,7 @@ class RacingFeeds
         $j    = $this->cachedJson(self::LAD_URL . 'events/' . $id, [
             'From: ' . (env('LADBROKES_FROM') ?: 'puntino'),
             'X-Partner: ' . (env('LADBROKES_PARTNER') ?: 'Puntino'),
-        ], 'Ladbrokes');
+        ], 'Ladbrokes', ! $fresh);
         $d    = $j['data'] ?? [];
         $race = $d['race'] ?? [];
 
@@ -144,6 +145,9 @@ class RacingFeeds
                 'sex'       => $r['sex'] ?? '',
                 'form'      => $r['last_twenty_starts'] ?? '',
                 'odds'      => $r['odds']['fixed_win'] ?? null,
+                'open_odds' => is_numeric($r['flucs_with_timestamp']['open']['fluc'] ?? null) ? (float) $r['flucs_with_timestamp']['open']['fluc'] : null,
+                // Expected place in running from the speed map: 9 = leading, 1 = last (the feed calls it settling_lengths)
+                'settling'  => ! empty($r['speedmap']['label']) && is_numeric($r['speedmap']['settling_lengths'] ?? null) ? (int) $r['speedmap']['settling_lengths'] : null,
                 'scratched' => ! empty($r['is_scratched']),
                 'silk'      => $r['silk_url_64x64'] ?? '',
                 'comment'   => $r['form_comment'] ?? '',
@@ -170,6 +174,7 @@ class RacingFeeds
         foreach ($runners as &$runner) {
             $res                = $finish[$runner['id']] ?? null;
             $runner['position'] = isset($res['position']) ? (int) $res['position'] : null;
+            $runner['margin']   = is_numeric($res['margin_length'] ?? null) ? (float) $res['margin_length'] : null; // as the feed gives it: BenterModel::behind()
             $runner['note']     = ! empty($res['margin_length']) ? $res['margin_length'] . 'L' : '';
         }
         unset($runner);
@@ -244,10 +249,10 @@ class RacingFeeds
 
     // ---------------- HTTP helpers ----------------
 
-    private function cachedJson(string $url, array $headers, string $label): array
+    private function cachedJson(string $url, array $headers, string $label, bool $useCache = true): array
     {
         $key = 'racing_feed_' . md5($url);
-        if (is_array($j = cache($key))) {
+        if ($useCache && is_array($j = cache($key))) {
             return $j;
         }
 
@@ -261,7 +266,9 @@ class RacingFeeds
             throw new RuntimeException("{$label} returned HTTP {$r['status']} without valid JSON.", 502);
         }
 
-        cache()->save($key, $j, self::FEED_CACHE_SECONDS);
+        if ($useCache) {
+            cache()->save($key, $j, self::FEED_CACHE_SECONDS);
+        }
 
         return $j;
     }
