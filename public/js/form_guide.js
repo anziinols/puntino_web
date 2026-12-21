@@ -548,7 +548,7 @@ ${profilesHtml(rv)}
     // Race and winner profiles (RaceProfiler facts, the AI's one-liners, and how past winners of races like it compare)
     const TRAIT_LABEL = {
         favourite: 'Favourite', market_top3: 'Top 3 in market', outsider: 'Outsider $15+', firmed: 'Firmed', drifted: 'Drifted',
-        inside: 'Inside barrier', wide: 'Wide barrier', led: 'Leader', on_pace: 'On pace', back: 'Off pace / back',
+        inside: 'Inside barrier', wide: 'Wide barrier', led: 'Leader', on_pace: 'On pace', back: 'Behind midfield',
         last_start_win: 'Won last start', last_start_place: 'Placed last start', in_form: '2+ wins in last 5',
         first_up: 'First start / no form', top_earner: 'Top-3 prize money', fastest: 'Fastest best time',
         ai_top: 'AI rated it 1st', ai_tipped: 'Tipped by the AI',

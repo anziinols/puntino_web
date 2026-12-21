@@ -202,4 +202,26 @@ final class RaceProfilerTest extends CIUnitTestCase
         $this->assertSame('2', RaceProfileModel::bestMatch($scores, ['runners' => [['number' => 1, 'scratched' => true]]]));
         $this->assertNull(RaceProfileModel::bestMatch(['1' => ['score' => 0.0], '2' => ['score' => -1.0]]));
     }
+
+    /** The labels the feed really uses, front to back: "Pace", not "On pace", and "Off Pace" ahead of midfield. */
+    public function testReadsEverySpeedMapLabel(): void
+    {
+        $want = [
+            'Leader' => ['led', 'on_pace'], 'Pace' => ['on_pace', 'on_pace'], 'Off Pace' => [null, 'on_pace'],
+            'Midfield' => [null, 'midfield'], 'Off Midfield' => ['back', 'closer'], 'Backmarker' => ['back', 'closer'],
+        ];
+        $runners = [];
+        foreach (array_keys($want) as $i => $label) {
+            $runners[] = ['number' => $i + 1, 'name' => $label, 'barrier' => $i + 1, 'odds' => 5.0, 'form' => '555', 'details' => ["Speed map: {$label}"], 'position' => $i + 1];
+        }
+        $race = ['discipline' => 'T', 'distance' => 1200, 'info' => [], 'runners' => $runners];
+
+        $got = RaceProfiler::runners($race);
+        foreach (array_values($want) as $i => [$trait, $style]) {
+            $r = $got[(string) ($i + 1)];
+            $this->assertSame($trait === null ? [] : [$trait], array_values(array_intersect(['led', 'on_pace', 'back'], $r['traits'])));
+            $this->assertSame($style, explode('|', $r['type'])[1]);
+        }
+        $this->assertSame(['Leader', 'On pace', 'Off pace', 'Midfield', 'Off midfield', 'Backmarker'], array_keys(RaceProfiler::profile($race, null, [])['race']['speed_map']));
+    }
 }

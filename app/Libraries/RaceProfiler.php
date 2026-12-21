@@ -16,7 +16,7 @@ namespace App\Libraries;
 class RaceProfiler
 {
     /** Bump when the profile shape changes, so old profiles can be rebuilt (spark profiles:build). */
-    public const VERSION = 3; // 3: field base rates (profile.field) for comparing winners with the whole field
+    public const VERSION = 4; // 3: field base rates (profile.field) for comparing winners with the whole field; 4: every speed map label read, in the right order
 
     /**
      * The parts of a winning type (winnerType()): market standing, run style and recent form. Barrier is left out of
@@ -24,12 +24,15 @@ class RaceProfiler
      */
     public const TYPE_PARTS = [
         'market' => ['favourite' => 'Favourite', 'fancied' => 'Fancied (2nd-3rd in market)', 'mid' => 'Mid-priced', 'outsider' => 'Outsider ($15+)', 'unpriced' => 'Unpriced'],
-        'style'  => ['on_pace' => 'on-pace', 'midfield' => 'midfield', 'closer' => 'closer (off pace/back)', 'unknown' => 'run style unknown'],
+        'style'  => ['on_pace' => 'on-pace', 'midfield' => 'midfield', 'closer' => 'closer (behind midfield)', 'unknown' => 'run style unknown'],
         'form'   => ['in_form' => 'in form', 'out_of_form' => 'out of form', 'unraced' => 'first start or no form'],
     ];
 
-    /** Run styles as the speed map names them, in running order. */
-    public const RUN_STYLES = ['leader' => 'Leader', 'on pace' => 'On pace', 'midfield' => 'Midfield', 'off pace' => 'Off pace', 'backmarker' => 'Backmarker'];
+    /**
+     * Run styles from the speed map, from the front of the field to the back. "Off pace" is just behind the pace, ahead of
+     * midfield: the feed's settling_lengths run leader 8-9, pace 7, off pace 6, midfield 4-5, off midfield 3, backmarker 1-2.
+     */
+    public const RUN_STYLES = ['leader' => 'Leader', 'on pace' => 'On pace', 'off pace' => 'Off pace', 'midfield' => 'Midfield', 'off midfield' => 'Off midfield', 'backmarker' => 'Backmarker'];
 
     /** Trait labels, also the order they are listed in. */
     public const TRAITS = [
@@ -42,7 +45,7 @@ class RaceProfiler
         'wide'             => 'Wide barrier or box',
         'led'              => 'Leader on the speed map',
         'on_pace'          => 'On pace on the speed map',
-        'back'             => 'Off pace or back on the speed map',
+        'back'             => 'Behind midfield on the speed map',
         'last_start_win'   => 'Won its last start',
         'last_start_place' => 'Placed (2nd-3rd) last start',
         'in_form'          => '2+ wins in its last 5',
@@ -269,9 +272,9 @@ class RaceProfiler
             'drifted'          => $f['move'] === 'drifted',
             'inside'           => $place === 'inside',
             'wide'             => $place === 'wide',
-            'led'              => $f['style'] === 'leader',
-            'on_pace'          => $f['style'] === 'on pace',
-            'back'             => in_array($f['style'], ['off pace', 'backmarker'], true),
+            'led'              => self::styleTrait($f['style']) === 'led',
+            'on_pace'          => self::styleTrait($f['style']) === 'on_pace',
+            'back'             => self::styleTrait($f['style']) === 'back',
             'last_start_win'   => $form['last'] === 1,
             'last_start_place' => in_array($form['last'], [2, 3], true),
             'in_form'          => $form['wins5'] >= 2,
@@ -302,10 +305,10 @@ class RaceProfiler
             default                   => 'mid',
         };
         $run = match ($style) {
-            'leader', 'on pace'        => 'on_pace',
-            'midfield'                 => 'midfield',
-            'off pace', 'backmarker'   => 'closer',
-            default                    => 'unknown',
+            'leader', 'on pace', 'pace', 'off pace' => 'on_pace',
+            'midfield'                              => 'midfield',
+            'off midfield', 'backmarker'            => 'closer',
+            default                                 => 'unknown',
         };
         $shape = match (true) {
             $form['starts'] === 0                                          => 'unraced',
@@ -317,6 +320,17 @@ class RaceProfiler
             'key'   => "{$market}|{$run}|{$shape}",
             'label' => self::typeLabel("{$market}|{$run}|{$shape}"),
         ];
+    }
+
+    /** The trait a run style gives, or null (off pace and midfield have none of their own). */
+    public static function styleTrait(?string $style): ?string
+    {
+        return match ($style) {
+            'leader'                     => 'led',
+            'on pace', 'pace'            => 'on_pace',
+            'off midfield', 'backmarker' => 'back',
+            default                      => null,
+        };
     }
 
     /** "favourite|on_pace|in_form" → "Favourite · on-pace · in form" (unknown run style left out). */
@@ -488,6 +502,7 @@ class RaceProfiler
         foreach ($details as $d) {
             if (preg_match('/^Speed map:\s*(.+)$/i', (string) $d, $m)) {
                 $s = strtolower(trim($m[1]));
+                $s = $s === 'pace' ? 'on pace' : $s; // the feed says "Pace"
 
                 return isset(self::RUN_STYLES[$s]) ? $s : null;
             }
