@@ -212,6 +212,7 @@ class RacingFeeds
                 ($race['rail_position'] ?? '') !== '' ? 'Rail: ' . $race['rail_position'] : '',
                 // The course: which way it is run and where, so the AI can weigh track and country form
                 $this->direction((string) ($race['track_direction'] ?? '')),
+                ($race['type'] ?? '') === 'T' ? self::surface((string) ($race['meeting_name'] ?? ''), (string) ($race['country'] ?? ''), (string) ($race['description'] ?? '')) : '',
                 ! empty($race['track_home_straight']) ? 'Home straight: ' . $race['track_home_straight'] . 'm' : '',
                 ($race['country'] ?? '') !== '' ? 'Location: ' . implode(', ', array_filter([$race['state'] ?? '', $race['country']])) : '',
                 ($race['group'] ?? '') !== '' ? 'Group: ' . $race['group'] : '',
@@ -225,6 +226,47 @@ class RacingFeeds
             'resulted'  => $finish !== [],
             'dividends' => $dividends,
         ]];
+    }
+
+    /**
+     * "Surface: dirt" for a thoroughbred race, from the venue table (Config\TrackSurfaces) since the feed has no
+     * surface. At a venue with several surfaces the race name decides when it names one ("(Turf)", "Polytrack", or
+     * "Hurdle" / "Chase" for jumps, run on turf); otherwise the line says the venue has both. '' for unknown venues.
+     */
+    public static function surface(string $meeting, string $country, string $description): string
+    {
+        $config   = config('TrackSurfaces');
+        $meeting  = trim($meeting);
+        $surfaces = null;
+
+        foreach ($config->venues[$country] ?? [] as $name => $list) {
+            if (strcasecmp($name, $meeting) === 0) {
+                $surfaces = $list;
+            }
+        }
+        if ($surfaces === null && isset($config->countryDefaults[$country])) {
+            $suffix   = $config->syntheticSuffix;
+            $surfaces = $suffix !== '' && preg_match('/\s' . preg_quote($suffix, '/') . '$/i', $meeting) ? ['synthetic'] : $config->countryDefaults[$country];
+        }
+        if (! $surfaces) {
+            return '';
+        }
+
+        if (count($surfaces) > 1) {
+            $named = match (true) {
+                (bool) preg_match('/\b(?:hurdle|chase|steeplechase|bumper|nh flat|national hunt)\b/i', $description) => 'turf', // jumps
+                (bool) preg_match('/\b(?:turf|grass)\b(?!\s+club)/i', $description)                                  => 'turf',
+                (bool) preg_match('/\bdirt\b/i', $description)                                                         => 'dirt',
+                (bool) preg_match('/\b(?:polytrack|tapeta|all[- ]weather|synthetic|fibresand)\b/i', $description)       => 'synthetic',
+                default                                                                                                 => null,
+            };
+            if ($named === null || ! in_array($named, $surfaces, true)) {
+                return 'Surface: ' . implode(' or ', $surfaces) . ' (the venue has both; the feed does not say which this race is on)';
+            }
+            $surfaces = [$named];
+        }
+
+        return 'Surface: ' . $surfaces[0];
     }
 
     /** "Direction: left-handed (anticlockwise)" from the feed's track_direction, or ''. */
