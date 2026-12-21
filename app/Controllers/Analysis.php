@@ -11,7 +11,7 @@ use App\Models\RaceAnalysisModel;
  * Analysis: how the user's saved AI analyses performed once the races had run.
  * An analysis is a hit when the winner is its pick 1 or pick 2 (HitRule).
  * GET analysis            the report (filters in the query string)
- * POST analysis/settle    check pending races for results, a few at a time (JSON)
+ * POST analysis/settle    check pending races for results, a few at a time (JSON; optional races: only these race ids)
  * POST analysis/delete    permanently delete the user's own saved analyses (JSON: ids)
  */
 class Analysis extends BaseController
@@ -40,6 +40,14 @@ class Analysis extends BaseController
         $userId = (string) session()->get('user_id');
         session()->close(); // the feeds can be slow: do not hold the session lock
 
+        // With race ids (the dashboard's Results tab): only those races
+        $races = ($this->request->getJSON(true) ?? [])['races'] ?? null;
+        if (is_array($races)) {
+            $races = array_slice(array_values(array_filter($races, static fn ($id) => is_string($id) && preg_match('/^[A-Za-z0-9_-]{1,64}$/', $id))), 0, self::MAX_SETTLE);
+
+            return $this->reply(200, (new RaceOutcomeService())->settleRaces($userId, $races));
+        }
+
         return $this->reply(200, (new RaceOutcomeService())->settlePending($userId));
     }
 
@@ -65,6 +73,9 @@ class Analysis extends BaseController
 
         return $this->reply(200, ['deleted' => count($deleted)]);
     }
+
+    /** Most races settled in one request when they are named (each may need the feed). */
+    public const MAX_SETTLE = 6;
 
     /** Most races deleted in one request. */
     public const MAX_DELETE = 500;

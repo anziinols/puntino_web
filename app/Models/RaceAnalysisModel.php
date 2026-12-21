@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Libraries\HitRule;
 use App\Shared\Traits\HasUlid;
 use CodeIgniter\Model;
 
@@ -36,6 +37,18 @@ class RaceAnalysisModel extends Model
     public function countPendingFor(string $userId): int
     {
         return $this->pendingQuery($userId)->countAllResults();
+    }
+
+    /**
+     * The user's unsettled analyses of these races, however recently they were checked (the dashboard asks only about
+     * races the feed already shows as final).
+     *
+     * @param list<string> $raceIds
+     */
+    public function unsettledRaces(string $userId, array $raceIds): array
+    {
+        return $raceIds === [] ? [] : $this->where(['user_id' => $userId, 'source' => 'ladbrokes', 'settled_at' => null])
+            ->whereIn('race_id', $raceIds)->findAll();
     }
 
     /** Same as pendingFor(), for every user (the automatic review run settles races before reviewing them). */
@@ -234,14 +247,15 @@ class RaceAnalysisModel extends Model
     }
 
     /**
-     * Same races as savedRaceIds(), as race id => true when the saved analysis has a post-race review.
+     * Same races as savedRaceIds(), by race id: whether the saved analysis has a post-race review, whether its race is
+     * settled, and its hit / miss score (null until settled, or when the race has no winner to score).
      *
-     * @return array<string, bool>
+     * @return array<string, array{reviewed: bool, settled: bool, score: ?array{hit: bool, winnerPick: int, top: int}}>
      */
     public function savedRaces(string $userId, string $source, string $date): array
     {
         $day  = strtotime($date);
-        $rows = $this->select('race_id, reviewed_at')
+        $rows = $this->select('race_id, reviewed_at, settled_at, analysis, outcome')
             ->where(['user_id' => $userId, 'source' => $source])
             ->where('race_date >=', date('Y-m-d', strtotime('-1 day', $day)))
             ->where('race_date <=', date('Y-m-d', strtotime('+1 day', $day)))
@@ -249,7 +263,12 @@ class RaceAnalysisModel extends Model
 
         $races = [];
         foreach ($rows as $row) {
-            $races[(string) $row['race_id']] = ($races[(string) $row['race_id']] ?? false) || $row['reviewed_at'] !== null;
+            $settled = $row['settled_at'] !== null;
+            $races[(string) $row['race_id']] = [
+                'reviewed' => $row['reviewed_at'] !== null,
+                'settled'  => $settled,
+                'score'    => $settled ? HitRule::fromOutcome(json_decode((string) $row['analysis'], true) ?: [], json_decode((string) $row['outcome'], true) ?: []) : null,
+            ];
         }
 
         return $races;

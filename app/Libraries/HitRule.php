@@ -35,6 +35,26 @@ final class HitRule
         return ['hit' => $winnerPick >= 1 && $winnerPick <= self::TOP, 'winnerPick' => $winnerPick, 'top' => self::TOP];
     }
 
+    /**
+     * The score of a saved analysis from its settled outcome (RaceOutcomeService), scratched runners unplaced.
+     * Null when there is nothing to score: not settled, abandoned, or no winner known.
+     *
+     * @return array{hit: bool, winnerPick: int, top: int}|null
+     */
+    public static function fromOutcome(array $analysis, array $outcome): ?array
+    {
+        $positions = [];
+        foreach ((array) ($outcome['runners'] ?? []) as $r) {
+            if (is_array($r) && isset($r['n'])) {
+                $positions[(string) $r['n']] = empty($r['scr']) ? (int) ($r['pos'] ?? 0) : 0;
+            }
+        }
+
+        return ($outcome['status'] ?? '') === 'resulted' && in_array(1, $positions, true)
+            ? self::score(self::picks($analysis), $positions)
+            : null;
+    }
+
     /** Pick numbers from a saved analysis (analysis.picks), pick 1 first, at most 4. */
     public static function picks(array $analysis): array
     {

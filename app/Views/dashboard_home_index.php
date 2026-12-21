@@ -6,7 +6,8 @@
 <section class="panel racing" id="racing"
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
          data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>"
-         data-ai-saved-ids-url="<?= esc(site_url('racing/ai-analysis/saved-ids'), 'attr') ?>">
+         data-ai-saved-ids-url="<?= esc(site_url('racing/ai-analysis/saved-ids'), 'attr') ?>"
+         data-settle-url="<?= esc(site_url('analysis/settle'), 'attr') ?>">
     <div class="panel-head db-head">
         <div>
             <p class="eyebrow"><span>Racing</span> <span id="todayLabel" class="db-date"></span></p>

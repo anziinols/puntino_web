@@ -41,6 +41,25 @@ class RaceOutcomeService
     }
 
     /**
+     * Settle the user's saved analyses of the given races now.
+     *
+     * @param list<string> $raceIds
+     *
+     * @return array{checked: int, settled: int}
+     */
+    public function settleRaces(string $userId, array $raceIds): array
+    {
+        $checked = $settled = 0;
+
+        foreach ($this->analyses->unsettledRaces($userId, $raceIds) as $row) {
+            $checked++;
+            $settled += $this->settle($row) ? 1 : 0;
+        }
+
+        return ['checked' => $checked, 'settled' => $settled];
+    }
+
+    /**
      * Same as settlePending(), across every user's pending analyses (spark reviews:auto).
      *
      * @return array{checked: int, settled: int}

@@ -10,6 +10,7 @@
     const FEED_URL = root.dataset.feedUrl;
     const FORM_URL = root.dataset.formUrl;
     const AI_IDS_URL = root.dataset.aiSavedIdsUrl;
+    const SETTLE_URL = root.dataset.settleUrl;
     const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
     const DONE_STATUS = /final|closed|abandon|resulted|interrupted|arriv|fin_course|annul/i;
 
@@ -204,6 +205,7 @@
                 badge: resultBadge(r.status),
                 href: formHref(r.id),
                 aiId: r.id,
+                final: /final|resulted/i.test(r.status || ''),
             }));
 
             return {
@@ -233,25 +235,73 @@
     // --- Saved AI analyses: which races the user has kept an analysis for ---
     let ai = { source: null, date: null, ids: null, failed: false }; // ids: Set once loaded, null while loading / failed
 
-    async function loadAiSaved(source = ai.source, date = ai.date) {
+    // settle: afterwards, fetch the result of finished races that have none stored yet, then load once more
+    async function loadAiSaved(source = ai.source, date = ai.date, settle = true) {
         if (!AI_IDS_URL || !source) return;
-        ai = { source, date, ids: null, failed: false };
+        // On the second load keep showing what is there until the new marks arrive
+        const mine = ai = settle ? { source, date, ids: null, failed: false } : { ...ai };
         try {
             const res = await fetch(`${AI_IDS_URL}?${new URLSearchParams({ source, date })}`, {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             });
             const payload = await res.json();
             if (!res.ok || payload.error) throw new Error(payload.error || `HTTP ${res.status}`);
-            if (ai.source !== source) return; // the user switched source meanwhile
+            if (ai !== mine) return; // loaded again meanwhile
             ai.ids = new Set((payload.ids || []).map(String));
             ai.reviewed = new Set((payload.reviewed || []).map(String));
+            ai.settled = new Set((payload.settled || []).map(String));
+            ai.scores = payload.scores || {};
         } catch (err) {
             console.warn('[Saved AI analyses]', err);
-            ai.failed = true;
+            if (ai !== mine) return;
+            ai.failed = !ai.ids;
         }
+        const due = settle ? unsettledIds() : [];
+        ai.checking = new Set(due);
         // The Results tab lists only races with a saved analysis: recount, and redraw it if it is showing
         countResults();
-        if (view === 'results') renderTable(); else paintAi();
+        if (view === 'results') redrawResults(); else paintAi();
+        if (due.length) settleResults(due, mine);
+    }
+
+    // Redraw the table without losing the text filter
+    function redrawResults() {
+        renderTable();
+        filterBox.dispatchEvent(new Event('input'));
+    }
+
+    // Final races with a saved analysis whose result is not stored yet, so there is no hit or miss for them
+    function unsettledIds() {
+        return SETTLE_URL ? (savedResults() || []).filter(r => r.final && !ai.settled.has(String(r.aiId))).map(r => String(r.aiId)) : [];
+    }
+
+    async function settleResults(ids, mine) {
+        try {
+            for (let i = 0; i < ids.length && ai === mine; i += 6) { // 6 = Analysis::MAX_SETTLE
+                const res = await fetch(SETTLE_URL, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...Puntino.csrfHeaders() },
+                    body: JSON.stringify({ races: ids.slice(i, i + 6) }),
+                });
+                const data = await res.json();
+                if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+            }
+        } catch (err) {
+            console.warn('[Race results]', err);
+        }
+        if (ai === mine) loadAiSaved(mine.source, mine.date, false);
+    }
+
+    // Results tab: did our tips hit (the winner was pick 1 or pick 2), and which pick won
+    function verdictCell(r) {
+        const id = String(r.aiId);
+        const s  = ai.scores?.[id];
+        if (s) {
+            return `<span class="badge an-b-${s.hit ? 'hit' : 'miss'}" title="${esc(s.detail)}">${s.hit ? 'Hit' : 'Miss'}</span>`
+                + `<span class="rc-pick">${s.pick > 0 ? `Pick ${esc(s.pick)} won` : 'No pick won'}</span>`;
+        }
+        if (ai.checking?.has(id)) return '<span class="muted-cell">Checking…</span>';
+        return `<span class="muted-cell" title="${ai.settled?.has(id) ? 'This race has no result to score' : 'The result is not in yet'}">—</span>`;
     }
 
     function paintAi() {
@@ -350,6 +400,7 @@
                 <td class="rc-c-race${isResults ? '' : ' num'}">${r.race}</td>
                 <td class="rc-c-time num">${isResults ? timeCell(r) : countdownCell(r.startMs)}</td>
                 <td class="rc-c-status"${!isResults && r.oddsId ? ` data-odds-id="${esc(r.oddsId)}"` : ''}>${r.badge}</td>
+                ${isResults ? `<td class="rc-c-verdict">${verdictCell(r)}</td>` : ''}
                 ${aiCell(r)}
                 <td class="rc-go">${r.href ? `${go} <span aria-hidden="true">→</span>` : ''}</td>
             </tr>`).join('');
@@ -360,8 +411,8 @@
                 : `No meetings racing within ${WINDOW_HOURS} hours of now.`}</p>`
             : `
             <h2 class="rc-title">${isResults ? 'Finished races with a saved AI analysis' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
-            <div class="table-wrap"><table class="table rc-table">
-                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th><th>AI</th><th><span class="sr-only">${go}</span></th></tr></thead>
+            <div class="table-wrap"><table class="table rc-table${isResults ? ' rc-table-results' : ''}">
+                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${isResults ? '<th>Our tips</th>' : ''}<th>AI</th><th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
             </table></div>
             <p id="noTypes" class="rc-empty" hidden>Nothing to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;

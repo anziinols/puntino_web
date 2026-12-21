@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\HitRule;
 use App\Libraries\RaceAnalysisService;
 use App\Libraries\RaceReviewService;
 use App\Libraries\ReviewTriggerService;
@@ -140,7 +141,7 @@ class RaceAnalysis extends BaseController
     /**
      * GET racing/ai-analysis/saved-ids?source=&date=
      * Ids of the races the signed-in user has saved an analysis for around that date, so the
-     * dashboard can mark them.
+     * dashboard can mark them, with the hit / miss score of those that have run.
      */
     public function savedIds()
     {
@@ -158,7 +159,13 @@ class RaceAnalysis extends BaseController
 
         return $this->reply(200, [
             'ids'      => array_map('strval', array_keys($races)),
-            'reviewed' => array_map('strval', array_keys(array_filter($races))), // races whose analysis has a post-race review
+            'reviewed' => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['reviewed']))), // races whose analysis has a post-race review
+            'settled'  => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['settled']))),  // races whose result is stored
+            // race id => did the analysis hit, and which of its picks won (0 = none)
+            'scores'   => (object) array_map(
+                static fn ($r) => ['hit' => $r['score']['hit'], 'pick' => $r['score']['winnerPick'], 'detail' => HitRule::describe($r['score'])],
+                array_filter($races, static fn ($r) => $r['score'] !== null),
+            ),
         ]);
     }
 
