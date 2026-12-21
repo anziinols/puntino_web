@@ -38,7 +38,7 @@ class BenterPredictions extends BaseController
         session()->close(); // the feed can be slow: do not hold the session lock
         try {
             if ($id !== '') {
-                $race = $feeds->ladbrokesRace($id)['race'];
+                $race = $feeds->ladbrokesRace($id, false, true)['race'];
                 $type = isset(AnalysisStats::DISCIPLINES[$race['discipline']]) ? $race['discipline'] : $type;
                 $next = cache($this->listKey($type));
             }

@@ -248,7 +248,7 @@ class ResearchPullService
     {
         for ($try = 1; ; $try++) {
             try {
-                return $this->feeds->ladbrokesRace($id, true)['race'] ?? [];
+                return $this->feeds->ladbrokesRace($id, true, true)['race'] ?? [];
             } catch (RuntimeException $e) {
                 if ($try >= 5 || ! str_contains($e->getMessage(), 'HTTP 429')) {
                     throw $e;

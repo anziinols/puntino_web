@@ -106,8 +106,12 @@ class RacingFeeds
 
     // ---------------- Form guide: Ladbrokes race ----------------
 
-    /** @param bool $fresh skip the feed cache (bulk pulls of past races: nothing to share, and no cache files left behind) */
-    public function ladbrokesRace(string $id, bool $fresh = false): array
+    /**
+     * @param bool $fresh  skip the feed cache (bulk pulls of past races: nothing to share, and no cache files left behind)
+     * @param bool $benter add the facts only the Benter model uses (open_odds, settling, margin), so every other feature
+     *                     gets exactly the race it always did
+     */
+    public function ladbrokesRace(string $id, bool $fresh = false, bool $benter = false): array
     {
         if (! preg_match('/^[0-9a-f-]{36}$/i', $id)) {
             throw new RuntimeException('Invalid race id.', 400);
@@ -145,9 +149,6 @@ class RacingFeeds
                 'sex'       => $r['sex'] ?? '',
                 'form'      => $r['last_twenty_starts'] ?? '',
                 'odds'      => $r['odds']['fixed_win'] ?? null,
-                'open_odds' => is_numeric($r['flucs_with_timestamp']['open']['fluc'] ?? null) ? (float) $r['flucs_with_timestamp']['open']['fluc'] : null,
-                // Expected place in running from the speed map: 9 = leading, 1 = last (the feed calls it settling_lengths)
-                'settling'  => ! empty($r['speedmap']['label']) && is_numeric($r['speedmap']['settling_lengths'] ?? null) ? (int) $r['speedmap']['settling_lengths'] : null,
                 'scratched' => ! empty($r['is_scratched']),
                 'silk'      => $r['silk_url_64x64'] ?? '',
                 'comment'   => $r['form_comment'] ?? '',
@@ -174,10 +175,16 @@ class RacingFeeds
         foreach ($runners as &$runner) {
             $res                = $finish[$runner['id']] ?? null;
             $runner['position'] = isset($res['position']) ? (int) $res['position'] : null;
-            $runner['margin']   = is_numeric($res['margin_length'] ?? null) ? (float) $res['margin_length'] : null; // as the feed gives it: BenterModel::behind()
             $runner['note']     = ! empty($res['margin_length']) ? $res['margin_length'] . 'L' : '';
         }
         unset($runner);
+        if ($benter) {
+            $raw = array_column($d['runners'] ?? [], null, 'entrant_id');
+            foreach ($runners as &$runner) {
+                $runner += self::benterFacts($raw[$runner['id']] ?? [], $finish[$runner['id']] ?? []);
+            }
+            unset($runner);
+        }
 
         // Tote dividends, e.g. "Tote Win (QLD)  6  $24.20"
         $dividends = [];
@@ -245,6 +252,20 @@ class RacingFeeds
         $trend = $now < $open * 0.9 ? 'firmed' : ($now > $open * 1.1 ? 'drifted' : 'steady');
 
         return 'Price moves: opened ' . $money($open) . ', now ' . $money($now) . " ({$trend})" . (! empty($r['mover']) ? ', market mover' : '');
+    }
+
+    /** Opening price, expected place in running (speed map: 9 = leading, 1 = last) and margin (BenterModel::behind()). */
+    private static function benterFacts(array $r, array $result): array
+    {
+        $open   = $r['flucs_with_timestamp']['open']['fluc'] ?? null;
+        $settle = $r['speedmap']['settling_lengths'] ?? null;
+        $margin = $result['margin_length'] ?? null;
+
+        return [
+            'open_odds' => is_numeric($open) ? (float) $open : null,
+            'settling'  => ! empty($r['speedmap']['label']) && is_numeric($settle) ? (int) $settle : null,
+            'margin'    => is_numeric($margin) ? (float) $margin : null,
+        ];
     }
 
     // ---------------- HTTP helpers ----------------
