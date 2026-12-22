@@ -311,7 +311,7 @@ class ReviewInsightsService
 
         return $out === [] ? 'Guidelines in use: (none yet)' : "Guidelines in use (G…) and proven ones from past versions being brought back (P…), with their measured records. "
             . 'attached = reviewed races it was given to; cited = races where the analysis used it; hit_pct = tips that hit when cited, against usual_pct for the same race types; '
-            . "helped / hurt = the reviewer's verdicts; score = helped minus hurt; hurt_in = the reviews below where it hurt; was = earlier wordings:\n" . $this->json($out);
+            . "helped / hurt = the reviewer's verdicts; score = helped minus hurt; importance = average points (0-10) analyses gave it for the race before rating (scored = in how many), too_high / too_low = times the reviewer said those points were wrong; hurt_in = the reviews below where it hurt; was = earlier wordings:\n" . $this->json($out);
     }
 
     /**
@@ -503,8 +503,8 @@ class ReviewInsightsService
         $applied = $this->applied($discipline, $band);
         $lines   = array_map(static fn ($ref, $text) => "{$ref}. {$text}", array_keys($applied), $applied);
 
-        return $lines === [] ? '' : "House guidelines learned from reviewing past analyses against results (follow them where they apply; "
-            . "cite one by its id, e.g. G2, where it shaped a rating):\n" . implode("\n", $lines);
+        return $lines === [] ? '' : "House guidelines learned from reviewing past analyses against results (first score how important "
+            . "each is for this race, 0-10, then follow them as far as those points allow; cite one by its id, e.g. G2, where it shaped a rating):\n" . implode("\n", $lines);
     }
 
     /**
@@ -1024,6 +1024,13 @@ class ReviewInsightsService
             'errors'          => array_map(static fn ($e) => trim($e['tag'] . ' ' . $e['direction'] . ($e['runner'] !== '' ? " #{$e['runner']}" : '') . ($e['note'] !== '' ? ": {$e['note']}" : '')),
                 array_filter((array) ($r['errors'] ?? []), 'is_array')) ?: null,
             'guideline_version' => $row['guideline_id'] ?? null,
+            // importance points (0-10) the analysis gave each guideline before rating, and whether the reviewer agreed
+            'guideline_scores'  => array_map(static function ($g) use ($r) {
+                $check = array_column((array) ($r['guideline_scores_check'] ?? []), null, 'ref')[$g['ref']] ?? null;
+
+                return "{$g['ref']} (" . mb_substr($g['text'], 0, 80) . ') ' . ($g['points'] === null ? 'not scored' : "{$g['points']}/10") . ($g['used'] ? ', used' : ', not used')
+                    . ($check !== null && $check['verdict'] !== 'right' ? '; reviewer: ' . str_replace('_', ' ', $check['verdict']) . ($check['note'] !== '' ? ", {$check['note']}" : '') : '');
+            }, array_values((array) ($a['guideline_scores'] ?? []))) ?: null,
             // what the reviewer said each cited guideline / case note did in this race
             'references_check'  => array_map(static fn ($c) => trim("{$c['ref']} ({$c['kind']}: " . mb_substr($c['text'], 0, 120) . ") {$c['verdict']}"
                 . ($c['note'] !== '' ? ": {$c['note']}" : '')), array_filter((array) ($r['references_check'] ?? []), 'is_array')) ?: null,

@@ -212,7 +212,8 @@ class ChatService
             ],
             'keys' => 'n = runner number, nm = name, pos = finishing place, scr = scratched, bar = barrier/box, odd = decimal odds, '
                 . 'frm = form string (newest on the right, 0 = 10th or worse, x = spell), wt = weight, j = jockey/driver, t = trainer, '
-                . 'mkt = market win chance %, prob = the analysis\'s win chance %, adj = points it moved the runner off the market.',
+                . 'mkt = market win chance %, prob = the analysis\'s win chance %, adj = points it moved the runner off the market. '
+                . 'guideline_scores = how important the analysis judged each house guideline for this race (0-10 points) before rating the runners.',
             'market_when_analysed' => $preRace,
             'analysis'             => $analysis,
         ];

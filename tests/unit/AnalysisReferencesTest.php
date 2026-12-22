@@ -129,4 +129,32 @@ final class AnalysisReferencesTest extends CIUnitTestCase
         $c = $refs['case'];
         $this->assertSame([1, 1, 2, 1, 1, 0, 1], [$c['analyses'], $c['hits'], $c['picks'], $c['picksPlaced'], $c['helped'], $c['hurt'], $c['noEffect']]);
     }
+
+    public function testEveryGuidelineGetsImportancePointsForTheRace(): void
+    {
+        $out = RaceAnalysisService::guidelineScores([
+            ['ref' => 'g1', 'points' => '8/10', 'runners' => [4, 99], 'why' => 'Two big firmers'],
+            ['ref' => 'G1', 'points' => 1], ['ref' => 'G9', 'points' => 5], ['ref' => 'C1', 'points' => 5], 'junk',
+        ], self::SOURCES, ['4', '7'], ['G1']);
+
+        $this->assertSame([
+            ['ref' => 'G1', 'text' => 'Respect big firmers', 'points' => 8, 'why' => 'Two big firmers', 'runners' => ['4'], 'used' => true],
+            ['ref' => 'G3', 'text' => 'Box 1 at 300m', 'points' => null, 'why' => '', 'runners' => [], 'used' => false], // skipped by the AI
+        ], $out);
+        $this->assertSame([10, 0], array_column(RaceAnalysisService::guidelineScores([['ref' => 'G1', 'points' => 14], ['ref' => 'G3', 'points' => -2]], self::SOURCES, [], []), 'points'));
+
+        // The reviewer judges only scored ones, with a known verdict
+        $check = RaceReviewService::scoresCheck([['ref' => 'G1', 'verdict' => 'Too_High', 'note' => 'Mattered less'], ['ref' => 'G3', 'verdict' => 'right'], ['ref' => 'G1', 'verdict' => 'right']], ['guideline_scores' => $out]);
+        $this->assertSame([['ref' => 'G1', 'text' => 'Respect big firmers', 'points' => 8, 'verdict' => 'too_high', 'note' => 'Mattered less']], $check);
+        $this->assertSame([], RaceReviewService::scoresCheck([['ref' => 'G1', 'verdict' => 'right']], [])); // older analyses
+    }
+
+    public function testImportanceIsAveragedPerGuideline(): void
+    {
+        $row = static fn (?int $points, string $verdict) => ['discipline' => 'T', 'guideline_id' => 'V', 'analysis' => json_encode(['guideline_scores' => [['ref' => 'G1', 'text' => 'Rule', 'points' => $points]]]),
+            'review' => json_encode(['verdict' => 'hit', 'guideline_scores_check' => $verdict === '' ? [] : [['ref' => 'G1', 'text' => 'Rule', 'verdict' => $verdict]]])];
+        $r = \App\Libraries\GuidelineUpdater::records([$row(8, 'too_high'), $row(3, 'right'), $row(null, '')], ['V' => ['list' => [['text' => 'Rule', 'applies_to' => 'all']], 'manual' => false]])['rule'];
+
+        $this->assertSame([3, 2, 5.5, 1, 0, 0], [$r['attached'], $r['scored'], $r['importance'], $r['too_high'], $r['too_low'], $r['cited']]);
+    }
 }

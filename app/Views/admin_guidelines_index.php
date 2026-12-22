@@ -53,7 +53,8 @@ $versionTable   = static fn (array $lineage) => view('admin_guidelines_versions'
                         <?php if ($own = Updater::lineageOf($live['lineages'] ?? [], $g['text'])): ?>
                             <?php $n = array_search(Updater::key($g['text']), array_column($own['versions'], 'key'), true); $w = $own['versions'][$n]; $r = $w['record']; ?>
                             <div class="gl-meta"><?= $statusBadge($w['status']) ?> <?= $scoreBadge($w) ?> <span class="badge insights-scope">v<?= $n + 1 ?></span>
-                                <small class="muted-cell"><?= empty($r['cited']) ? 'Given to ' . (int) ($r['attached'] ?? 0) . ' reviewed races, not cited yet' : 'Cited in ' . (int) $r['cited'] . ' of ' . (int) $r['attached'] . ' races: tips hit ' . (int) $r['hit_pct'] . '% (usual ' . (int) $r['usual_pct'] . '%), helped ' . (int) $r['helped'] . ', hurt ' . (int) $r['hurt'] . ', no effect ' . (int) $r['no_effect'] ?></small></div>
+                                <small class="muted-cell"><?= empty($r['cited']) ? 'Given to ' . (int) ($r['attached'] ?? 0) . ' reviewed races, not cited yet' : 'Cited in ' . (int) $r['cited'] . ' of ' . (int) $r['attached'] . ' races: tips hit ' . (int) $r['hit_pct'] . '% (usual ' . (int) $r['usual_pct'] . '%), helped ' . (int) $r['helped'] . ', hurt ' . (int) $r['hurt'] . ', no effect ' . (int) $r['no_effect'] ?><?= empty($r['scored']) ? '' : ' · importance ' . $r['importance'] . '/10 on average over ' . (int) $r['scored'] . ' races'
+                                    . ($r['too_high'] + $r['too_low'] ? ' (reviews: ' . (int) $r['too_high'] . ' too high, ' . (int) $r['too_low'] . ' too low)' : '') ?></small></div>
                             <?php if (count($own['versions']) > 1): ?>
                                 <details><summary class="link">Versions (<?= count($own['versions']) ?>)</summary><?= $versionTable($own) ?></details>
                             <?php endif; ?>

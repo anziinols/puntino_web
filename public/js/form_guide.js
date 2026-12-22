@@ -507,6 +507,13 @@
                 ${r.how ? `<br><span>${esc(r.how)}</span>` : ''}
                 ${r.runners?.length ? `<br><span class="muted-cell">Cited for ${r.runners.map(n => '#' + esc(n)).join(', ')}</span>` : ''}</li>`).join('')}</ul></div>`
             : (a.picks.some(p => 'refs' in p) ? '<p class="ai-note">This analysis did not rely on any house guideline, past race review or winner profile.</p>' : '');
+        // Importance (0-10) the AI gave each guideline for this race before rating the runners, highest first
+        const scores = (a.guideline_scores || []).length ? `<div class="ai-list ai-references"><h4>How much each guideline matters in this race</h4>
+            <ul>${[...a.guideline_scores].sort((x, y) => (y.points ?? -1) - (x.points ?? -1)).map(g => `
+            <li>${pointsBadge(g.points)} <span class="ai-ref ai-ref-guideline">${esc(g.ref)}</span> ${esc(g.text)}
+                ${g.why ? `<br><span>${esc(g.why)}</span>` : ''}
+                <br><span class="muted-cell">${g.used ? 'Used' : 'Not used'} in the ratings${g.runners?.length ? ` · matters for ${g.runners.map(n => '#' + esc(n)).join(', ')}` : ''}</span>
+                ${g.used && g.points !== null && g.points <= 3 ? '<span class="badge badge-error" title="The AI cited it although it gave it 3 points or fewer">Used despite low points</span>' : ''}</li>`).join('')}</ul></div>` : '';
         const list = (title, items, cls) => items.length ? `<div class="ai-list ${cls}"><h4>${title}</h4><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul></div>` : '';
         const when = savedView
             ? new Date(d.generatedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -544,6 +551,7 @@
                     ${list('Risks to avoid', a.avoid.map(x => `${runner(x)} — ${esc(x.reason)}`), 'ai-avoid')}
                     ${list('Watch out for', a.warnings.map(esc), 'ai-warn')}
                 </div>
+                ${scores}
                 ${references}
                 <p class="ai-disclaimer">AI tips are an opinion based on the form shown here, not a guarantee. Bet responsibly.</p>
                 ${reviewSlot}
@@ -588,6 +596,9 @@ ${profilesHtml(rv)}
                 ${rv.references_check?.length ? `<div class="ai-list ai-rv-refs"><h4>Did the guidelines and past races help?</h4><ul>${rv.references_check.map(c => `
                     <li><span class="badge ai-rv-${c.verdict === 'helped' ? 'right' : c.verdict === 'hurt' ? 'wrong' : 'none'}">${esc((c.verdict || '—').replace('_', ' '))}</span>
                         <span class="ai-ref ai-ref-${esc(c.kind || 'other')}">${esc(c.ref)}</span> ${esc(c.text)}${c.note ? `<p>${esc(c.note)}</p>` : ''}</li>`).join('')}</ul></div>` : ''}
+                ${rv.guideline_scores_check?.length ? `<div class="ai-list ai-rv-refs"><h4>Were the guideline points right?</h4><ul>${rv.guideline_scores_check.map(c => `
+                    <li><span class="badge ai-rv-${c.verdict === 'right' ? 'right' : 'wrong'}">${esc(c.verdict.replace('_', ' '))}</span> ${pointsBadge(c.points)}
+                        <span class="ai-ref ai-ref-guideline">${esc(c.ref)}</span> ${esc(c.text)}${c.note ? `<p>${esc(c.note)}</p>` : ''}</li>`).join('')}</ul></div>` : ''}
                 ${rv.errors?.length ? `<div class="ai-list ai-rv-errors"><h4>Mistakes, tagged</h4><ul>${rv.errors.map(e => `
                     <li><span class="badge insights-scope">${esc(e.tag.replace(/_/g, ' '))}</span>${e.direction ? ` <span class="muted-cell">${esc(e.direction)}</span>` : ''}${e.runner ? ` <b>#${esc(e.runner)}</b>` : ''}${e.note ? ` — ${esc(e.note)}` : ''}</li>`).join('')}</ul></div>` : ''}
                 ${d.learning ? `<p class="ai-note">${esc(d.learning)}</p>` : ''}
@@ -599,6 +610,12 @@ ${profilesHtml(rv)}
                     ${ul('Lessons for next time', rv.lessons, 'ai-rv-lessons')}
                 </div>
             </div>`;
+    }
+
+    // A guideline's importance in the race: 0-3 must not be used, 4-6 counts a little, 7-10 counts most
+    function pointsBadge(p) {
+        const cls = p === null || p <= 3 ? 'badge-user' : p <= 6 ? 'badge-pending' : 'badge-success';
+        return `<span class="badge ${cls}" title="Importance in this race, given by the AI before rating the runners">${p === null ? 'Not scored' : `${esc(p)}/10`}</span>`;
     }
 
     // Would the picks have won the quinella and trifecta (server: HitRule::exotics; null = not known)

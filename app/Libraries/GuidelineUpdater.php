@@ -61,11 +61,12 @@ class GuidelineUpdater
      * @param array              $rows     reviewed analyses (RaceAnalysisModel::reviewed())
      * @param array<string,array> $versions guideline version id => ['list' => guidelines, ...]
      *
-     * @return array<string, array{attached: int, cited: int, hits: int, usual_pct: int, hit_pct: int, helped: int, hurt: int, no_effect: int}>
+     * @return array<string, array{attached: int, cited: int, hits: int, usual_pct: int, hit_pct: int, helped: int, hurt: int, no_effect: int, scored: int, importance: ?float, too_high: int, too_low: int}>
+     *         importance: average points (0-10) the analyses gave it for the race; too_high / too_low: the reviewer disagreed
      */
     public static function records(array $rows, array $versions): array
     {
-        $blank = ['attached' => 0, 'cited' => 0, 'hits' => 0, 'helped' => 0, 'hurt' => 0, 'no_effect' => 0, 'types' => []];
+        $blank = ['attached' => 0, 'cited' => 0, 'hits' => 0, 'helped' => 0, 'hurt' => 0, 'no_effect' => 0, 'scored' => 0, 'importance' => 0, 'too_high' => 0, 'too_low' => 0, 'types' => []];
         $out   = $usual = [];
 
         foreach ($rows as $row) {
@@ -85,6 +86,22 @@ class GuidelineUpdater
                     $k       = self::key((string) $g['text']);
                     $out[$k] ??= $blank;
                     $out[$k]['attached']++;
+                }
+            }
+
+            // Importance points given before rating (analyses made before that have none)
+            foreach ((array) ($analysis['guideline_scores'] ?? []) as $g) {
+                if (isset($g['text'], $g['points'])) {
+                    $k       = self::key((string) $g['text']);
+                    $out[$k] ??= $blank;
+                    $out[$k]['scored']++;
+                    $out[$k]['importance'] += (int) $g['points'];
+                }
+            }
+            foreach ((array) ($review['guideline_scores_check'] ?? []) as $c) {
+                $k = self::key((string) ($c['text'] ?? ''));
+                if (isset($out[$k]) && in_array($c['verdict'] ?? '', ['too_high', 'too_low'], true)) {
+                    $out[$k][$c['verdict']]++;
                 }
             }
 
@@ -113,6 +130,7 @@ class GuidelineUpdater
             }
             $r['usual_pct'] = $r['cited'] ? (int) round($expected / $r['cited'] * 100) : 0;
             $r['hit_pct']   = $r['cited'] ? (int) round($r['hits'] / $r['cited'] * 100) : 0;
+            $r['importance'] = $r['scored'] ? round($r['importance'] / $r['scored'], 1) : null;
             unset($r['types']);
         }
         unset($r);

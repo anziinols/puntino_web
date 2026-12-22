@@ -34,9 +34,13 @@ class RaceAnalysisService
      * rate() turns that into final chances, the ranked picks and the value tip. Reviews showed the model losing
      * most when it ranked runners itself against the market.
      */
+    /** A guideline given this many importance points (0-10) or fewer must not shape a rating. */
+    public const LOW_POINTS = 3;
+
     private const OUTPUT_FORMAT = <<<'TXT'
         Reply with ONE JSON object only — no prose, no code fences — in exactly this shape:
         {
+          "guideline_scores": [{"ref": "G1", "points": 0, "runners": [0], "why": "one short sentence: the fact in this race's data that makes it matter or not"}],
           "summary": "2-4 sentences: race shape, likely pace, key factors",
           "ratings": [
             {"number": 0, "name": "", "adjust": 0, "confidence": "high|medium|low", "reason": "1-2 sentences: the evidence in the data for this rating",
@@ -48,6 +52,13 @@ class RaceAnalysisService
           "bets": ["short suggested bets, e.g. \"#4 place\", \"4-7-2 trifecta box\""],
           "warnings": ["data gaps or risks, e.g. wet track, first-up runners, missing form"]
         }
+        "guideline_scores" comes first, before you rate any runner: one entry for every house guideline given (G1, G2…), also those that
+        do not matter here; empty when none are given. "points" from 0 to 10 = how important it is in THIS race, judged only on facts in the
+        race data, not on how sensible it sounds: 0 = what it describes is not in this race; 1-3 = barely; 4-6 = applies to some runners but
+        other factors matter more; 7-8 = clearly applies; 9-10 = a main factor of this race. "runners" = the numbers it applies to (empty
+        when it is about the whole race or does not apply). "why" must name the fact. Do not give all of them similar points.
+        Then let the points guide the ratings: do not cite or act on a guideline with {low} points or fewer; one with 4-6 supports a small
+        adjustment at most; the higher the points, the more it may count. No guideline outweighs clear evidence in the data.
         The market is the baseline. Each runner's market_pct is its win chance implied by its odds, bookmaker margin removed.
         Over many races the market is more accurate than form reading: start from it and disagree only on specific evidence.
         Rules for "ratings":
@@ -214,7 +225,7 @@ class RaceAnalysisService
         }
 
         $config = config('Ai');
-        $format = str_replace('{max}', (string) max(0, $config->raceAnalysisMaxAdjust), self::OUTPUT_FORMAT);
+        $format = strtr(self::OUTPUT_FORMAT, ['{max}' => (string) max(0, $config->raceAnalysisMaxAdjust), '{low}' => (string) self::LOW_POINTS]);
 
         $reply = $this->ai->chatJson(self::FEATURE, [
             ['role' => 'system', 'content' => $settings['prompt'] . ($guidelines !== '' ? "\n\n" . $guidelines : '') . "\n\n" . $format],
@@ -259,7 +270,7 @@ class RaceAnalysisService
     {
         $model  = service('aiSettings')->modelFor(self::FEATURE) ?? '';
         $config = config('Ai');
-        $rules  = "mb4:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
+        $rules  = "mb5:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
 
         return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $rules,
             (new ReviewInsightsService())->fingerprint()]));
@@ -611,6 +622,45 @@ class RaceAnalysisService
         return $out;
     }
 
+    /**
+     * The importance points (0-10) the AI gave each guideline for this race before rating the runners. Every guideline
+     * offered has an entry; points is null when the AI skipped it. used = the analysis cited it.
+     *
+     * @param array<string, array{kind: string, text: string}> $sources what the prompt offered, by id
+     * @param list<string>                                     $field   numbers of the runners in the race
+     * @param list<string>                                     $used    ids the analysis cited
+     *
+     * @return list<array{ref: string, text: string, points: ?int, why: string, runners: list<string>, used: bool}>
+     */
+    public static function guidelineScores(mixed $scores, array $sources, array $field, array $used): array
+    {
+        $given = [];
+        foreach ((array) $scores as $s) {
+            $id = is_array($s) ? strtoupper(self::text($s['ref'] ?? '', 6)) : '';
+            $given[$id] ??= $s;
+        }
+
+        $out = [];
+        foreach ($sources as $id => $source) {
+            if ($source['kind'] !== 'guideline') {
+                continue;
+            }
+            $s       = $given[$id] ?? [];
+            $points  = preg_replace('~\s*/\s*10$~', '', self::text($s['points'] ?? '', 10)); // "7/10" is 7
+            $numbers = array_map(static fn ($n) => self::text($n, 10), (array) ($s['runners'] ?? []));
+            $out[]   = [
+                'ref'     => (string) $id,
+                'text'    => $source['text'],
+                'points'  => is_numeric($points) ? max(0, min(10, (int) round((float) $points))) : null,
+                'why'     => self::text($s['why'] ?? '', 300),
+                'runners' => array_values(array_unique(array_intersect($numbers, $field))),
+                'used'    => in_array((string) $id, $used, true),
+            ];
+        }
+
+        return $out;
+    }
+
     /** Never trust the model: keep known keys, plain strings, and only runners that are in the field. */
     private function clean(array $data, array $runners, array $rating, array $sources = []): array
     {
@@ -643,13 +693,21 @@ class RaceAnalysisService
             $roughie += self::points($data['roughie'], $refKeys);
         }
 
+        // Cited anywhere, also for a rated runner that did not make the picks
+        $references = self::references($data['references'] ?? [], $sources, [...$rating['picks'], $rating['value'], $roughie]);
+        $used       = array_column($references, 'ref');
+        foreach ((array) ($data['ratings'] ?? []) as $x) {
+            $used = [...$used, ...self::points($x, $refKeys)['refs']];
+        }
+
         return [
+            'guideline_scores' => self::guidelineScores($data['guideline_scores'] ?? [], $sources, array_map('strval', array_keys($field)), $used),
             'summary'  => self::text($data['summary'] ?? '', 1200),
             'baseline' => $rating['baseline'],
             'picks'    => $rating['picks'],
             'value'    => $rating['value'],
             'roughie'  => $roughie,
-            'references' => self::references($data['references'] ?? [], $sources, [...$rating['picks'], $rating['value'], $roughie]),
+            'references' => $references,
             // the system ranks the picks, so the AI's avoid list can name one of them: reviews flagged that contradiction
             'avoid'    => array_values(array_filter(array_map($runner, array_slice((array) ($data['avoid'] ?? []), 0, 4)),
                 static fn ($x) => $x !== null && ! in_array($x['number'], array_column($rating['picks'], 'number'), true))),

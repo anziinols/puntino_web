@@ -35,6 +35,7 @@ class RaceReviewService
           "winner_missed": "why the winner won, which pre-race signals pointed to it, and why the analysis did or did not rate it (empty if the top pick won)",
           "tips": [{"number": 0, "name": "", "verdict": "right|wrong|unlucky", "comment": "did the reasoning hold up: which listed advantages and risks proved true"}],
           "references_check": [{"ref": "G1", "verdict": "helped|hurt|no_effect", "note": "one short sentence"}],
+          "guideline_scores_check": [{"ref": "G1", "verdict": "right|too_high|too_low", "note": "one short sentence"}],
           "luck": "events that could not be known before the race, if any (empty if none)",
           "recommendations": ["concrete changes for analysing races like this next time"],
           "lessons": ["short reusable rules learnt, e.g. \"Wet tracks: weight recent wet form above dry form\""],
@@ -47,6 +48,10 @@ class RaceReviewService
         "references_check": one entry per item in the analysis's "references" (house guidelines G…, past-race case notes C…,
         winner profiles P), judged on this result: helped = it moved the ratings the right way, hurt = the wrong way,
         no_effect = it made no difference. Empty when the analysis cited none.
+        "guideline_scores_check": one entry per guideline in the analysis's "guideline_scores" that has points: the analysis first gave each
+        house guideline 0-10 points for its importance in this race ("used" = it then cited it). Were the points right, given the race data
+        and how the race was run? too_high = it mattered less than that, too_low = it mattered more. Say so in "note" too when a guideline
+        with 3 points or fewer was used anyway, or when "why" names something that is not in the race data. Empty when there are no scores.
         "errors": 0-4 entries, the analysis mistakes that mattered most for this result, each tagged with exactly one tag below.
         "direction": overrated = the analysis rated the runner too high on that factor, underrated = too low, empty when neither fits.
         "runner": the runner the mistake was about (0 if it was about the race as a whole). Leave "errors" empty if the analysis
@@ -387,6 +392,7 @@ class RaceReviewService
             'race_profile'    => $str($data['race_profile'] ?? '', 600),
             'errors'          => $this->errors($data['errors'] ?? []),
             'references_check' => self::referencesCheck($data['references_check'] ?? [], $analysis),
+            'guideline_scores_check' => self::scoresCheck($data['guideline_scores_check'] ?? [], $analysis),
         ];
 
         if ($review['summary'] === '' && $review['recommendations'] === []) {
@@ -394,6 +400,27 @@ class RaceReviewService
         }
 
         return $review;
+    }
+
+    /**
+     * The reviewer's verdict on the importance points the analysis gave each guideline; only ones that were scored.
+     *
+     * @return list<array{ref: string, text: string, points: int, verdict: string, note: string}>
+     */
+    public static function scoresCheck(mixed $data, array $analysis): array
+    {
+        $scored = array_column(array_filter((array) ($analysis['guideline_scores'] ?? []), static fn ($g) => is_array($g) && isset($g['ref'], $g['points'])), null, 'ref');
+        $out    = [];
+        foreach ((array) $data as $c) {
+            $ref     = is_array($c) && is_scalar($c['ref'] ?? null) ? strtoupper(trim((string) $c['ref'])) : '';
+            $verdict = is_array($c) && is_scalar($c['verdict'] ?? null) ? strtolower(trim((string) $c['verdict'])) : '';
+            if (isset($scored[$ref]) && ! isset($out[$ref]) && in_array($verdict, ['right', 'too_high', 'too_low'], true)) {
+                $out[$ref] = ['ref' => $ref, 'text' => (string) $scored[$ref]['text'], 'points' => (int) $scored[$ref]['points'], 'verdict' => $verdict,
+                    'note' => mb_substr(trim(is_scalar($c['note'] ?? null) ? (string) $c['note'] : ''), 0, 300)];
+            }
+        }
+
+        return array_values($out);
     }
 
     /**
