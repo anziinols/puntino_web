@@ -328,9 +328,10 @@ $scopes         = \App\Libraries\ReviewInsightsService::SCOPES;
             <p class="note">
                 "Analyse reviews" sends your prompt, your additional context, the current guidelines and the post-race reviews you choose (all users; written from the
                 date and time you pick, up to the newest <?= (int) $config->insightsMaxReviews ?>) to the model, with performance stats the system measures, including how the tips compare with simply backing the favourite.
-                It returns an assessment, suggested system improvements and changes to the guidelines, saved together as a new version.
-                The list is refined, never rewritten: guidelines stay word for word unless the reviews show a reason to change one, at most
-                <?= (int) $config->insightsMaxNew ?> are added per update (up to <?= (int) $config->insightsMaxGuidelines ?> in all), and past guidelines
+                It returns an assessment, suggested system improvements and changes to the guidelines.
+                Each guideline is assessed first. Proven ones (cited in <?= (int) $config->insightsTrackMin ?> or more races, helping more than hurting and hitting at least as
+                often as usual) are locked, and ones with too few races to judge are left alone. Only a failing one can be changed, when a review shows where it hurt.
+                At most <?= (int) $config->insightsMaxNew ?> are added per update (up to <?= (int) $config->insightsMaxGuidelines ?> in all), and past guidelines
                 with a proven record are brought back. While this feature is on, the guidelines are added to every
                 <strong>Race analysis &amp; tips</strong> prompt (by race type).
                 The <a href="<?= site_url('admin/ai/features/' . \App\Libraries\ReviewTriggerService::FEATURE) ?>">review trigger</a> also

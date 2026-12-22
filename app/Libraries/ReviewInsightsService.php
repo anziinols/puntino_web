@@ -34,24 +34,30 @@ class ReviewInsightsService
         Reply with ONE JSON object only — no prose, no code fences — in exactly this shape:
         {
           "changes": [
-            {"action": "refine", "id": "G2", "text": "the improved wording", "reason": "one short sentence"},
-            {"action": "merge", "id": "P1", "into": "G3", "text": "combined wording, or empty to keep G3's", "reason": "one short sentence"},
-            {"action": "retire", "id": "G4", "reason": "one short sentence"},
-            {"action": "add", "text": "one concrete instruction", "applies_to": "all|T|H|G", "distance": "distance band name, or empty", "tag": "error tag it fixes, or empty", "direction": "overrated|underrated|", "support": 0, "reason": "one short sentence"}
+            {"action": "refine", "id": "G2", "text": "the improved wording", "reviews": ["R3"], "reason": "what went wrong and how this fixes it"},
+            {"action": "merge", "id": "P1", "into": "G3", "reviews": [], "reason": "one short sentence"},
+            {"action": "retire", "id": "G4", "reviews": ["R7"], "reason": "one short sentence"},
+            {"action": "add", "text": "one concrete instruction", "applies_to": "all|T|H|G", "distance": "distance band name, or empty", "tag": "error tag it fixes, or empty", "direction": "overrated|underrated|", "reviews": ["R1", "R4", "R9"], "reason": "one short sentence"}
           ],
           "summary": "1-3 sentences: what changed and why",
           "analysis_assessment": "3-6 sentences on the race analysis AI: strengths, recurring mistakes, and whether it is improving",
           "market_assessment": "3-6 sentences comparing the tips with the market: pick 1 against simply backing the favourite; whether the AI's adjustments make the final chances more accurate than the market's (error_score_final vs error_score_market, lower is better); what happened when pick 1 was moved off the favourite",
           "improvements": [{"area": "analysis prompt|market|data|model choice|workflow|other", "suggestion": "a concrete upgrade to the system", "priority": "high|medium|low"}]
         }
-        "changes" lists only what should change: every guideline you leave out stays in use word for word, so do not repeat it.
-        An empty list is a good answer when the reviews give no reason to change anything.
+        Work in this order: 1. study every guideline in use, its record and the past ones with their results; 2. decide for each
+        possible change whether it is necessary; 3. list only the necessary ones. An empty "changes" list is a good answer.
+        Every guideline you leave out stays in use word for word, so do not repeat it.
         G… are the guidelines in use, P… proven ones from past versions that the system is bringing back. Each has its measured
-        "record" and "status".
-        refine: only when the reviews show how the wording should be sharper, narrower or corrected. Keep its meaning. Leave a
-          "proven" one alone unless the reviews show a clear flaw. Give applies_to and distance only to change them.
-        merge: two guidelines that say the same thing. The proven wording is kept unless you give a better combined one.
-        retire: only a guideline with status "failing" (the system refuses others), or a P… one that no longer fits how the system works.
+        "record" and "status". R… are the reviews.
+        The system refuses changes the records do not support:
+        - "proven": locked. It brings hits, so it is never changed.
+        - "new": cited in too few races to judge. Leave it alone.
+        - "mixed": its record does not show that it fails. Leave it alone.
+        - "failing": hurts more than it helps and hits less than usual. Only these may be refined, merged away or retired, and
+          "reviews" must name at least one review from its "hurt_in" list.
+        refine: fix what made it fail, keeping its purpose. Give applies_to and distance only to change them.
+        merge: "id" says the same as "into" and goes; "into" keeps its wording. A P… one may also go when "into" is proven.
+        retire: a failing one that cannot be fixed, or a P… one that no longer fits how the system works.
         add: a pattern no guideline covers yet. At most {new} per update, best first.
         applies_to: all = every race, T = thoroughbred, H = harness, G = greyhound. Use "all" only when the reviews behind the
         guideline come from more than one race type; otherwise give that type. A guideline about one kind of race (e.g. staying
@@ -59,8 +65,9 @@ class ReviewInsightsService
         distance: only with a single race type, when every review behind the guideline is from one distance band (each review gives
         its "distance_band"): T short sprint|sprint|middle|staying, H sprint|middle|long, G short|middle|long. Empty otherwise.
         The system narrows applies_to and distance itself when the tagged reviews all come from one race type or band.
-        support: how many of the reviews given show a new guideline's pattern. Additions with support under {min} are dropped by the
-        system, so do not write them.
+          Never suggest again a past one that failed or that an admin removed, in any wording.
+        reviews: the ids of the reviews that show the problem. An addition needs at least {min} that show the same pattern, from races
+        it applies to: the system counts them.
         tag / direction: the error tag (and direction) from the measured error counts that the guideline corrects. Give one whenever a
         guideline matches a tag: the system then counts its support from the tagged reviews itself. Never tag a guideline
         luck or data_gap: those are not analysis errors. Prefer guidelines for the most frequent tags. Only guidelines on how to rate runners against the market: the system ranks the picks, picks
@@ -145,11 +152,14 @@ class ReviewInsightsService
         $records = GuidelineUpdater::records($this->analyses->reviewed(self::TRACK_REVIEWS, null, $marketOnly), $past);
         $start   = GuidelineUpdater::start($current['list'] ?? [], $past, $records, $config);
 
+        $hurtIn  = GuidelineUpdater::hurtIn($reviews);
+
         $messages = [
             ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n"
                 . strtr(self::OUTPUT_FORMAT, ['{min}' => (string) $config->insightsMinSupport, '{new}' => (string) $config->insightsMaxNew])],
             ['role' => 'user', 'content' => [
-                ['type' => 'text', 'text' => $this->startText($start['entries'], $records)],
+                ['type' => 'text', 'text' => $this->startText($start['entries'], $records, $hurtIn)],
+                ...$this->pastPart($start['past']),
                 ['type' => 'text', 'text' => 'Measured performance over these reviews (worked out by the system, exact). They were written from '
                     . $range['first'] . ' to ' . $range['last'] . ' UTC' . ($marketOnly ? ', all of analyses made on the market baseline' : '') . ":\n" . $this->json($stats)],
                 ['type' => 'text', 'text' => 'Error tags counted by the system over these reviews (exact; reviews written before tags existed have none). '
@@ -157,7 +167,7 @@ class ReviewInsightsService
                 ['type' => 'text', 'text' => 'Accuracy by guideline version (exact): the guidelines attached when each analysis was made; "none" = no guidelines. '
                     . 'Lower error_score is better; error_vs_market_pct above 0 means better than the market alone. Current version: '
                     . ($current['id'] ?? 'none') . ". Background only: judge each guideline by its own record.\n" . $this->json($versions)],
-                ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the tips, where they finished, and the market at analysis time when it was recorded:\n" . $this->json(array_map([$this, 'compact'], $reviews))],
+                ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the tips, where they finished, and the market at analysis time when it was recorded:\n" . $this->json(array_map(fn ($r, $i) => ['id' => 'R' . ($i + 1)] + $this->compact($r), $reviews, array_keys($reviews)))],
                 ...$this->focusPart($focus),
                 ...$this->features->contextParts(self::FEATURE),
                 ['type' => 'text', 'text' => 'Propose the changes in the JSON format described. The list holds at most ' . $config->insightsMaxGuidelines . ' guidelines.'],
@@ -172,8 +182,11 @@ class ReviewInsightsService
         }
 
         $additions = array_filter($data['changes'], static fn ($c) => is_array($c) && ($c['action'] ?? '') === 'add');
+        [$additions, $refused] = GuidelineUpdater::backed(array_values($additions), $reviews, $config);
         $additions = $this->clean($this->verify($additions, $errors, $config), $config->insightsMinSupport);
-        $updated   = GuidelineUpdater::apply($start, $data['changes'], $additions, $records, $config);
+        $updated   = GuidelineUpdater::apply($start, $data['changes'], $additions, $records, $config, $hurtIn, $refused);
+        $report    = $this->report($data, $stats) + ['range' => $range, 'errors' => $errors, 'versions' => $versions];
+
         $list      = $this->clean($updated['list'], 0, max(self::MANUAL_MAX, count($updated['list'])));
 
         if ($list === []) {
@@ -184,8 +197,7 @@ class ReviewInsightsService
         $this->guidelines->insert([
             'guidelines'   => $this->json($list),
             'summary'      => mb_substr(trim(is_scalar($data['summary'] ?? null) ? (string) $data['summary'] : ''), 0, 1000),
-            'report'       => $this->json($this->report($data, $stats) + ['range' => $range, 'errors' => $errors, 'versions' => $versions]
-                + ['changes' => $updated['log']] + ($focus !== [] ? ['focus' => $focus] : [])),
+            'report'       => $this->json($report + ['changes' => $updated['log']] + ($focus !== [] ? ['focus' => $focus] : [])),
             'review_count' => count($reviews),
             'model'        => mb_substr($reply['model'], 0, 120),
             'tokens'       => (int) ($reply['usage']['total_tokens'] ?? 0),
@@ -194,6 +206,22 @@ class ReviewInsightsService
         ]);
 
         return $this->current();
+    }
+
+    /** Most past guidelines sent with their results. */
+    private const PAST_SENT = 60;
+
+    /** Past wordings with a result (cited in a race, or removed by an admin), as a message part. */
+    private function pastPart(array $past): array
+    {
+        $told = array_filter($past, static fn ($g) => ! empty($g['record']['cited']) || isset($g['removed_by_admin']));
+        if ($past === []) {
+            return [];
+        }
+        $sent = array_slice(array_values($told), 0, self::PAST_SENT);
+
+        return [['type' => 'text', 'text' => 'Other guidelines of past versions, with their results (not in use; ' . (count($past) - count($sent))
+            . " more were never cited, so nothing is known about them):\n" . $this->json($sent)]];
     }
 
     /** Most reviews the guidelines' track records are counted from. */
@@ -215,18 +243,19 @@ class ReviewInsightsService
     }
 
     /** The guidelines an update starts from, with their ids and track records, as the AI sees them. */
-    private function startText(array $entries, array $records): string
+    private function startText(array $entries, array $records, array $hurtIn): string
     {
         $config = config('Ai');
         $out    = [];
         foreach ($entries as $id => $e) {
             $r        = $records[GuidelineUpdater::key($e['g']['text'])] ?? null;
-            $out[$id] = array_diff_key($e['g'], ['verified' => 0]) + ['status' => GuidelineUpdater::status($r, $config), 'record' => $r ?? 'not used in a reviewed race yet'];
+            $out[$id] = array_diff_key($e['g'], ['verified' => 0]) + ['status' => GuidelineUpdater::status($r, $config), 'record' => $r ?? 'not used in a reviewed race yet']
+                + (isset($hurtIn[GuidelineUpdater::key($e['g']['text'])]) ? ['hurt_in' => $hurtIn[GuidelineUpdater::key($e['g']['text'])]] : []);
         }
 
         return $out === [] ? 'Guidelines in use: (none yet)' : "Guidelines in use (G…) and proven ones from past versions being brought back (P…), with their measured records. "
             . 'attached = reviewed races it was given to; cited = races where the analysis used it; hit_pct = tips that hit when cited, against usual_pct for the same race types; '
-            . "helped / hurt = the reviewer's verdicts; was = earlier wordings:\n" . $this->json($out);
+            . "helped / hurt = the reviewer's verdicts; hurt_in = the reviews below where it hurt; was = earlier wordings:\n" . $this->json($out);
     }
 
     /**
@@ -354,7 +383,7 @@ class ReviewInsightsService
 
         $list   = $this->clean($list, 0, self::MANUAL_MAX);
         $report = $current['reportData'] ?? null;
-        unset($report['changes']); // what the last AI update changed does not describe this edit
+        unset($report['changes']); // what the last AI update did does not describe this edit
 
         $this->guidelines->insert([
             'guidelines'   => $this->json($list),
@@ -904,7 +933,7 @@ class ReviewInsightsService
 
         return [['type' => 'text', 'text' => "Why this update runs: since the current guidelines were saved, these kinds of recommendation came up again and again "
             . "(categorised by a decision model, counted by the system):\n" . implode("\n", $lines)
-            . "\nThe current guidelines did not stop these mistakes. For each, refine the guideline that covers it or add one tagged with that category, using the reviews"
+            . "\nThe current guidelines did not stop these mistakes. For each, refine the guideline that covers it if that one is failing, else add one tagged with that category, using the reviews"
             . " to say exactly when to adjust a runner and in which direction, or explain in \"summary\" why the reviews do not support one."]];
     }
 

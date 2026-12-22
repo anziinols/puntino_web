@@ -15,8 +15,9 @@ use Config\Ai;
  *  - failing: cited in enough races, hurt more than it helped, and hits less often than usual
  *  - mixed / new: neither, or cited too few times to say
  *
- * Proven guidelines from past versions come back by themselves (unless an admin removed them), and only a failing one
- * may be retired. No AI or database calls here.
+ * Proven guidelines from past versions come back by themselves (unless an admin removed them). A guideline in use is
+ * changed only when it is failing and the AI names a review where it hurt: proven ones are locked, and ones that
+ * cannot be judged yet are left alone. No AI or database calls here.
  */
 class GuidelineUpdater
 {
@@ -114,7 +115,9 @@ class GuidelineUpdater
      * @param list<array>         $current  the list in use
      * @param array<string,array> $versions every version, oldest first: ['list' => guidelines, 'manual' => edited by hand]
      *
-     * @return array{entries: array<string, array>, reverted: list<array>} entries: id => ['g' => guideline, 'past' => bool]
+     * @return array{entries: array<string, array>, reverted: list<array>, past: list<array>, blocked: list<array>}
+     *         entries: id => ['g' => guideline, 'past' => bool]; past: the other past wordings with their results, most
+     *         cited first; blocked: those that failed or were removed by an admin, which must not be suggested again
      */
     public static function start(array $current, array $versions, array $records, Ai $config): array
     {
@@ -167,7 +170,19 @@ class GuidelineUpdater
             }
         }
 
-        return ['entries' => $entries, 'reverted' => $reverted];
+        $used = array_fill_keys(array_map(static fn ($e) => self::key($e['g']['text']), $entries), true);
+        $past = $blocked = [];
+        foreach (array_diff_key($pool, $used) as $k => $g) {
+            $k      = (string) $k;
+            $past[] = ['text' => $g['text'], 'applies_to' => ReviewInsightsService::scopeLabel($g), 'status' => $status($k)]
+                + (isset($removed[$k]) ? ['removed_by_admin' => true] : []) + (isset($records[$k]) ? ['record' => $records[$k]] : []);
+            if (isset($removed[$k]) || $status($k) === 'failing') {
+                $blocked[] = $g;
+            }
+        }
+        usort($past, static fn ($a, $b) => ($b['record']['cited'] ?? 0) <=> ($a['record']['cited'] ?? 0));
+
+        return ['entries' => $entries, 'reverted' => $reverted, 'past' => $past, 'blocked' => $blocked];
     }
 
     /**
@@ -175,17 +190,33 @@ class GuidelineUpdater
      *
      * @param array       $changes   the AI's list: action refine | merge | retire, by id
      * @param list<array> $additions new guidelines, already checked for support (ReviewInsightsService)
+     * @param array<string, list<string>> $hurtIn  hurtIn(): the reviews in which each wording hurt
+     * @param list<array>                 $refused additions already refused, for the log
      *
      * @return array{list: list<array>, log: array<string, list<array>>} log: what changed, for the report
      */
-    public static function apply(array $start, array $changes, array $additions, array $records, Ai $config): array
+    public static function apply(array $start, array $changes, array $additions, array $records, Ai $config, array $hurtIn = [], array $refused = []): array
     {
         $entries = $start['entries'];
         $status  = static fn (array $e): string => self::status($records[self::key($e['g']['text'])] ?? null, $config);
         $limit   = max($config->insightsMaxGuidelines, count(array_filter($entries, static fn ($e) => ! $e['past'])));
-        $log     = ['reverted' => $start['reverted'], 'refined' => [], 'merged' => [], 'restored' => [], 'added' => [], 'retired' => [], 'refused' => []];
+        $log     = ['reverted' => $start['reverted'], 'refined' => [], 'merged' => [], 'restored' => [], 'added' => [], 'retired' => [], 'refused' => $refused];
         $str     = static fn ($v, int $max): string => mb_substr(trim(is_scalar($v) ? (string) $v : ''), 0, $max);
         $done    = [];
+
+        // Why a guideline in use may not be changed, or null when its record and the named reviews both say it should be
+        $refuse = static function (string $id, array $c) use (&$entries, $status, $hurtIn): ?string {
+            $state = $status($entries[$id]);
+            $named = array_intersect(self::reviewIds($c), $hurtIn[self::key($entries[$id]['g']['text'])] ?? []);
+
+            return match (true) {
+                $state === 'proven'  => 'Locked: it is proven.',
+                $state === 'new'     => 'Left alone: cited in too few races to judge.',
+                $state !== 'failing' => 'Left alone: its record does not show that it fails.',
+                $named === []        => 'Left alone: no review was named in which it hurt.',
+                default              => null,
+            };
+        };
 
         foreach ($changes as $c) {
             $id = is_array($c) ? strtoupper($str($c['id'] ?? '', 6)) : '';
@@ -199,8 +230,11 @@ class GuidelineUpdater
 
             switch (strtolower($str($c['action'] ?? '', 10))) {
                 case 'refine':
-                    $new = self::reword($entries, $id, $text, $c);
-                    if ($new !== $g) {
+                    $new     = self::reword($entries, $id, $text, $c);
+                    $refusal = $refuse($id, $c) ?? (self::listed($start['blocked'], $new) ? 'Not refined: that wording failed before, or an admin removed it.' : null);
+                    if ($refusal !== null) {
+                        $log['refused'][] = ['text' => $g['text'], 'reason' => $refusal];
+                    } elseif ($new !== $g) {
                         $entries[$id]['g'] = $new;
                         $log['refined'][]  = ['from' => $g['text'], 'to' => $new['text'], 'reason' => $reason];
                     }
@@ -212,21 +246,26 @@ class GuidelineUpdater
                     if ($target === null || $into === $id || ! self::overlap($g, $target['g'])) {
                         break;
                     }
-                    // The proven one of the two is the one that stays
-                    [$keep, $drop] = $status($entries[$id]) === 'proven' && $status($target) !== 'proven' ? [$id, $into] : [$into, $id];
-                    $dropped       = $entries[$drop]['g'];
-                    $entries[$keep]['past'] = $entries[$keep]['past'] && $entries[$drop]['past']; // still in use, in the other's place
-                    unset($entries[$drop]);
-                    $entries[$keep]['g'] = self::remember(self::reword($entries, $keep, $text, []), [$dropped['text'], ...($dropped['was'] ?? [])]);
-                    $log['merged'][]     = ['from' => $dropped['text'], 'to' => $entries[$keep]['g']['text'], 'reason' => $reason];
+                    // The one kept keeps its wording. A past one may give way to a proven one; one in use only when it fails
+                    $refusal = $entries[$id]['past']
+                        ? ($status($target) === 'proven' ? null : 'Not merged: it is proven and the other is not.')
+                        : $refuse($id, $c);
+                    if ($refusal !== null) {
+                        $log['refused'][] = ['text' => $g['text'], 'reason' => $refusal];
+                        break;
+                    }
+                    unset($entries[$id]);
+                    $entries[$into]['g'] = self::remember($target['g'], [$g['text'], ...($g['was'] ?? [])]);
+                    $log['merged'][]     = ['from' => $g['text'], 'to' => $target['g']['text'], 'reason' => $reason];
                     break;
 
                 case 'retire':
-                    if ($entries[$id]['past'] || $status($entries[$id]) === 'failing') {
+                    $refusal = $entries[$id]['past'] ? null : $refuse($id, $c);
+                    if ($refusal === null) {
                         unset($entries[$id]);
                         $log['retired'][] = ['text' => $g['text'], 'reason' => $reason];
                     } else {
-                        $log['refused'][] = ['text' => $g['text'], 'reason' => 'Kept: its record does not show that it fails.'];
+                        $log['refused'][] = ['text' => $g['text'], 'reason' => $refusal];
                     }
                     break;
             }
@@ -236,7 +275,9 @@ class GuidelineUpdater
         foreach ($additions as $g) {
             if ($n >= $config->insightsMaxNew) {
                 $log['refused'][] = ['text' => $g['text'], 'reason' => "Not added: at most {$config->insightsMaxNew} new guidelines per update."];
-            } elseif (! self::has($entries, $g) && self::status($records[self::key($g['text'])] ?? null, $config) !== 'failing') {
+            } elseif (self::listed($start['blocked'], $g)) {
+                $log['refused'][] = ['text' => $g['text'], 'reason' => 'Not added: it failed before, or an admin removed it.'];
+            } elseif (! self::has($entries, $g)) {
                 $entries['N' . ++$n] = ['g' => $g, 'past' => false];
             }
         }
@@ -270,6 +311,61 @@ class GuidelineUpdater
         }
 
         return ['list' => array_values(array_column($entries, 'g')), 'log' => array_filter($log)];
+    }
+
+    /**
+     * The reviews in which each guideline wording hurt, by key(). Reviews are named R1, R2… in the order given.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function hurtIn(array $rows): array
+    {
+        $out = [];
+        foreach (array_values($rows) as $i => $row) {
+            foreach ((array) ((json_decode((string) ($row['review'] ?? ''), true) ?: [])['references_check'] ?? []) as $c) {
+                if (is_array($c) && ($c['kind'] ?? '') === 'guideline' && ($c['verdict'] ?? '') === 'hurt') {
+                    $out[self::key((string) $c['text'])][] = 'R' . ($i + 1);
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Additions backed by enough named reviews of races they apply to; 'support' becomes that count, not the AI's word.
+     *
+     * @return array{0: list<array>, 1: list<array>} the backed ones, and the refused ones for the log
+     */
+    public static function backed(array $additions, array $rows, Ai $config): array
+    {
+        $ok = $refused = [];
+        foreach ($additions as $g) {
+            $named = array_filter(self::reviewIds($g), static function (string $id) use ($g, $rows): bool {
+                $row = $rows[(int) substr($id, 1) - 1] ?? null;
+                if ($row === null) {
+                    return false;
+                }
+                $scope = is_string($g['applies_to'] ?? null) && isset(ReviewInsightsService::SCOPES[$g['applies_to']]) ? $g['applies_to'] : 'all';
+
+                return $scope === 'all' || $scope === (string) ($row['discipline'] ?? '');
+            });
+            if (count($named) >= $config->insightsMinSupport) {
+                $ok[] = ['support' => count($named)] + $g;
+            } elseif (is_scalar($g['text'] ?? null)) {
+                $refused[] = ['text' => mb_substr((string) $g['text'], 0, 400), 'reason' => 'Not added: only ' . count($named) . " matching reviews named, {$config->insightsMinSupport} needed."];
+            }
+        }
+
+        return [$ok, $refused];
+    }
+
+    /** The review ids (R1, R2…) a change names, each once. */
+    private static function reviewIds(array $change): array
+    {
+        $ids = array_map(static fn ($v) => is_scalar($v) ? strtoupper(trim((string) $v)) : '', (array) ($change['reviews'] ?? []));
+
+        return array_values(array_unique(array_filter($ids, static fn ($v) => preg_match('/^R[1-9]\d*$/', $v) === 1)));
     }
 
     /** "2 refined, 1 brought back, 3 added", or "no changes". */
@@ -322,6 +418,12 @@ class GuidelineUpdater
         [$x, $y] = [$a['applies_to'] ?? 'all', $b['applies_to'] ?? 'all'];
 
         return $x === 'all' || $y === 'all' || ($x === $y && (empty($a['distance']) || empty($b['distance']) || $a['distance'] === $b['distance']));
+    }
+
+    /** True when $g is one of these guidelines, or nearly the same words for the same races. */
+    private static function listed(array $guidelines, array $g): bool
+    {
+        return self::has(array_map(static fn ($x) => ['g' => ['was' => []] + $x], $guidelines), $g);
     }
 
     /** True when the entries already hold this guideline: the same or an earlier wording, or nearly the same words for the same races. */

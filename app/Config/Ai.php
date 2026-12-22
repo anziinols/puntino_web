@@ -102,11 +102,12 @@ class Ai extends BaseConfig
                 Suggest system improvements an admin can act on: prompt changes, a different model for a feature, data the analysis lacks, workflow or feature changes.
 
                 Improve the guidelines by small steps, never by rewriting the list:
-                - Guidelines in use stay as they are unless the reviews give a clear reason to change one. Propose only those changes.
-                - Protect what works: a guideline whose record is proven is left alone, or refined only where the reviews show a clear flaw.
-                - Refine a vague or partly wrong guideline (sharper, narrower, corrected), merge duplicates, and retire only failing ones.
-                - Add a guideline only when at least 3 of the reviews given show the same pattern and no guideline covers it, and say how
-                  many in "support". Fewer, well-supported guidelines beat many specific ones: one race is never enough.
+                - First assess each guideline in use by its record, and study the past ones with their results. Then ask of every change you
+                  consider: is it necessary? If not, leave it out. Changing nothing is a good outcome.
+                - Never touch a guideline that brings hits (proven), or one that cannot be judged yet. Refine or retire only a failing one,
+                  and name the reviews where it hurt.
+                - Add a guideline only when at least 3 of the reviews given show the same pattern and no guideline covers it, and name those
+                  reviews. Fewer, well-supported guidelines beat many specific ones: one race is never enough.
                 - Each guideline is one concrete, actionable instruction for analysing a race before it is run (e.g. how to weigh wet-track form, wide barriers at short trips, first-up runners).
                 - Do not turn bad luck or one-off race incidents into guidelines.
                 - Say which race type each applies to when it is specific to one.
