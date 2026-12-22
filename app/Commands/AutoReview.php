@@ -139,7 +139,7 @@ class AutoReview extends BaseCommand
         }
     }
 
-    /** @return int|null the recurring total when the update failed (the trigger then waits for more reviews), else null */
+    /** @return int|null the recurring total when the update failed or changed nothing (the trigger then waits for more reviews), else null */
     private function updateGuidelines(RaceAnalysisModel $analyses, array $recurring): ?int
     {
         $audit = new AuditLogModel();
@@ -154,6 +154,15 @@ class AutoReview extends BaseCommand
             CLI::write('Guideline update failed: ' . $e->getMessage(), 'red');
 
             return array_sum($recurring);
+        }
+
+        if ($saved['unchanged'] ?? false) {
+            $message = "Review trigger ({$focus}): guidelines checked against {$saved['review_count']} reviews, no update needed · {$saved['model']}, {$saved['tokens']} tokens"
+                . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.';
+            $audit->record('ai_insights', true, $message);
+            CLI::write($message, 'green');
+
+            return array_sum($recurring); // no new version to count from: wait for more reviews before running again
         }
 
         $message = "Review trigger ({$focus}): guidelines updated from {$saved['review_count']} reviews (" . GuidelineUpdater::describe($saved['reportData']['changes'] ?? []) . '): ' . count($saved['list'])

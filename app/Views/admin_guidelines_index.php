@@ -139,6 +139,19 @@ $scopes         = \App\Libraries\ReviewInsightsService::SCOPES;
             </p>
         <?php endif; ?>
 
+        <?php if ($checked = $guidelines['reportData']['checked'] ?? null): ?>
+            <p class="ai-note"><strong>No update needed.</strong> Last checked
+                <time data-utc="<?= esc($utcIso($checked['at']), 'attr') ?>"><?= esc(date('d M Y, H:i', strtotime($checked['at']))) ?> UTC</time>
+                against <?= (int) $checked['reviews'] ?> reviews: every guideline was kept as it is.</p>
+            <?php if ($checked['refused']): ?>
+                <ul class="insights-improve">
+                    <?php foreach ($checked['refused'] as $c): ?>
+                        <li><span class="badge insights-scope">not done</span> <?= esc($c['text']) ?><br><small class="muted-cell"><?= esc($c['reason']) ?></small></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        <?php endif; ?>
+
         <?php if (isset($guidelines['reportData']['changes'])): ?>
             <?php $changes = $guidelines['reportData']['changes']; ?>
             <h3 class="insights-sub">What the last update changed</h3>
@@ -331,7 +344,7 @@ $scopes         = \App\Libraries\ReviewInsightsService::SCOPES;
                 It returns an assessment, suggested system improvements and changes to the guidelines.
                 Each guideline is assessed first. Proven ones (cited in <?= (int) $config->insightsTrackMin ?> or more races, helping more than hurting and hitting at least as
                 often as usual) are locked, and ones with too few races to judge are left alone. Only a failing one can be changed, when a review shows where it hurt.
-                At most <?= (int) $config->insightsMaxNew ?> are added per update (up to <?= (int) $config->insightsMaxGuidelines ?> in all), and past guidelines
+                A new version is saved only when something changes. At most <?= (int) $config->insightsMaxNew ?> are added per update (up to <?= (int) $config->insightsMaxGuidelines ?> in all), and past guidelines
                 with a proven record are brought back. While this feature is on, the guidelines are added to every
                 <strong>Race analysis &amp; tips</strong> prompt (by race type).
                 The <a href="<?= site_url('admin/ai/features/' . \App\Libraries\ReviewTriggerService::FEATURE) ?>">review trigger</a> also

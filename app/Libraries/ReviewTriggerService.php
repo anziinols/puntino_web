@@ -26,7 +26,7 @@ class ReviewTriggerService
 
     private const LOCK_TTL = 1800;
 
-    /** Cache key: recurring-review total when the last run failed to update the guidelines (see shouldStart()). */
+    /** Cache key: recurring-review total when the last run failed to update the guidelines or found no update needed (see shouldStart()). */
     public const FAILED_AT = 'review_trigger_failed_at';
 
     public function __construct(
@@ -247,7 +247,7 @@ class ReviewTriggerService
             : "Recurring since the current guidelines: {$list}. A guideline update is already running or waiting for more reviews.";
     }
 
-    /** Called by the background run when it ends: frees the lock, and remembers a failed guideline update. */
+    /** Called by the background run when it ends: frees the lock, and remembers a guideline update that failed or changed nothing. */
     public static function finish(?int $failedAtTotal): void
     {
         cache()->delete(self::LOCK);

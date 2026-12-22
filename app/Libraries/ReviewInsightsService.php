@@ -118,7 +118,8 @@ class ReviewInsightsService
      * @param array<string, int> $focus categories the review trigger found recurring since the current guidelines
      *                                  (ReviewTriggerService): category => reviews; the update must address them
      *
-     * @return array the saved version (as current() returns it)
+     * @return array the saved version (as current() returns it); when no change was needed, the current one with
+     *               'unchanged' => true and this run's model, tokens, cost and review_count
      */
     public function generate(?string $userId, ?string $from = null, bool $marketOnly = false, array $focus = []): array
     {
@@ -187,6 +188,11 @@ class ReviewInsightsService
         $updated   = GuidelineUpdater::apply($start, $data['changes'], $additions, $records, $config, $hurtIn, $refused);
         $report    = $this->report($data, $stats) + ['range' => $range, 'errors' => $errors, 'versions' => $versions];
 
+        // Nothing to change: no new version, only a fresh report on the current one
+        if ($current !== null && $updated['list'] === $current['list']) {
+            return $this->unchanged($current, $report, $updated['log'], $reply, count($reviews));
+        }
+
         $list      = $this->clean($updated['list'], 0, max(self::MANUAL_MAX, count($updated['list'])));
 
         if ($list === []) {
@@ -206,6 +212,27 @@ class ReviewInsightsService
         ]);
 
         return $this->current();
+    }
+
+    /**
+     * The current version after a run that changed nothing: it keeps its guidelines, summary and change list, and gets the
+     * new assessments and stats plus 'checked' (when, how many reviews, and the suggestions refused).
+     */
+    private function unchanged(array $current, array $report, array $log, array $reply, int $reviews): array
+    {
+        $old    = $current['reportData'] ?? [];
+        $report = ['checked' => ['at' => date('Y-m-d H:i:s'), 'reviews' => $reviews, 'refused' => $log['refused'] ?? []]]
+            + array_intersect_key($old, array_flip(['changes', 'focus', 'range'])) + $report;
+        $this->guidelines->update($current['id'], ['report' => $this->json($report)]);
+
+        return [
+            'unchanged'    => true,
+            'reportData'   => $report,
+            'review_count' => $reviews,
+            'model'        => $reply['model'],
+            'tokens'       => (int) ($reply['usage']['total_tokens'] ?? 0),
+            'cost'         => isset($reply['usage']['cost']) ? (float) $reply['usage']['cost'] : null,
+        ] + $current;
     }
 
     /** Most past guidelines sent with their results. */
@@ -383,7 +410,7 @@ class ReviewInsightsService
 
         $list   = $this->clean($list, 0, self::MANUAL_MAX);
         $report = $current['reportData'] ?? null;
-        unset($report['changes']); // what the last AI update did does not describe this edit
+        unset($report['changes'], $report['checked']); // what the last AI update did does not describe this edit
 
         $this->guidelines->insert([
             'guidelines'   => $this->json($list),

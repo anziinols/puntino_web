@@ -94,6 +94,14 @@ class Guidelines extends BaseController
             return $this->back('error', $message);
         }
 
+        if ($saved['unchanged'] ?? false) {
+            $this->audit->record('ai_insights', true, "Guidelines checked against {$saved['review_count']} reviews: no update needed"
+                . " · {$saved['model']}, {$saved['tokens']} tokens" . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.');
+
+            return $this->back('success', "No update needed: the {$saved['review_count']} reviews gave no reason to change the guidelines. All "
+                . count($saved['list']) . ' stay as they are.');
+        }
+
         $range = $saved['reportData']['range'] ?? [];
         $this->audit->record('ai_insights', true, 'Guidelines updated from ' . $saved['review_count'] . ' reviews'
             . (! empty($range['from']) ? " written since {$range['from']} UTC" : '') . (! empty($range['market_only']) ? ' (market-baseline analyses only)' : '')

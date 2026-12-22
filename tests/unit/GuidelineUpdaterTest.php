@@ -247,6 +247,19 @@ final class GuidelineUpdaterTest extends CIUnitTestCase
         }
     }
 
+    public function testNoNewVersionWhenNothingChanges(): void
+    {
+        [$service, $seen] = $this->service(['changes' => [['action' => 'retire', 'id' => 'P1', 'reason' => 'Outdated']], 'analysis_assessment' => 'Fine']);
+        $saved = $service->generate('U');
+
+        $this->assertTrue($saved['unchanged']);
+        $this->assertSame(['Current rule'], array_column($saved['list'], 'text'));
+        $this->assertNull($seen->saved);                                   // no version saved
+        $this->assertSame('V1', $seen->updated[0]);                        // only the report of the current one
+        $this->assertSame(['report'], array_keys($seen->updated[1]));
+        $this->assertSame('Fine', json_decode($seen->updated[1]['report'], true)['analysis_assessment']);
+    }
+
     public function testAnAnswerWithoutChangesSavesNothing(): void
     {
         [$service, $seen] = $this->service(['guidelines' => [self::g('A whole new list')]]);
