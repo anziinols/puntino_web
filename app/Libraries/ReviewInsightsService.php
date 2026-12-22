@@ -15,6 +15,7 @@ use RuntimeException;
  * rest word for word and brings back guidelines of past versions with a proven record. Each update is saved as a new
  * version in ai_guidelines; the newest one is attached to the race analysis prompt (promptBlock()), filtered to the
  * race type.
+ * Only guidelines: how the tips are doing and what to fix in the system is ReviewAnalysisService.
  * Admins can also edit the list by hand, which saves a new version too, and have the AI draft changes to the
  * list or to this feature's prompt from the additional context they typed (draftGuidelines(), draftPrompt()).
  */
@@ -28,8 +29,6 @@ class ReviewInsightsService
     /** Scope of guidelines for the removed tip decision model: older versions still hold some; they are dropped. */
     private const REMOVED_SCOPE = 'D';
 
-    public const PRIORITIES = ['high', 'medium', 'low'];
-
     private const OUTPUT_FORMAT = <<<'TXT'
         Reply with ONE JSON object only — no prose, no code fences — in exactly this shape:
         {
@@ -39,10 +38,7 @@ class ReviewInsightsService
             {"action": "retire", "id": "G4", "reviews": ["R7"], "reason": "one short sentence"},
             {"action": "add", "text": "one concrete instruction", "applies_to": "all|T|H|G", "distance": "distance band name, or empty", "tag": "error tag it fixes, or empty", "direction": "overrated|underrated|", "reviews": ["R1", "R4", "R9"], "reason": "one short sentence"}
           ],
-          "summary": "1-3 sentences: what changed and why",
-          "analysis_assessment": "3-6 sentences on the race analysis AI: strengths, recurring mistakes, and whether it is improving",
-          "market_assessment": "3-6 sentences comparing the tips with the market: pick 1 against simply backing the favourite; whether the AI's adjustments make the final chances more accurate than the market's (error_score_final vs error_score_market, lower is better); what happened when pick 1 was moved off the favourite",
-          "improvements": [{"area": "analysis prompt|market|data|model choice|workflow|other", "suggestion": "a concrete upgrade to the system", "priority": "high|medium|low"}]
+          "summary": "1-3 sentences: what changed and why, or why nothing needed to"
         }
         Work in this order: 1. study every guideline in use, its record and the past ones with their results; 2. decide for each
         possible change whether it is necessary; 3. list only the necessary ones. An empty "changes" list is a good answer.
@@ -72,9 +68,6 @@ class ReviewInsightsService
         guideline matches a tag: the system then counts its support from the tagged reviews itself. Never tag a guideline
         luck or data_gap: those are not analysis errors. Prefer guidelines for the most frequent tags. Only guidelines on how to rate runners against the market: the system ranks the picks, picks
         the value tip and keeps the avoid list consistent itself. The tip decision model has been removed.
-        3-8 improvements. Base the assessments on the measured stats given, not on impressions.
-        If the market data is thin (few races with an odds snapshot), say so instead of guessing.
-        Races with no odds are no longer analysed (the system refuses them), so do not suggest fixes for missing odds.
         TXT;
 
     public function __construct(
@@ -110,6 +103,53 @@ class ReviewInsightsService
     }
 
     /**
+     * The post-race reviews to work from, what the system measured over them, and all of it as message parts for the AI
+     * (used by the guideline update and by ReviewAnalysisService). In the parts the reviews are named R1, R2… in order.
+     *
+     * @param string|null $from       only reviews written from this time on (UTC, Y-m-d H:i:s); null = all
+     * @param bool        $marketOnly only reviews of analyses made on the market baseline
+     *
+     * @return array{reviews: list<array>, range: array, stats: array, errors: array, versions: array, parts: list<array>}
+     */
+    public function reviewData(?string $from, bool $marketOnly): array
+    {
+        $max     = config('Ai')->insightsMaxReviews;
+        $reviews = $this->analyses->reviewed($max, $from, $marketOnly);
+
+        if ($reviews === []) {
+            throw new InvalidArgumentException($from !== null || $marketOnly
+                ? 'No post-race reviews match that choice. Pick an earlier start time' . ($marketOnly ? ' or include older analyses.' : '.')
+                : 'There are no post-race reviews yet. Review some analyses on the form guide first.');
+        }
+
+        // What was read, kept with the result: the range asked for and the reviews actually found
+        $times = array_column($reviews, 'reviewed_at');
+        $range = [
+            'from'        => $from,
+            'to'          => date('Y-m-d H:i:s'),
+            'market_only' => $marketOnly,
+            'first'       => min($times),
+            'last'        => max($times),
+            'capped'      => count($reviews) >= $max,
+        ];
+
+        $stats    = $this->stats($reviews);
+        $errors   = $this->errorCounts($reviews);
+        $versions = $this->versionStats($reviews);
+
+        return ['reviews' => $reviews, 'range' => $range, 'stats' => $stats, 'errors' => $errors, 'versions' => $versions, 'parts' => [
+            ['type' => 'text', 'text' => 'Measured performance over these reviews (worked out by the system, exact). They were written from '
+                . $range['first'] . ' to ' . $range['last'] . ' UTC' . ($marketOnly ? ', all of analyses made on the market baseline' : '') . ":\n" . $this->json($stats)],
+            ['type' => 'text', 'text' => 'Error tags counted by the system over these reviews (exact; reviews written before tags existed have none). '
+                . 'Per tag: reviews showing it, by direction and by race type (T thoroughbred, H harness, G greyhound):' . "\n" . $this->json($errors)],
+            ['type' => 'text', 'text' => 'Accuracy by guideline version (exact): the guidelines attached when each analysis was made; "none" = no guidelines. '
+                . "Lower error_score is better; error_vs_market_pct above 0 means better than the market alone:\n" . $this->json($versions)],
+            ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the tips, where they finished, and the market at analysis time when it was recorded:\n"
+                . $this->json(array_map(fn ($r, $i) => ['id' => 'R' . ($i + 1)] + $this->compact($r), $reviews, array_keys($reviews)))],
+        ]];
+    }
+
+    /**
      * Has the AI propose changes to the current guidelines from the reviews, applies them (GuidelineUpdater) and saves
      * the result as a new version. The current guidelines stay in use unless a change says otherwise.
      *
@@ -123,30 +163,9 @@ class ReviewInsightsService
      */
     public function generate(?string $userId, ?string $from = null, bool $marketOnly = false, array $focus = []): array
     {
-        $config  = config('Ai');
-        $reviews = $this->analyses->reviewed($config->insightsMaxReviews, $from, $marketOnly);
-
-        if ($reviews === []) {
-            throw new InvalidArgumentException($from !== null || $marketOnly
-                ? 'No post-race reviews match that choice. Pick an earlier start time' . ($marketOnly ? ' or include older analyses.' : '.')
-                : 'There are no post-race reviews yet. Review some analyses on the form guide first.');
-        }
-
-        // What was read, kept with the report: the range asked for and the reviews actually found
-        $times = array_column($reviews, 'reviewed_at');
-        $range = [
-            'from'        => $from,
-            'to'          => date('Y-m-d H:i:s'),
-            'market_only' => $marketOnly,
-            'first'       => min($times),
-            'last'        => max($times),
-            'capped'      => count($reviews) >= $config->insightsMaxReviews,
-        ];
-
-        $current  = $this->current();
-        $stats    = $this->stats($reviews);
-        $errors   = $this->errorCounts($reviews);
-        $versions = $this->versionStats($reviews);
+        $config = config('Ai');
+        ['reviews' => $reviews, 'range' => $range, 'errors' => $errors, 'versions' => $versions, 'parts' => $parts] = $this->reviewData($from, $marketOnly);
+        $current = $this->current();
 
         // Track records come from every review, not only the ones read now: past versions were used in older races
         $past    = $this->versions();
@@ -161,14 +180,8 @@ class ReviewInsightsService
             ['role' => 'user', 'content' => [
                 ['type' => 'text', 'text' => $this->startText($start['entries'], $records, $hurtIn)],
                 ...$this->pastPart($start['past']),
-                ['type' => 'text', 'text' => 'Measured performance over these reviews (worked out by the system, exact). They were written from '
-                    . $range['first'] . ' to ' . $range['last'] . ' UTC' . ($marketOnly ? ', all of analyses made on the market baseline' : '') . ":\n" . $this->json($stats)],
-                ['type' => 'text', 'text' => 'Error tags counted by the system over these reviews (exact; reviews written before tags existed have none). '
-                    . 'Per tag: reviews showing it, by direction and by race type (T thoroughbred, H harness, G greyhound):' . "\n" . $this->json($errors)],
-                ['type' => 'text', 'text' => 'Accuracy by guideline version (exact): the guidelines attached when each analysis was made; "none" = no guidelines. '
-                    . 'Lower error_score is better; error_vs_market_pct above 0 means better than the market alone. Current version: '
-                    . ($current['id'] ?? 'none') . ". Background only: judge each guideline by its own record.\n" . $this->json($versions)],
-                ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the tips, where they finished, and the market at analysis time when it was recorded:\n" . $this->json(array_map(fn ($r, $i) => ['id' => 'R' . ($i + 1)] + $this->compact($r), $reviews, array_keys($reviews)))],
+                ...$parts,
+                ['type' => 'text', 'text' => 'Guideline version in use: ' . ($current['id'] ?? 'none') . '. The accuracy by version is background only: judge each guideline by its own record.'],
                 ...$this->focusPart($focus),
                 ...$this->features->contextParts(self::FEATURE),
                 ['type' => 'text', 'text' => 'Propose the changes in the JSON format described. The list holds at most ' . $config->insightsMaxGuidelines . ' guidelines.'],
@@ -186,9 +199,9 @@ class ReviewInsightsService
         [$additions, $refused] = GuidelineUpdater::backed(array_values($additions), $reviews, $config);
         $additions = $this->clean($this->verify($additions, $errors, $config), $config->insightsMinSupport);
         $updated   = GuidelineUpdater::apply($start, $data['changes'], $additions, $records, $config, $hurtIn, $refused);
-        $report    = $this->report($data, $stats) + ['range' => $range, 'errors' => $errors, 'versions' => $versions];
+        $report    = ['range' => $range, 'errors' => $errors, 'versions' => $versions];
 
-        // Nothing to change: no new version, only a fresh report on the current one
+        // Nothing to change: no new version, only a note of the check on the current one
         if ($current !== null && $updated['list'] === $current['list']) {
             return $this->unchanged($current, $report, $updated['log'], $reply, count($reviews));
         }
@@ -215,8 +228,8 @@ class ReviewInsightsService
     }
 
     /**
-     * The current version after a run that changed nothing: it keeps its guidelines, summary and change list, and gets the
-     * new assessments and stats plus 'checked' (when, how many reviews, and the suggestions refused).
+     * The current version after a run that changed nothing: it keeps its guidelines, summary and change list, and gets
+     * the new counts plus 'checked' (when, how many reviews, and the suggestions refused).
      */
     private function unchanged(array $current, array $report, array $log, array $reply, int $reviews): array
     {
@@ -415,7 +428,7 @@ class ReviewInsightsService
         $this->guidelines->insert([
             'guidelines'   => $this->json($list),
             'summary'      => $list === [] ? 'Guidelines cleared by hand.' : ($summary ?? 'Edited by hand.'),
-            'report'       => $report === null ? null : $this->json($report), // the performance report is not edited: keep the last one
+            'report'       => $report === null ? null : $this->json($report), // which reviews the last update read
             'review_count' => (int) ($current['review_count'] ?? 0),
             'model'        => null,
             'created_by'   => $userId,
@@ -674,33 +687,6 @@ class ReviewInsightsService
         $review = HitRule::rescore($review, $analysis);
 
         return isset($review['score']['hit']) ? (bool) $review['score']['hit'] : ($review['verdict'] ?? '') === 'hit';
-    }
-
-    /** The saved report: exact stats plus the AI's assessments and improvement list, cleaned. */
-    private function report(array $data, array $stats): array
-    {
-        $str = static fn ($v, int $max) => mb_substr(trim(is_scalar($v) ? (string) $v : ''), 0, $max);
-
-        $improvements = [];
-        foreach (array_slice((array) ($data['improvements'] ?? []), 0, 10) as $i) {
-            $suggestion = is_array($i) ? $str($i['suggestion'] ?? '', 500) : '';
-            if ($suggestion !== '') {
-                $priority       = strtolower($str($i['priority'] ?? '', 10));
-                $improvements[] = [
-                    'area'       => $str($i['area'] ?? '', 40) ?: 'other',
-                    'suggestion' => $suggestion,
-                    'priority'   => in_array($priority, self::PRIORITIES, true) ? $priority : 'medium',
-                ];
-            }
-        }
-        usort($improvements, static fn ($a, $b) => array_search($a['priority'], self::PRIORITIES, true) <=> array_search($b['priority'], self::PRIORITIES, true));
-
-        return [
-            'stats'               => $stats,
-            'analysis_assessment' => $str($data['analysis_assessment'] ?? '', 2000),
-            'market_assessment'   => $str($data['market_assessment'] ?? '', 2000),
-            'improvements'        => $improvements,
-        ];
     }
 
     /**

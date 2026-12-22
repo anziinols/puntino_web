@@ -42,6 +42,12 @@
                     (<code>php spark reviews:auto</code>) reviews the other resulted races and updates the guidelines to address it.
                     Counts and status are on <a href="<?= site_url('admin/guidelines') ?>">Guidelines</a>.
                 </p>
+            <?php elseif ($key === \App\Libraries\ReviewAnalysisService::FEATURE): ?>
+                <p class="note">
+                    "Analyse reviews" on <a class="link" href="<?= site_url('admin/guidelines') ?>">Racing → Guidelines</a> sends your prompt, the post-race reviews you choose,
+                    the performance stats the system measures and the current guidelines (for information). It returns an assessment and suggested updates and fixes,
+                    shown on that page. Nothing is changed by it: updating the guidelines is a separate feature with its own button.
+                </p>
             <?php elseif ($key === \App\Libraries\ChecklistService::BUILDER): ?>
                 <p class="note">
                     "Draft checklist" sends your prompt, the current checklist, how each item has done against race results (measured by the system)

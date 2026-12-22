@@ -55,6 +55,7 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->get('guidelines', 'Guidelines::index');
     $routes->post('guidelines', 'Guidelines::save');
     $routes->post('guidelines/generate', 'Guidelines::generate');
+    $routes->post('guidelines/analyse', 'Guidelines::analyse');
     $routes->post('guidelines/context', 'Guidelines::saveContext');
 
     // System: AI (OpenRouter)

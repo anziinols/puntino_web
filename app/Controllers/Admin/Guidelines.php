@@ -5,6 +5,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Libraries\AiFeatureService;
 use App\Libraries\GuidelineUpdater;
+use App\Libraries\ReviewAnalysisService;
 use App\Libraries\ReviewInsightsService;
 use App\Libraries\ReviewTriggerService;
 use App\Models\AiGuidelineModel;
@@ -16,7 +17,8 @@ use Throwable;
 
 /**
  * Racing → Guidelines (admins): the guidelines learnt from post-race reviews, their updates, record and settings
- * (ReviewInsightsService). Its prompt, switch and context files are saved through the AI feature routes
+ * (ReviewInsightsService), and the separate review analysis that suggests system fixes (ReviewAnalysisService). The
+ * guidelines' prompt, switch and context files are saved through the AI feature routes
  * (Ai::saveFeature() and the files routes), which come back here.
  */
 class Guidelines extends BaseController
@@ -43,6 +45,9 @@ class Guidelines extends BaseController
             'config'      => config('Ai'),
             'guidelines'  => $insights->current(),
             'history'     => (new AiGuidelineModel())->history(10),
+            // The newest review analysis (its own AI feature) and its model
+            'report'      => (new ReviewAnalysisService())->current(),
+            'reportModel' => service('aiSettings')->modelFor(ReviewAnalysisService::FEATURE),
             'reviewCount' => $analyses->countReviewed(),
             // Accuracy per guideline version, track records and error tag counts, over every review
             'live'        => $insights->liveReport(),
@@ -110,6 +115,34 @@ class Guidelines extends BaseController
 
         return $this->back('success', 'Guidelines updated from ' . $saved['review_count'] . ' reviews: '
             . GuidelineUpdater::describe($saved['reportData']['changes'] ?? []) . '. ' . count($saved['list']) . ' in use.');
+    }
+
+    /** POST admin/guidelines/analyse — the AI reports on the chosen reviews and suggests system fixes. Changes no guidelines. */
+    public function analyse()
+    {
+        if ($this->throttled('ai-insights', 3)) {
+            return $this->back('error', 'Too many attempts. Wait a minute and try again.');
+        }
+
+        try {
+            $saved = (new ReviewAnalysisService())->analyse((string) session()->get('user_id'), $this->reviewsFrom(),
+                (bool) $this->request->getPost('market_only'));
+        } catch (InvalidArgumentException $e) {
+            return $this->back('error', $e->getMessage());
+        } catch (Throwable $e) {
+            $message = $e instanceof RuntimeException ? $e->getMessage() : 'The reviews could not be analysed. Details are in the application log.';
+            log_message('error', 'AI review analysis failed: {msg}', ['msg' => $e->getMessage()]);
+            $this->audit->record('ai_insights', false, 'Review analysis failed: ' . $message);
+
+            return $this->back('error', $message);
+        }
+
+        $n = count($saved['reportData']['improvements'] ?? []);
+        $this->audit->record('ai_insights', true, "Review analysis made from {$saved['review_count']} reviews: {$n} suggested improvements"
+            . " · {$saved['model']}, {$saved['tokens']} tokens" . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.');
+
+        return $this->back('success', "Analysed {$saved['review_count']} reviews: " . ($n === 0 ? 'no system improvements suggested.' : "{$n} suggested system improvement" . ($n === 1 ? '' : 's') . '.')
+            . ' The guidelines were not changed.');
     }
 
     /** POST admin/guidelines — saves a hand-edited guideline list as a new version. */

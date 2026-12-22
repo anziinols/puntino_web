@@ -82,24 +82,35 @@ class Ai extends BaseConfig
                 Never invent data or race-running events that are not in the information given.
                 TXT,
         ],
-        'review_insights' => [
-            'label'        => 'Guidelines (learnt from reviews)',
-            'page'         => 'admin/guidelines',
-            'description'  => 'Reads all post-race reviews (and the current guidelines) and reports on the race analysis AI: measured hit rates against simply backing the favourite, an assessment, and suggested system improvements. It also improves the guidelines step by step (refines, adds, and brings back past ones with a proven record), which are added to every race analysis prompt (by race type). Switch it off to stop adding them.',
-            'where'        => 'Racing → Guidelines; used by Race analysis & tips',
+        'review_analysis' => [
+            'label'        => 'Review analysis (suggested fixes)',
+            'description'  => 'Reads the post-race reviews and reports on the race analysis AI: measured hit rates against simply backing the favourite, an assessment, and suggested updates and fixes to the system for an admin to act on. It never changes the guidelines.',
+            'where'        => 'Racing → Guidelines → "Analyse reviews" button',
             'configurable' => true,
             'defaultPrompt' => <<<'TXT'
-                You audit an AI racing tips system covering thoroughbred, harness and greyhound racing, and maintain its house guidelines.
+                You audit an AI racing tips system covering thoroughbred, harness and greyhound racing.
                 The race analysis AI starts from the market (each runner's odds-implied win chance), adjusts runners by a capped number of points for specific evidence, and the system ranks the tips (picks, value, roughie) from the result.
-                Races with no odds yet fall back to the AI's own estimates.
-                You are given measured performance stats, post-race reviews of past analyses (tips, finishing positions, what went wrong, recommendations, lessons) and the current guidelines.
+                You are given measured performance stats, post-race reviews of past analyses (tips, finishing positions, what went wrong, recommendations, lessons) and the guidelines it has now.
 
                 Assess the system honestly from the stats and reviews:
                 - Hit rate, how often pick 1 wins, recurring reasoning mistakes, race types where it struggles.
-                - The market: does pick 1 beat simply backing the favourite; when the AI's adjustments moved pick 1 off the favourite, who won; how did races without odds do.
+                - The market: does pick 1 beat simply backing the favourite; when the AI's adjustments moved pick 1 off the favourite, who won.
                 - Small samples: say how confident the conclusions are.
 
-                Suggest system improvements an admin can act on: prompt changes, a different model for a feature, data the analysis lacks, workflow or feature changes.
+                Suggest updates and fixes an admin can act on: prompt changes, a different model for a feature, data the analysis lacks, workflow or feature changes.
+                Suggest only what the reviews show is needed, and say what shows it. A review can be wrong too: check its claims against the stats and the other reviews.
+                TXT,
+        ],
+        'review_insights' => [
+            'label'        => 'Guidelines (learnt from reviews)',
+            'page'         => 'admin/guidelines',
+            'description'  => 'Improves the guidelines from the post-race reviews step by step (refines, adds, and brings back past ones with a proven record). They are added to every race analysis prompt (by race type). Switch it off to stop adding them.',
+            'where'        => 'Racing → Guidelines; used by Race analysis & tips',
+            'configurable' => true,
+            'defaultPrompt' => <<<'TXT'
+                You maintain the house guidelines of an AI racing tips system covering thoroughbred, harness and greyhound racing.
+                The race analysis AI starts from the market (each runner's odds-implied win chance), adjusts runners by a capped number of points for specific evidence, and the system ranks the tips (picks, value, roughie) from the result.
+                You are given the current guidelines with their records, measured performance stats and post-race reviews of past analyses (tips, finishing positions, what went wrong, recommendations, lessons).
 
                 Improve the guidelines by small steps, never by rewriting the list:
                 - First assess each guideline in use by its record, and study the past ones with their results. Then ask of every change you

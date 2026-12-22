@@ -6,6 +6,17 @@
 <?php
 $guidelineDraft = ($draft['target'] ?? '') === 'guidelines' ? $draft : null;
 $scopes         = \App\Libraries\ReviewInsightsService::SCOPES;
+$utcIso         = static fn (?string $utc) => $utc ? gmdate('Y-m-d\TH:i:s\Z', strtotime($utc . ' UTC')) : '';
+$localTime      = static fn (?string $utc) => $utc ? '<time data-utc="' . esc($utcIso($utc), 'attr') . '">' . esc(date('d M Y, H:i', strtotime($utc))) . ' UTC</time>' : '';
+// Which reviews a run read: used by the guideline update and the review analysis
+$rangeNote      = static fn (array $range, int $n) => 'Read ' . $n . ' review' . ($n === 1 ? '' : 's') . ' '
+    . ($range['from'] ? 'written from ' . $localTime($range['from']) : 'from any time') . ' to ' . $localTime($range['to']) . ($range['market_only'] ? ', market-baseline analyses only' : '') . '.'
+    . ($range['first'] ? ' Reviews found: ' . $localTime($range['first']) . ' – ' . $localTime($range['last']) . '.' : '')
+    . (! empty($range['capped']) ? ' More reviews matched than the ' . (int) $config->insightsMaxReviews . ' read; the oldest were left out.' : '');
+$runForm        = static fn (string $action, string $button, string $busy, string $title, ?string $model) => view('admin_guidelines_run_form', [
+    'action' => $action, 'button' => $button, 'busy' => $busy, 'ready' => $reviewCount && $model, 'default' => $utcIso($defaultFrom), 'max' => $config->insightsMaxReviews,
+    'title'  => ! $reviewCount ? 'No reviews yet' : ($model ? $title : 'Choose a model first'),
+], ['saveData' => false]);
 ?>
 <section class="panel">
     <div class="panel-head">
@@ -81,67 +92,21 @@ $scopes         = \App\Libraries\ReviewInsightsService::SCOPES;
     </div>
 
     <div class="sys-card">
-        <h2>Update from reviews</h2>
-        <?php $utcIso = static fn (?string $utc) => $utc ? gmdate('Y-m-d\TH:i:s\Z', strtotime($utc . ' UTC')) : ''; ?>
-        <form action="<?= site_url('admin/guidelines/generate') ?>" method="post" class="insights-run"
-              onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Analysing reviews…';">
-            <?= csrf_field() ?>
-            <input type="hidden" name="from_utc" value="">
-            <div class="insights-run-fields">
-                <label class="block-label">Reviews written from <small class="muted-cell">(your local time)</small>
-                    <input type="datetime-local" class="sys-input" data-insights-from data-default-utc="<?= esc($utcIso($defaultFrom), 'attr') ?>">
-                </label>
-                <span class="insights-run-to">to now</span>
-                <label class="insights-run-check"><input type="checkbox" name="market_only" value="1" checked>
-                    Only analyses made with the market baseline</label>
-            </div>
-            <p class="note">
-                The start time is filled in with when the market baseline began<?= $defaultFrom ? '' : ' (no such analyses yet)' ?>.
-                Clear it to read reviews from any time. The newest <?= (int) $config->insightsMaxReviews ?> matching reviews are read.
-            </p>
-            <button type="submit" class="btn-gold btn-inline" <?= $reviewCount && $model ? '' : 'disabled' ?>
-                    title="<?= $reviewCount ? ($model ? 'Read the chosen reviews and update the guidelines' : 'Choose a model first') : 'No reviews yet' ?>">
-                <?= $guidelines ? 'Analyse reviews &amp; update guidelines' : 'Analyse reviews &amp; create guidelines' ?>
-            </button>
-        </form>
-        <script>
-            // The admin picks a local date and time; the server works in UTC. Also shows saved UTC times locally.
-            (() => {
-                const input = document.querySelector('[data-insights-from]');
-                const hidden = input?.form.querySelector('input[name="from_utc"]');
-                const pad = n => String(n).padStart(2, '0');
-                const toLocalInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-                if (input && hidden) {
-                    const sync = () => { hidden.value = input.value ? new Date(input.value).toISOString() : ''; };
-                    if (input.dataset.defaultUtc && !input.value) input.value = toLocalInput(new Date(input.dataset.defaultUtc));
-                    input.max = toLocalInput(new Date());
-                    input.addEventListener('input', sync);
-                    input.addEventListener('change', sync);
-                    sync();
-                }
-                document.querySelectorAll('time[data-utc]').forEach(t => {
-                    t.textContent = new Date(t.dataset.utc).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-                });
-            })();
-        </script>
+        <h2>Update guidelines</h2>
+        <p class="note">Works only on the guidelines: checks each one against the reviews, and refines, adds or brings back guidelines where the records show a need.</p>
+        <?= $runForm('admin/guidelines/generate', $guidelines ? 'Update guidelines' : 'Create guidelines', 'Updating guidelines…', 'Read the chosen reviews and update the guidelines', $model) ?>
 
         <?php if ($guidelines && $guidelines['summary']): ?>
             <p class="ai-note"><?= esc($guidelines['summary']) ?></p>
         <?php endif; ?>
 
         <?php if ($range = $guidelines['reportData']['range'] ?? null): ?>
-            <?php $t = static fn (?string $utc) => $utc ? '<time data-utc="' . esc($utcIso($utc), 'attr') . '">' . esc(date('d M Y, H:i', strtotime($utc))) . ' UTC</time>' : ''; ?>
-            <p class="note">
-                Read <?= (int) $guidelines['review_count'] ?> review<?= (int) $guidelines['review_count'] === 1 ? '' : 's' ?>
-                <?= $range['from'] ? 'written from ' . $t($range['from']) : 'from any time' ?> to <?= $t($range['to']) ?><?= $range['market_only'] ? ', market-baseline analyses only' : '' ?>.
-                <?php if ($range['first']): ?>Reviews found: <?= $t($range['first']) ?> – <?= $t($range['last']) ?>.<?php endif; ?>
-                <?= ! empty($range['capped']) ? 'More reviews matched than the ' . (int) $config->insightsMaxReviews . ' read; the oldest were left out.' : '' ?>
-            </p>
+            <p class="note"><?= $rangeNote($range, (int) $guidelines['review_count']) ?></p>
         <?php endif; ?>
 
         <?php if ($checked = $guidelines['reportData']['checked'] ?? null): ?>
             <p class="ai-note"><strong>No update needed.</strong> Last checked
-                <time data-utc="<?= esc($utcIso($checked['at']), 'attr') ?>"><?= esc(date('d M Y, H:i', strtotime($checked['at']))) ?> UTC</time>
+                <?= $localTime($checked['at']) ?>
                 against <?= (int) $checked['reviews'] ?> reviews: every guideline was kept as it is.</p>
             <?php if ($checked['refused']): ?>
                 <ul class="insights-improve">
@@ -192,10 +157,18 @@ $scopes         = \App\Libraries\ReviewInsightsService::SCOPES;
         <?php endif; ?>
     </div>
 
-    <?php if (($guidelines['reportData'] ?? null) || $live): ?>
     <div class="sys-card">
-        <h2>How the tips are doing</h2>
-        <?php if ($report = $guidelines['reportData'] ?? null): ?>
+        <h2>Review analysis</h2>
+        <p class="note">
+            Reads the reviews and reports how the tips are doing, with suggested updates and fixes to the system for you to decide on. It never changes the guidelines.
+            Model: <span class="mono"><?= esc($reportModel ?? 'not set') ?></span> · <a href="<?= site_url('admin/ai/features/' . \App\Libraries\ReviewAnalysisService::FEATURE) ?>" class="link">settings and prompt</a>
+        </p>
+        <?= $runForm('admin/guidelines/analyse', 'Analyse reviews', 'Analysing reviews…', 'Read the chosen reviews and suggest system improvements', $reportModel) ?>
+
+        <?php if ($saved = $report): ?>
+            <?php $report = $saved['reportData']; ?>
+            <p class="note">Last analysis: <?= $localTime($saved['created_at']) ?><?= $saved['model'] ? ' by ' . esc($saved['model']) : '' ?>.
+                <?= ! empty($report['range']) ? $rangeNote($report['range'], (int) $saved['review_count']) : '' ?></p>
             <?php
             $a   = $report['stats']['analysis'] ?? [];
             $mk  = $report['stats']['market'] ?? null; // reports made before the market stats have none
@@ -236,7 +209,7 @@ $scopes         = \App\Libraries\ReviewInsightsService::SCOPES;
             </div>
 
             <?php if (! empty($report['improvements'])): ?>
-                <h3 class="insights-sub">Suggested system improvements</h3>
+                <h3 class="insights-sub">Suggested updates and fixes</h3>
                 <ul class="insights-improve">
                     <?php foreach ($report['improvements'] as $i): ?>
                         <li>
@@ -304,13 +277,32 @@ $scopes         = \App\Libraries\ReviewInsightsService::SCOPES;
             <?php endif; ?>
         <?php endif; ?>
     </div>
-    <?php endif; ?>
+
+    <script>
+        // The admin picks a local date and time; the server works in UTC. Also shows saved UTC times locally.
+        (() => {
+            const pad = n => String(n).padStart(2, '0');
+            const toLocalInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            document.querySelectorAll('[data-insights-from]').forEach(input => {
+                const hidden = input.form.querySelector('input[name="from_utc"]');
+                const sync = () => { hidden.value = input.value ? new Date(input.value).toISOString() : ''; };
+                if (input.dataset.defaultUtc && !input.value) input.value = toLocalInput(new Date(input.dataset.defaultUtc));
+                input.max = toLocalInput(new Date());
+                input.addEventListener('input', sync);
+                input.addEventListener('change', sync);
+                sync();
+            });
+            document.querySelectorAll('time[data-utc]').forEach(t => {
+                t.textContent = new Date(t.dataset.utc).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+            });
+        })();
+    </script>
 
     <div class="sys-card">
         <h2>Additional context</h2>
         <p class="note">
             Anything the AI should know or do that the reviews don't show, such as track changes, your own observations or what the guidelines
-            should focus on. It is sent with every review analysis, including the automatic ones.
+            should focus on. It is sent with every guideline update, including the automatic ones.
             You can also have the AI update the guidelines or the prompt from it now: the draft opens on this page for you to check, and is only used once you save it.
         </p>
         <form action="<?= site_url('admin/guidelines/context') ?>" method="post">
@@ -339,9 +331,9 @@ $scopes         = \App\Libraries\ReviewInsightsService::SCOPES;
         <div class="sys-card">
             <h2>How it works</h2>
             <p class="note">
-                "Analyse reviews" sends your prompt, your additional context, the current guidelines and the post-race reviews you choose (all users; written from the
-                date and time you pick, up to the newest <?= (int) $config->insightsMaxReviews ?>) to the model, with performance stats the system measures, including how the tips compare with simply backing the favourite.
-                It returns an assessment, suggested system improvements and changes to the guidelines.
+                "Update guidelines" sends your prompt, your additional context, the current guidelines and the post-race reviews you choose (all users; written from the
+                date and time you pick, up to the newest <?= (int) $config->insightsMaxReviews ?>) to the model, with performance stats the system measures.
+                It returns changes to the guidelines, nothing else. "Analyse reviews" is a separate AI feature with its own model and prompt.
                 Each guideline is assessed first. Proven ones (cited in <?= (int) $config->insightsTrackMin ?> or more races, helping more than hurting and hitting at least as
                 often as usual) are locked, and ones with too few races to judge are left alone. Only a failing one can be changed, when a review shows where it hurt.
                 A new version is saved only when something changes. At most <?= (int) $config->insightsMaxNew ?> are added per update (up to <?= (int) $config->insightsMaxGuidelines ?> in all), and past guidelines
