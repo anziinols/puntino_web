@@ -2,6 +2,7 @@
 
 namespace App\Libraries;
 
+use CodeIgniter\HTTP\ResponseInterface;
 use Config\Services;
 use RuntimeException;
 use Throwable;
@@ -16,6 +17,9 @@ use Throwable;
  */
 class OpenRouterService
 {
+    /** Seconds to wait before trying again after a dropped connection. */
+    protected int $retryDelay = 1;
+
     public function __construct(
         private OpenRouterKeyService $keys,
         private AiSettingsService $settings,
@@ -164,19 +168,34 @@ class OpenRouterService
             $headers['Authorization'] = 'Bearer ' . $key;
         }
 
-        $options = ['headers' => $headers, 'timeout' => $config->timeout, 'http_errors' => false];
+        $options = ['headers' => $headers, 'timeout' => $config->timeout, 'connect_timeout' => $config->connectTimeout, 'http_errors' => false];
 
         if ($body !== null) {
             $options['json'] = $body;
         }
 
-        try {
-            $client   = Services::curlrequest(['baseURI' => $config->baseUrl], null, null, false);
-            $response = $client->request($method, $path, $options);
-        } catch (Throwable $e) {
-            log_message('error', 'OpenRouter request failed: {msg}', ['msg' => $e->getMessage()]);
+        for ($attempt = 1; ; $attempt++) {
+            $started = microtime(true);
 
-            throw new RuntimeException('OpenRouter could not be reached. Check the server\'s internet connection and try again.');
+            try {
+                $response = $this->send($method, $path, $options);
+                break;
+            } catch (Throwable $e) {
+                $seconds = round(microtime(true) - $started, 1);
+                log_message('error', 'OpenRouter request failed: {msg} (attempt {n}, after {s}s)', ['msg' => $e->getMessage(), 'n' => $attempt, 's' => $seconds]);
+
+                // Connected, but no answer in time: the model is slow, so asking again would only cost more
+                if (str_contains($e->getMessage(), 'Operation timed out')) {
+                    throw new RuntimeException("The AI model did not answer within {$config->timeout} seconds. Try again, or choose a faster model under System → AI.");
+                }
+
+                // Dropped or refused connections are usually brief. A late drop is not repeated: the model may have run already
+                if ($attempt >= 3 || $seconds > 20) {
+                    throw new RuntimeException('OpenRouter could not be reached. Check the server\'s internet connection and try again.');
+                }
+
+                sleep($this->retryDelay);
+            }
         }
 
         $status = $response->getStatusCode();
@@ -192,6 +211,12 @@ class OpenRouterService
             429     => 'OpenRouter rate limit reached. Wait a minute and try again.',
             default => "OpenRouter error (HTTP {$status}): " . mb_substr((string) ($data['error']['message'] ?? 'unexpected response'), 0, 300),
         });
+    }
+
+    /** One HTTP request. Throws when the connection fails. */
+    protected function send(string $method, string $path, array $options): ResponseInterface
+    {
+        return Services::curlrequest(['baseURI' => config('Ai')->baseUrl], null, null, false)->request($method, $path, $options);
     }
 
     /** Price per token, or null for variable pricing (-1) or a missing value. */

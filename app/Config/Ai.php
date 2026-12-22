@@ -29,6 +29,9 @@ class Ai extends BaseConfig
     /** Seconds per request. */
     public int $timeout = 90;
 
+    /** Seconds to wait for a connection to OpenRouter, per attempt (dropped connections are tried again). */
+    public int $connectTimeout = 10;
+
     /** Sent as X-OpenRouter-Title so usage is attributed on openrouter.ai. */
     public string $appTitle = 'Puntino';
 
