@@ -59,6 +59,10 @@ class RaceAnalysisService
         price beats the final chance: do not rank picks or name a value runner yourself.
         Every rated runner (and the roughie) gets 1-3 "advantages" and 1-3 "risks": short, specific points from the data (form,
         barrier, pace, market move, track, distance, weight, jockey or driver, class), so a reviewer can check them after the race.
+        "draw_space" (greyhounds only) marks a runner with an empty box beside it after a scratching. An empty box on its inside is
+        the bigger help: it can move towards the rail and take a shorter turn. An empty box on its outside only means less crowding.
+        Weigh it with early speed (a slow beginner may not use the room) and the odds, which may already allow for it, and name it in
+        that runner's advantages when it matters. It is a modest factor, not a reason on its own for a large adjustment.
         "refs": the ids of what shaped that rating, only from those given: house guidelines (G1, G2…), case notes from past race
         reviews (C1, C2…) and the winner profiles of past races like this one (P). Empty when none did. Never invent an id.
         "references": one entry per id you cited anywhere, saying how it changed your ratings in this race; empty when none.
@@ -243,7 +247,7 @@ class RaceAnalysisService
     {
         $model  = service('aiSettings')->modelFor(self::FEATURE) ?? '';
         $config = config('Ai');
-        $rules  = "mb3:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
+        $rules  = "mb4:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
 
         return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $rules,
             (new ReviewInsightsService())->fingerprint()]));
@@ -266,6 +270,7 @@ class RaceAnalysisService
     {
         $runners = [];
         $market  = MarketOdds::chances($race['runners']);
+        $space   = self::drawSpace($race);
 
         foreach ($race['runners'] as $r) {
             $runners[] = array_filter([
@@ -273,6 +278,7 @@ class RaceAnalysisService
                 'name'      => $r['name'] ?? '',
                 'scratched' => ! empty($r['scratched']) ?: null,
                 'barrier'   => $r['barrier'] ?? null,
+                'draw_space' => empty($r['scratched']) && isset($r['number']) ? ($space[(string) $r['number']] ?? null) : null,
                 'age_sex'   => trim((! empty($r['age']) ? $r['age'] . 'yo ' : '') . ($r['sex'] ?? '')),
                 'weight'    => $r['weight'] ?? '',
                 'jockey'    => $r['jockey'] ?? '',
@@ -295,6 +301,62 @@ class RaceAnalysisService
             'comment'    => $race['comment'] ?? '',
             'runners'    => $runners,
         ], static fn ($v) => $v !== null && $v !== '' && $v !== []);
+    }
+
+    /**
+     * Greyhounds with an empty box beside them after a scratching, as a sentence per runner number.
+     *
+     * Greyhounds only: their boxes stay empty, while the feed renumbers thoroughbred barriers once a runner is
+     * scratched (the field moves in, no gap), and harness fields may be moved in too. Boxes are numbered from the
+     * inside rail whichever way the track runs, so the runner drawn outside the gap always gains the inside room;
+     * the direction only decides whether that is on its left or its right. A box taken by a reserve is not empty.
+     *
+     * @return array<string, string>
+     */
+    public static function drawSpace(array $race): array
+    {
+        if (($race['discipline'] ?? '') !== 'G') {
+            return [];
+        }
+
+        $taken = $empty = [];
+        foreach ($race['runners'] ?? [] as $r) {
+            $box = (int) ($r['barrier'] ?? 0);
+            if ($box < 1 || ! isset($r['number'])) {
+                continue;
+            }
+            if (empty($r['scratched'])) {
+                $taken[$box] = (string) $r['number'];
+            } else {
+                $empty[$box] = true;
+            }
+        }
+        $empty = array_diff_key($empty, $taken);
+
+        $turn = '';
+        foreach ($race['info'] ?? [] as $line) {
+            if (is_string($line) && preg_match('/^Direction: (left|right)-handed/i', $line, $m)) {
+                $turn = strtolower($m[1]);
+            }
+        }
+        $outer = ['left' => 'right', 'right' => 'left'][$turn] ?? '';
+
+        $out = [];
+        foreach ($taken as $box => $number) {
+            $notes = [];
+            if (isset($empty[$box - 1])) {
+                $notes[] = 'Box ' . ($box - 1) . ' on its inside' . ($turn !== '' ? " (its {$turn})" : '') . ' is empty: room to move towards the rail'
+                    . ($turn !== '' ? " on the {$turn}-handed turn" : '') . '.';
+            }
+            if (isset($empty[$box + 1])) {
+                $notes[] = 'Box ' . ($box + 1) . ' on its outside' . ($outer !== '' ? " (its {$outer})" : '') . ' is empty: less crowding from that side.';
+            }
+            if ($notes !== []) {
+                $out[$number] = implode(' ', $notes);
+            }
+        }
+
+        return $out;
     }
 
     /** LLMs sometimes wrap JSON in prose or fences: take the first { to the last }. */
