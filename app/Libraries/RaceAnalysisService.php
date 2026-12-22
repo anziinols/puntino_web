@@ -119,11 +119,23 @@ class RaceAnalysisService
 
         $cacheKey = $this->cacheKey($source, $raceId, $date);
 
-        if (! $force && is_array($hit = cache($cacheKey))) {
-            return ['cached' => true] + $hit;
+        $hit      = $force ? null : cache($cacheKey);
+
+        try {
+            $race = $this->feeds->ladbrokesRace($raceId)['race'] ?? null;
+        } catch (RuntimeException $e) {
+            if (is_array($hit)) {
+                return ['cached' => true] + $hit; // the feed is down: the recent answer is better than none
+            }
+
+            throw $e;
         }
 
-        $race = $this->feeds->ladbrokesRace($raceId)['race'] ?? null;
+        // Reused only while the same runners are scratched: a change makes it out of date
+        if (is_array($hit) && (! is_array($race)
+            || FieldChanges::scratched($race['runners'] ?? []) === FieldChanges::scratched($hit['preRace']['runners'] ?? []))) {
+            return ['cached' => true] + $hit;
+        }
 
         if (! is_array($race) || empty($race['runners'])) {
             throw new RuntimeException('The race has no runners to analyse.');
