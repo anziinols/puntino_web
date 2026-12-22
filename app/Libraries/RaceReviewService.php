@@ -131,7 +131,7 @@ class RaceReviewService
         // Profiles of the race and its winner (facts from the data), for comparing races later (RaceProfileModel)
         $profile = RaceProfiler::profile($race, json_decode((string) ($row['pre_race'] ?? ''), true) ?: null, $analysis);
 
-        $reply = $this->ai->chat(self::FEATURE, [
+        $reply = $this->ai->chatJson(self::FEATURE, [
             ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n" . self::outputFormat()],
             ['role' => 'user', 'content' => [
                 ['type' => 'text', 'text' => $label . ":\n" . $this->json((new RaceAnalysisService())->raceContext($before))],
@@ -295,13 +295,11 @@ class RaceReviewService
         return json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
     }
 
-    /** LLMs sometimes wrap JSON in prose or fences: take the first { to the last }. */
+    /** The JSON object of a chatJson() reply, or an error that says why there is none. */
     private function decode(array $reply): array
     {
         $content = $reply['content'];
-        $start   = strpos($content, '{');
-        $end     = strrpos($content, '}');
-        $data    = ($start !== false && $end > $start) ? json_decode(substr($content, $start, $end - $start + 1), true) : null;
+        $data    = $reply['data'];
 
         if (! is_array($data)) {
             log_message('error', 'AI race review: unreadable reply from {model} (finish: {finish}, {len} chars).', [

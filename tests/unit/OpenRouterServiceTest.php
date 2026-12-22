@@ -81,4 +81,46 @@ final class OpenRouterServiceTest extends CIUnitTestCase
         }
         $this->assertCount(1, $ai->sent);
     }
+
+    public function testJsonIsReadFromFencesInOneRequest(): void
+    {
+        $ai    = $this->service([$this->reply("Here you go:\n```json\n{\"a\": 1}\n```")]);
+        $reply = $ai->chatJson('race_review', [], ['max_tokens' => 100]);
+
+        $this->assertSame(['a' => 1], $reply['data']);
+        $this->assertSame(['type' => 'json_object'], $ai->sent[0]['response_format']);
+        $this->assertSame([['id' => 'response-healing']], $ai->sent[0]['plugins']);
+    }
+
+    public function testBrokenJsonIsAskedForAgainAndUsageIsSummed(): void
+    {
+        $ai    = $this->service([$this->reply('{"a": "one "two""}'), $this->reply('{"a": 1}')]);
+        $reply = $ai->chatJson('race_review', [], ['max_tokens' => 100]);
+
+        $this->assertSame(['a' => 1], $reply['data']);
+        $this->assertSame(100, $ai->sent[1]['max_tokens']);
+        $this->assertSame(20, $reply['usage']['total_tokens']);
+        $this->assertEqualsWithDelta(1.0, $reply['usage']['cost'], 0.0001);
+    }
+
+    public function testACutOffAnswerGetsDoubleTheRoom(): void
+    {
+        $ai = $this->service([$this->reply('{"a": ', 'length'), $this->reply('{"a": 1}')]);
+
+        $this->assertSame(['a' => 1], $ai->chatJson('race_review', [], ['max_tokens' => 100])['data']);
+        $this->assertSame(200, $ai->sent[1]['max_tokens']);
+    }
+
+    public function testTwoUnreadableAnswersReturnNoData(): void
+    {
+        $this->assertNull($this->service([$this->reply('sorry'), $this->reply('')])->chatJson('race_review', [])['data']);
+    }
+
+    public function testAModelWithoutJsonModeIsAskedWithoutIt(): void
+    {
+        $ai = $this->service([$this->reply('response_format is not supported', '', 400), $this->reply('{"a": 1}')]);
+
+        $this->assertSame(['a' => 1], $ai->chatJson('race_review', [])['data']);
+        $this->assertArrayNotHasKey('response_format', $ai->sent[1]);
+    }
 }

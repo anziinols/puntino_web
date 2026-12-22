@@ -216,7 +216,7 @@ class RaceAnalysisService
         $config = config('Ai');
         $format = str_replace('{max}', (string) max(0, $config->raceAnalysisMaxAdjust), self::OUTPUT_FORMAT);
 
-        $reply = $this->ai->chat(self::FEATURE, [
+        $reply = $this->ai->chatJson(self::FEATURE, [
             ['role' => 'system', 'content' => $settings['prompt'] . ($guidelines !== '' ? "\n\n" . $guidelines : '') . "\n\n" . $format],
             ['role' => 'user', 'content' => $userParts],
         ], $this->options());
@@ -371,13 +371,11 @@ class RaceAnalysisService
         return $out;
     }
 
-    /** LLMs sometimes wrap JSON in prose or fences: take the first { to the last }. */
+    /** The JSON object of a chatJson() reply, or an error that says why there is none. */
     private function decode(array $reply): array
     {
         $content = $reply['content'];
-        $start = strpos($content, '{');
-        $end   = strrpos($content, '}');
-        $data  = ($start !== false && $end > $start) ? json_decode(substr($content, $start, $end - $start + 1), true) : null;
+        $data    = $reply['data'];
 
         if (! is_array($data) && $reply['finish'] === 'length') {
             log_message('error', 'AI race analysis: {model} hit the output limit (content {len} chars, reasoning {rlen} chars).', [

@@ -121,6 +121,66 @@ class OpenRouterService
     }
 
     /**
+     * A chat whose answer must be one JSON object. OpenRouter is asked for JSON mode and to repair small syntax slips.
+     * An answer that still cannot be read is asked for once more, with double the room if it was cut off. No second
+     * request after a slow first one: the browser would give up waiting.
+     *
+     * @return array the chat() reply (usage summed over both requests) plus 'data' => ?array, null when unreadable
+     */
+    public function chatJson(string $feature, array $messages, array $options = []): array
+    {
+        $json    = ['response_format' => ['type' => 'json_object'], 'plugins' => [['id' => 'response-healing']]];
+        $started = microtime(true);
+
+        try {
+            $reply = $this->chat($feature, $messages, $options + $json);
+        } catch (RuntimeException $e) {
+            if ($e->getCode() !== 400) {
+                throw $e;
+            }
+            $json  = []; // this model does not take JSON mode: the prompt still asks for JSON
+            $reply = $this->chat($feature, $messages, $options);
+        }
+
+        $data = self::jsonObject($reply['content']);
+
+        if ($data === null && microtime(true) - $started < 60) {
+            log_message('warning', 'AI {feature}: unreadable reply from {model} (finish: {finish}, content {len} chars, reasoning {rlen} chars), asking again: {preview} … {tail}', [
+                'feature' => $feature, 'model' => $reply['model'], 'finish' => $reply['finish'] ?: '?', 'len' => strlen($reply['content']),
+                'rlen' => strlen($reply['reasoning']), 'preview' => mb_substr($reply['content'], 0, 400), 'tail' => mb_substr($reply['content'], -200),
+            ]);
+
+            if ($reply['finish'] === 'length' && isset($options['max_tokens'])) {
+                $options['max_tokens'] *= 2;
+            }
+
+            $first = $reply['usage'];
+            $reply = $this->chat($feature, $messages, $options + $json);
+            $data  = self::jsonObject($reply['content']);
+
+            foreach (['total_tokens', 'cost'] as $k) {
+                if (isset($first[$k])) {
+                    $reply['usage'][$k] = ($reply['usage'][$k] ?? 0) + $first[$k];
+                }
+            }
+        }
+
+        return $reply + ['data' => $data];
+    }
+
+    /** LLMs sometimes wrap JSON in prose or fences: take the first { to the last }. */
+    private static function jsonObject(string $content): ?array
+    {
+        $start = strpos($content, '{');
+        $end   = strrpos($content, '}');
+        $data  = ($start !== false && $end > $start)
+            ? json_decode(substr($content, $start, $end - $start + 1), true, 512, JSON_INVALID_UTF8_SUBSTITUTE)
+            : null;
+
+        return is_array($data) ? $data : null;
+    }
+
+    /**
      * One call to the Decisions API with a decision model (e.g. TypeSafe Jev). The model answers typed
      * questions (choice, noul, score) about $state with probabilities, not text.
      *
@@ -210,7 +270,7 @@ class OpenRouterService
             402     => 'The OpenRouter account has no credits left. Add credits on openrouter.ai.',
             429     => 'OpenRouter rate limit reached. Wait a minute and try again.',
             default => "OpenRouter error (HTTP {$status}): " . mb_substr((string) ($data['error']['message'] ?? 'unexpected response'), 0, 300),
-        });
+        }, $status);
     }
 
     /** One HTTP request. Throws when the connection fails. */
