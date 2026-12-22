@@ -102,6 +102,40 @@ class Migrations extends BaseController
         return $this->response->download($path, null)->setFileName($file);
     }
 
+    /** POST admin/migrations/backups/delete — one backup (its Delete button: "only") or the ticked ones ("files[]"). */
+    public function deleteBackups()
+    {
+        $only  = $this->request->getPost('only');
+        $names = $only !== null ? [$only] : (array) $this->request->getPost('files');
+        $names = array_values(array_unique(array_filter($names, 'is_string')));
+
+        if ($names === []) {
+            return $this->back('error', 'Tick the backups to delete first.');
+        }
+
+        $service = new DbBackupService();
+        $deleted = array_values(array_filter($names, static fn (string $name) => $service->delete($name)));
+        $failed  = count($names) - count($deleted);
+
+        // One line each, so the history always names the file
+        foreach ($deleted as $name) {
+            $this->audit->record('backup', true, "Backup {$name} deleted.", $name);
+        }
+
+        $message = match (count($deleted)) {
+            0       => '',
+            1       => "Backup deleted: {$deleted[0]}.",
+            default => count($deleted) . ' backups deleted.',
+        };
+
+        if ($failed > 0) {
+            $this->audit->record('backup', false, "{$failed} backup(s) could not be deleted.");
+            $message = trim($message . " {$failed} could not be deleted: not found, or the file is in use.");
+        }
+
+        return $this->back($failed > 0 ? 'error' : 'success', $message);
+    }
+
     /** Typed confirmation, then an automatic backup, then the action. */
     private function destructive(string $phrase, string $action, callable $run, ?string $subject = null)
     {

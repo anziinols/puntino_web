@@ -74,6 +74,58 @@
         </table>
     </div>
 
+    <div class="sys-card" id="backups">
+        <h2>Backups</h2>
+        <?php $keep = (int) config('Puntino')->backupRetention; ?>
+        <p class="note">
+            <?php if ($backups): ?>
+                <?= count($backups) ?> backup<?= count($backups) === 1 ? '' : 's' ?>, <?= esc(\App\Libraries\DbBackupService::humanSize(array_sum(array_column($backups, 'size')))) ?> in all, newest first.
+            <?php endif; ?>
+            Made by "Back up database", and automatically before a rollback, refresh or system update.
+            Stored in <span class="mono">writable/backups</span><?= $keep > 0 ? "; when a new one is made, only the newest {$keep} are kept. Download any you want to keep longer" : '' ?>.
+        </p>
+        <?php if ($backups === []): ?>
+            <p class="muted-cell">No backups yet.</p>
+        <?php else: ?>
+            <form action="<?= site_url('admin/migrations/backups/delete') ?>" method="post" id="delete-backups"
+                  onsubmit="const only = event.submitter?.name === 'only' ? event.submitter.value : '';
+                            const n = this.querySelectorAll('[name=\'files[]\']:checked').length;
+                            if (!only && !n) { alert('Tick the backups to delete first.'); return false; }
+                            return confirm((only ? 'Delete ' + only : 'Delete ' + n + (n === 1 ? ' backup' : ' backups')) + '? This cannot be undone.');">
+                <?= csrf_field() ?>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th><input type="checkbox" aria-label="Select all backups"
+                                           onchange="this.form.querySelectorAll('[name=\'files[]\']').forEach(c => { c.checked = this.checked; });"></th>
+                                <th>Actions</th>
+                                <th>File</th>
+                                <th>Created</th>
+                                <th class="num">Size</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($backups as $b): ?>
+                            <tr>
+                                <td><input type="checkbox" name="files[]" value="<?= esc($b['file'], 'attr') ?>" aria-label="Select <?= esc($b['file'], 'attr') ?>"></td>
+                                <td class="actions">
+                                    <a href="<?= site_url('admin/migrations/backups/' . $b['file']) ?>" class="link" download>Download</a>
+                                    <button type="submit" name="only" value="<?= esc($b['file'], 'attr') ?>" class="link link-danger">Delete</button>
+                                </td>
+                                <td class="mono"><?= esc($b['file']) ?></td>
+                                <td class="muted-cell"><?= esc(date('d M Y, H:i', $b['time'])) ?></td>
+                                <td class="num"><?= esc($b['size_human']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <button type="submit" class="btn-danger mt">Delete selected</button>
+            </form>
+        <?php endif; ?>
+    </div>
+
     <div class="sys-grid">
         <div class="sys-card sys-danger">
             <h2>Roll back</h2>
@@ -98,23 +150,6 @@
                 </label>
                 <button type="submit" class="btn-danger">Refresh</button>
             </form>
-        </div>
-
-        <div class="sys-card">
-            <h2>Backups</h2>
-            <p class="note">Stored in <span class="mono">writable/backups</span>; the newest <?= config('Puntino')->backupRetention ?: 'all' ?> are kept.</p>
-            <?php if ($backups === []): ?>
-                <p class="muted-cell">No backups yet.</p>
-            <?php else: ?>
-                <ul class="file-list">
-                    <?php foreach ($backups as $b): ?>
-                        <li>
-                            <a href="<?= site_url('admin/migrations/backups/' . $b['file']) ?>" class="link mono"><?= esc($b['file']) ?></a>
-                            <span class="muted-cell"><?= esc($b['size_human']) ?></span>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            <?php endif; ?>
         </div>
     </div>
 

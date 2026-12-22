@@ -44,6 +44,7 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->get('migrations', 'Migrations::index');
     $routes->get('migrations/view/(:segment)', 'Migrations::show/$1');
     $routes->get('migrations/backups/(:segment)', 'Migrations::download/$1');
+    $routes->post('migrations/backups/delete', 'Migrations::deleteBackups');
     $routes->post('migrations/migrate', 'Migrations::migrate');
     $routes->post('migrations/migrate-single', 'Migrations::migrateSingle');
     $routes->post('migrations/rollback', 'Migrations::rollback');

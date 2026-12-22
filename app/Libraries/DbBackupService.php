@@ -19,9 +19,10 @@ class DbBackupService
 
     private string $dir;
 
-    public function __construct()
+    /** @param string|null $dir the backup folder, with a trailing separator; null = writable/backups */
+    public function __construct(?string $dir = null)
     {
-        $this->dir = WRITEPATH . 'backups' . DIRECTORY_SEPARATOR;
+        $this->dir = $dir ?? WRITEPATH . 'backups' . DIRECTORY_SEPARATOR;
     }
 
     /** @return array{file: string, size: int, size_human: string, method: string} */
@@ -67,7 +68,8 @@ class DbBackupService
 
         foreach (glob($this->dir . '*.sql') ?: [] as $path) {
             if (preg_match(self::FILE_PATTERN, basename($path))) {
-                $files[] = ['file' => basename($path), 'size_human' => self::humanSize(filesize($path)), 'time' => filemtime($path)];
+                $size    = filesize($path);
+                $files[] = ['file' => basename($path), 'size' => $size, 'size_human' => self::humanSize($size), 'time' => filemtime($path)];
             }
         }
 
@@ -87,6 +89,14 @@ class DbBackupService
         $dir  = realpath($this->dir);
 
         return ($real && $dir && str_starts_with($real, $dir . DIRECTORY_SEPARATOR) && is_file($real)) ? $real : null;
+    }
+
+    /** Deletes one backup. False when it is not a backup in the folder (any more) or could not be deleted. */
+    public function delete(string $name): bool
+    {
+        $path = $this->resolveFile($name);
+
+        return $path !== null && @unlink($path);
     }
 
     public static function humanSize(int $bytes): string
