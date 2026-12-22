@@ -96,6 +96,25 @@ final class RaceReviewServiceTest extends CIUnitTestCase
         $this->assertStringContainsString('post-race prices', $label);
     }
 
+    public function testReviewerSeesThePriceMovesUpToTheAnalysisOnly(): void
+    {
+        $line = static fn (string $s): array => ['Speed map: Leader', "Price moves: {$s}", 'Gear: Tongue tie'];
+        $race = ['runners' => [
+            ['number' => 1, 'odds' => 13, 'details' => $line('opened $10, now $13 (drifted), market mover')],
+            ['number' => 2, 'odds' => 11, 'details' => $line('opened $8.50, now $11 (drifted)')],
+            ['number' => 3, 'odds' => 9, 'details' => $line('opened $5, now $9 (drifted)')],
+        ]];
+        $pre = json_encode(['runners' => [['n' => '1', 'odd' => 9], ['n' => '2', 'odd' => 6.5], ['n' => '3']]]);
+
+        [$before] = $this->service()->beforeRace($race, $pre);
+        $this->assertSame($line('opened $10, now $9 (steady)'), $before['runners'][0]['details']);
+        $this->assertSame($line('opened $8.5, now $6.5 (firmed)'), $before['runners'][1]['details']);
+        $this->assertSame(['Speed map: Leader', 'Gear: Tongue tie'], $before['runners'][2]['details']); // no price when analysed
+
+        [$unknown] = $this->service()->beforeRace($race, null);
+        $this->assertSame(['Speed map: Leader', 'Gear: Tongue tie'], $unknown['runners'][0]['details']);
+    }
+
     public function testMissWhenWinnerUntippedAndPicksUnplaced(): void
     {
         $v = $this->service()->verdict($this->threePicks(), $this->finish([12, 4, 11]));

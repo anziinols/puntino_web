@@ -296,10 +296,7 @@ class RacingFeeds
         return $names === [] ? '' : 'Form indicators: ' . implode(', ', $names);
     }
 
-    /**
-     * Ladbrokes price history as one line, e.g. "Price moves: opened $26, now $11 (firmed)", or ''.
-     * Firming/drifting is a move of more than 10% from the opening price.
-     */
+    /** Ladbrokes price history as one line (see moveLine()), or ''. */
     public function priceMoves(array $r): string
     {
         $f    = $r['flucs_with_timestamp'] ?? null;
@@ -307,6 +304,17 @@ class RacingFeeds
         $last = is_array($f) && is_array($f['last_six'] ?? null) && $f['last_six'] !== [] ? end($f['last_six']) : null;
         $now  = is_array($last) && is_numeric($last['fluc'] ?? null) ? (float) $last['fluc'] : 0.0;
 
+        $line = self::moveLine($open, $now);
+
+        return $line . ($line !== '' && ! empty($r['mover']) ? ', market mover' : '');
+    }
+
+    /**
+     * A price move in words, e.g. "Price moves: opened $26, now $11 (firmed)", or '' without both prices.
+     * Firming/drifting is a move of more than 10% from the opening price.
+     */
+    public static function moveLine(float $open, float $now): string
+    {
         if ($open <= 1 || $now <= 1) {
             return '';
         }
@@ -314,7 +322,7 @@ class RacingFeeds
         $money = static fn (float $v): string => '$' . rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
         $trend = $now < $open * 0.9 ? 'firmed' : ($now > $open * 1.1 ? 'drifted' : 'steady');
 
-        return 'Price moves: opened ' . $money($open) . ', now ' . $money($now) . " ({$trend})" . (! empty($r['mover']) ? ', market mover' : '');
+        return 'Price moves: opened ' . $money($open) . ', now ' . $money($now) . " ({$trend})";
     }
 
     // ---------------- HTTP helpers ----------------

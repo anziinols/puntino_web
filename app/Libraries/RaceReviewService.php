@@ -140,8 +140,10 @@ class RaceReviewService
                 ['type' => 'text', 'text' => "Official result:\n" . $this->json($result)
                     . "\n\nScored as: " . strtoupper($verdict['verdict']) . ' — ' . HitRule::describe($verdict['score'])
                     . '. A HIT needs the winner to be pick 1 or pick 2; lower picks, value and roughie do not count. '
-                    . ($verdict['caughtBy'] ? "The winner was tipped as {$verdict['caughtBy']}." : 'The winner was not tipped.')],
-                ['type' => 'text', 'text' => "Profile facts worked out from the race data (race, and the winner with its traits):\n" . $this->json($profile)],
+                    . ($verdict['caughtBy'] ? "The winner was tipped as {$verdict['caughtBy']}." : 'The winner was not tipped.')
+                    . "\n\nThe odds in this result are final prices. A price move after the analysis was made is not a mistake of the analysis: "
+                    . 'check what it says about firming or drifting only against the prices at analysis time.'],
+                ['type' => 'text', 'text' => "Profile facts worked out from the race data (race, and the winner with its traits; its prices and price moves run up to the start, after the analysis):\n" . $this->json($profile)],
                 ...$this->features->contextParts(self::FEATURE),
                 ['type' => 'text', 'text' => 'Review the analysis against the result in the JSON format described.'],
             ]],
@@ -175,6 +177,8 @@ class RaceReviewService
      * prices; reviewers given those took "no odds yet" in an analysis for a hallucination, and judged the AI's
      * adjustments against prices it never saw. So each runner's odds are put back to the pre-race snapshot
      * (race_analyses.pre_race), and a runner scratched since is shown as running, as it was then. Analyses saved before snapshots were kept say so instead.
+     * The "Price moves" lines are put back too: they ran on to the final price, so an analysis that rightly said
+     * "firmed" was blamed for a drift that came after it.
      *
      * @return array{0: array, 1: string}
      */
@@ -183,6 +187,11 @@ class RaceReviewService
         $pre = json_decode((string) $preRace, true);
 
         if (! is_array($pre) || ! is_array($pre['runners'] ?? null)) {
+            foreach ($race['runners'] as &$r) {
+                $r = self::movesUntil($r, null);
+            }
+            unset($r);
+
             return [$race, 'Race data before the race (the odds shown are post-race prices: the analysis may have seen different prices, or none)'];
         }
 
@@ -193,6 +202,7 @@ class RaceReviewService
                 $r['scratched'] = ! empty($seen[(string) $r['number']]['scr']);
             }
             $r['odds'] = $odds[(string) ($r['number'] ?? '')] ?? null; // no price in the snapshot = none when analysed
+            $r         = self::movesUntil($r, $r['odds']);
         }
         unset($r);
 
@@ -201,6 +211,26 @@ class RaceReviewService
             : '';
 
         return [$race, "Race data before the race, with the odds as the analysis saw them (captured at analysis time{$when})"];
+    }
+
+    /** The runner with its "Price moves" line ending at the price the analysis saw; without that price the line goes. */
+    private static function movesUntil(array $runner, mixed $odds): array
+    {
+        if (! isset($runner['details'])) {
+            return $runner;
+        }
+
+        $details = [];
+        foreach ($runner['details'] as $d) {
+            if (str_starts_with((string) $d, 'Price moves:')) {
+                $d = preg_match('/opened \$([\d.]+)/', (string) $d, $m) ? RacingFeeds::moveLine((float) $m[1], (float) $odds) : '';
+            }
+            if ($d !== '') {
+                $details[] = $d;
+            }
+        }
+
+        return ['details' => $details] + $runner;
     }
 
     /** Finishing order (placed runners first), margins, starting odds and dividends. */
