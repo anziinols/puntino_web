@@ -1467,6 +1467,19 @@ textarea.sys-input { resize: vertical; }
     background: linear-gradient(180deg, rgba(233, 185, 73, .08), rgba(255, 255, 255, .03));
     border: 1px solid rgba(233, 185, 73, .35);
 }
+/* Scratchings since the analysis (warning), or taken into account by a re-run */
+.ai-changes { margin: 0 0 14px; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .04); font-size: .92rem; }
+.ai-changes-late { border-color: rgba(233, 185, 73, .6); background: rgba(233, 185, 73, .14); }
+.ai-changes h4 { margin: 0 0 6px; font-size: 1rem; }
+.ai-changes ul { margin: 0 0 6px; padding-left: 20px; }
+.ai-changes p { margin: 0; }
+
+/* Corner notifications (public/js/app.js → Puntino.notify) */
+.notices { position: fixed; right: 16px; bottom: 16px; z-index: 1000; display: grid; gap: 10px; width: min(380px, calc(100vw - 32px)); }
+.notice { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--gold); background: #1B1F1D; color: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .5); }
+.notice p { flex: 1; margin: 0; }
+.notice button { padding: 0 6px; border: 0; background: none; color: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+
 .ai-loading { display: flex; align-items: center; gap: 12px; color: var(--text-muted); }
 .ai-spinner {
     width: 20px;

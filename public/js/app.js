@@ -37,6 +37,28 @@
             page.prepend(box);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         },
+
+        // A notice in the corner that stays until it is closed, without moving the page
+        notify(message) {
+            let stack = document.querySelector('.notices');
+            if (!stack) {
+                stack = document.createElement('div');
+                stack.className = 'notices';
+                stack.setAttribute('role', 'status');
+                document.body.append(stack);
+            }
+            const box = document.createElement('div');
+            box.className = 'notice';
+            const text = document.createElement('p');
+            text.textContent = message;
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.textContent = '×';
+            close.setAttribute('aria-label', 'Close notification');
+            close.addEventListener('click', () => box.remove());
+            box.append(text, close);
+            stack.append(box);
+        },
     };
 
     // Replace the page with the HTML the server answered with, running its scripts again

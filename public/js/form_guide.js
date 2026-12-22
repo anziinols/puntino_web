@@ -152,7 +152,7 @@
         try {
             const payload = await getJson({ source: 'lad_race', id: race.id });
             if (token !== loadToken || !document.body.contains(area)) return;
-            renderRace(area, { ...payload.race, id: race.id, profileMatch: payload.profile_match || null });
+            renderRace(area, { ...payload.race, id: race.id, profileMatch: payload.profile_match || null, reload: () => loadRace(m, race) });
             status.textContent = 'Form guide loaded';
         } catch (err) {
             if (token === loadToken) showError(area, err);
@@ -388,10 +388,64 @@
             wirePanel(box, area, r, isResulted);
             area.querySelector('#aiBtn')?.remove();
             area.querySelector('#aiReason')?.remove();
+            if (!isResulted) watchScratchings(box, r, data.saved);
         } catch (err) {
             console.error('[Form guide AI Error]', err);
             reveal();
         }
+    }
+
+    // --- Scratchings since the analysis (server: FieldChanges, kept in analysis.scratchings) ---
+    const WATCH_MS = 60000; // the server keeps the feed for a minute too
+    let watchTimer = 0;
+
+    const pendingChanges = d => (d?.analysis?.scratchings || []).filter(c => !c.included);
+    const pendingKey = d => pendingChanges(d).map(c => `${c.number}:${c.change}`).sort().join(',');
+    const changeText = c => `#${c.number} ${c.name} ${c.change === 'reinstated' ? 'is back in the race' : 'was scratched'}`;
+
+    // While the race is open on screen, ask every minute whether a runner was scratched since the analysis;
+    // on a change, notify and reload the race so the runners and the warning are up to date
+    function watchScratchings(box, r, shown) {
+        clearInterval(watchTimer);
+        const timer = watchTimer = setInterval(async () => {
+            const over = r.start && Date.now() > new Date(r.start).getTime() + 15 * 60000;
+            if (!document.body.contains(box) || over) return clearInterval(timer);
+            // not in a background tab, nor while a re-run is on its way
+            if (document.hidden || box.querySelector('.ai-loading')) return;
+            try {
+                const res = await fetch(`${SAVED_URL}?${new URLSearchParams({ source: SOURCE, race: r.id })}`, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data = await res.json();
+                if (!res.ok || !data.saved || timer !== watchTimer || !document.body.contains(box) || box.querySelector('.ai-loading')) return;
+                const rerun = data.saved.generatedAt !== shown.generatedAt; // re-run in another tab or device
+                if (!rerun && pendingKey(data.saved) === pendingKey(shown)) return;
+                clearInterval(timer);
+                if (rerun) return r.reload?.();
+                const fresh = pendingChanges(data.saved);
+                Puntino.notify(fresh.length
+                    ? `${r.title}: ${fresh.map(changeText).join('; ')} since your AI analysis. Re-run it to take this into account.`
+                    : `${r.title}: the field is back to what your AI analysis was made on.`);
+                r.reload?.();
+            } catch (err) {
+                console.warn('[Form guide] Scratchings check failed', err); // tried again in a minute
+            }
+        }, WATCH_MS);
+    }
+
+    // The warning (changes the analysis did not know) and the record of those a re-run took into account
+    function scratchingsHtml(a, isResulted) {
+        const log = a.scratchings || [];
+        const items = list => `<ul>${list.map(c => `<li><b>${esc(changeText(c))}</b>${c.role ? ` — it was ${esc(c.role)}` : ''}
+            <span class="muted-cell">(noted ${esc(new Date(c.noted_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))})</span>
+            ${(c.effects || []).map(e => `<br>${esc(e)}`).join('')}</li>`).join('')}</ul>`;
+        const late = log.filter(c => !c.included);
+        const done = log.filter(c => c.included);
+        return (late.length ? `<div class="ai-changes ai-changes-late" role="status"><h4>⚠ The field changed after this analysis</h4>${items(late)}
+                <p>${isResulted ? 'The tips below were made without knowing this. The review takes it into account.'
+                    : `The tips below do not take this into account.${AI_REASON ? '' : ' Re-run the analysis to update them.'}`}</p></div>` : '')
+            + (done.length ? `<div class="ai-changes"><h4>Re-run after changes to the field</h4>${items(done)}
+                <p>The tips below take this into account. Roles are from the earlier analysis.</p></div>` : '');
     }
 
     async function saveAnalysis(btn, race) {
@@ -478,6 +532,7 @@
                     </span>` : ''}
                 </div>
                 ${isResulted ? `<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result above.${savedView ? '' : ' Save the analysis to get an AI review of it against the result.'}</p>` : ''}
+                ${scratchingsHtml(a, isResulted)}
                 ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
                 <ol class="ai-picks">${picks}</ol>
                 <div class="ai-specials">
