@@ -252,6 +252,48 @@ $runForm        = static fn (string $action, string $button, string $busy, strin
                 </div>
             <?php endif; ?>
 
+            <h3 class="insights-sub">Guidelines and past races the AI relied on</h3>
+            <p class="note">Each guideline, past race review (case notes) or winner profile the reviewed analyses cited: how often, the tips' hit rate in those races,
+                how often the picks that cited it finished in the top places, and what the reviews said it did.</p>
+            <?php if ($live['references'] === []): ?>
+                <p class="muted-cell">No reviewed analysis cited any yet.</p>
+            <?php else: ?>
+                <?php $share = static fn (int $part, int $total) => $total > 0 ? round(100 * $part / $total) . '%' : '—'; ?>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead><tr><th>Reference</th><th class="num">Races</th><th class="num">Tips hit</th><th class="num">Picks placed</th><th class="num">Reviews say</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($live['references'] as $r): ?>
+                            <tr>
+                                <td><span class="ai-ref ai-ref-<?= esc($r['kind'], 'attr') ?>"><?= esc(['guideline' => 'Guideline', 'case' => 'Past races', 'profiles' => 'Profiles'][$r['kind']] ?? 'Other') ?></span> <?= esc($r['label']) ?></td>
+                                <td class="num"><?= (int) $r['analyses'] ?></td>
+                                <td class="num"><?= $share($r['hits'], $r['analyses']) ?></td>
+                                <td class="num"><?= $r['picks'] ? (int) $r['picksPlaced'] . ' of ' . (int) $r['picks'] : '—' ?></td>
+                                <td class="num"><?= $r['helped'] + $r['hurt'] + $r['noEffect'] ? (int) $r['helped'] . ' helped · ' . (int) $r['hurt'] . ' hurt · ' . (int) $r['noEffect'] . ' no effect' : '—' ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+
+            <h3 class="insights-sub">With and without past-race lessons</h3>
+            <p class="note">Reviewed analyses that were given the reviews of similar past races, against those made without them (including all made before case notes existed).<?=
+                min($live['learning']['with']['races'], $live['learning']['without']['races']) < 20 ? ' Fewer than 20 races on one side: too few to tell whether they help.' : '' ?></p>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th></th><th class="num">Races</th><th class="num">Tips hit</th><th class="num">Pick 1 won</th></tr></thead>
+                    <tbody>
+                    <?php foreach (['with' => 'With past-race lessons', 'without' => 'Without'] as $k => $label): ?>
+                        <?php $l = $live['learning'][$k]; ?>
+                        <tr><td><?= $label ?></td><td class="num"><?= (int) $l['races'] ?></td>
+                            <td class="num"><?= $l['races'] ? round(100 * $l['hits'] / $l['races']) . '%' : '—' ?></td>
+                            <td class="num"><?= $l['races'] ? round(100 * $l['topWon'] / $l['races']) . '%' : '—' ?></td></tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+
             <?php $err = $live['errors']; ?>
             <h3 class="insights-sub">Mistakes, tagged by reviews</h3>
             <?php if (! $err['tags']): ?>

@@ -30,10 +30,8 @@ class AnalysisStats
             'recent' => [],
             // The market alone under the same hit rule: its market order as the picks, so a hit when the winner was one of its top 2
             'market' => ['races' => 0, 'hits' => 0, 'favWon' => 0, 'aiHits' => 0, 'aiTopWon' => 0, 'preRace' => 0],
-            // Analyses that were shown case notes from past reviews (race_analyses.case_ids) against those that were not
-            'learning' => ['with' => ['races' => 0, 'hits' => 0, 'topWon' => 0], 'without' => ['races' => 0, 'hits' => 0, 'topWon' => 0]],
-            // What the analyses cited (guidelines, past-race case notes, winner profiles) and how those races went
-            'references' => [],
+            // Exotic bets the picks would have won (HitRule::exotics); races = those that could be judged
+            'exotics' => ['quinellaRaces' => 0, 'quinella' => 0, 'trifectaRaces' => 0, 'trifecta' => 0, 'trifectaBox' => 0],
         ];
 
         foreach ($rows as $row) {
@@ -90,13 +88,12 @@ class AnalysisStats
                 $out['market']['preRace']  += $market['preRace'] ? 1 : 0;
             }
 
-            self::countReferences($out['references'], $analysis, json_decode((string) ($row['review'] ?? ''), true) ?: [], $hit, $positions);
-
-            $l = &$out['learning'][self::hadCases($row['case_ids'] ?? null) ? 'with' : 'without'];
-            $l['races']++;
-            $l['hits']   += $hit ? 1 : 0;
-            $l['topWon'] += $topWon ? 1 : 0;
-            unset($l);
+            $exotics = HitRule::exotics(HitRule::picks($analysis), $positions);
+            $out['exotics']['quinellaRaces'] += $exotics['quinella'] !== null ? 1 : 0;
+            $out['exotics']['trifectaRaces'] += $exotics['trifecta'] !== null ? 1 : 0;
+            foreach ($exotics as $bet => $won) {
+                $out['exotics'][$bet] += $won ? 1 : 0;
+            }
 
             foreach (['byModel' => $row['model'], 'byDiscipline' => $disc] as $group => $key) {
                 $g = &$out[$group][$key];
@@ -123,7 +120,7 @@ class AnalysisStats
             $top = $roles['p1'] ?? null;
             $out['recent'][] = [
                 'id' => $row['id'], 'date' => $row['race_date'], 'race' => $row['race_title'], 'meeting' => $row['meeting'], 'discipline' => $disc,
-                'model' => $row['model'], 'hit' => $hit, 'score' => $score, 'caughtBy' => $caughtBy,
+                'model' => $row['model'], 'hit' => $hit, 'score' => $score, 'exotics' => $exotics, 'caughtBy' => $caughtBy,
                 'winner' => ['number' => $winner['n'], 'name' => $winner['nm'] ?? '', 'odds' => $winner['odd'] ?? null],
                 'top' => $top, 'topPos' => $top ? $this->bucket($field[(string) $top['number']] ?? null) : null,
             ];
@@ -136,8 +133,6 @@ class AnalysisStats
             unset($g);
             uasort($out[$group], static fn ($a, $b) => $b['races'] <=> $a['races']);
         }
-
-        uasort($out['references'], static fn ($a, $b) => [$b['analyses'], $a['label']] <=> [$a['analyses'], $b['label']]);
 
         foreach ($out['profiles'] as $key => $sides) {
             $out['profiles'][$key] = ['hit' => $this->profile($sides['hit'] ?? []), 'miss' => $this->profile($sides['miss'] ?? [])];
@@ -188,6 +183,41 @@ class AnalysisStats
             'favourites' => array_map('strval', array_keys(array_filter($odds, static fn ($o) => abs($o - $min) < 0.0001))),
             'preRace'    => $pre,
         ];
+    }
+
+    /**
+     * What the reviewed analyses relied on, for the Guidelines page: 'references' = each guideline, the past-race case
+     * notes and the winner profiles they cited, and how those races went (countReferences()); 'learning' = analyses that
+     * were shown case notes (race_analyses.case_ids) against those that were not.
+     *
+     * @param list<array> $rows reviewed analyses (RaceAnalysisModel::reviewed)
+     *
+     * @return array{references: list<array>, learning: array{with: array, without: array}}
+     */
+    public static function citations(array $rows): array
+    {
+        $refs     = [];
+        $none     = ['races' => 0, 'hits' => 0, 'topWon' => 0];
+        $learning = ['with' => $none, 'without' => $none];
+
+        foreach ($rows as $row) {
+            $analysis  = json_decode((string) $row['analysis'], true) ?: [];
+            $review    = json_decode((string) $row['review'], true) ?: [];
+            $positions = (array) ($review['positions'] ?? []);
+            $hit       = ReviewInsightsService::hit($review, $analysis);
+
+            self::countReferences($refs, $analysis, $review, $hit, $positions);
+
+            $l = &$learning[self::hadCases($row['case_ids'] ?? null) ? 'with' : 'without'];
+            $l['races']++;
+            $l['hits']   += $hit ? 1 : 0;
+            $l['topWon'] += (int) ($positions[HitRule::picks($analysis)[0] ?? ''] ?? 0) === 1 ? 1 : 0;
+            unset($l);
+        }
+
+        uasort($refs, static fn ($a, $b) => [$b['analyses'], $a['label']] <=> [$a['analyses'], $b['label']]);
+
+        return ['references' => array_values($refs), 'learning' => $learning];
     }
 
     /**

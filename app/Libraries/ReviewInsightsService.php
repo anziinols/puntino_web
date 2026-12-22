@@ -895,7 +895,7 @@ class ReviewInsightsService
      * Live figures for the admin page, from every review (not only those the last report read): accuracy per
      * guideline version, with when and how each version was made, and the error tag counts.
      *
-     * @return array{versions: list<array>, errors: array, records: array}|null null when it can't be read (e.g. migrations not run yet)
+     * @return array{versions: list<array>, errors: array, records: array, references: list<array>, learning: array}|null null when it can't be read (e.g. migrations not run yet)
      */
     public function liveReport(int $limit = 2000): ?array
     {
@@ -925,7 +925,7 @@ class ReviewInsightsService
             array_flip(array_map(static fn ($g) => GuidelineUpdater::key($g['text']), $current['list'] ?? [])));
         $records = array_map(static fn ($r) => $r + ['status' => GuidelineUpdater::status($r, config('Ai'))], $records);
 
-        return ['versions' => $versions, 'errors' => $this->errorCounts($rows), 'records' => $records];
+        return ['versions' => $versions, 'errors' => $this->errorCounts($rows), 'records' => $records] + AnalysisStats::citations($rows);
     }
 
     /** The guideline version id attached to race analyses now, or null (feature off, or no guidelines yet). */

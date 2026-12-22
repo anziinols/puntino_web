@@ -283,7 +283,7 @@ class RaceAnalysisModel extends Model
     public function reviewed(int $limit, ?string $from = null, bool $marketOnly = false): array
     {
         return $this->reviewedQuery($from, $marketOnly)
-            ->select('id, race_title, discipline, race_date, model, guideline_id, analysis, review, pre_race, reviewed_at')
+            ->select('id, race_title, discipline, race_date, model, guideline_id, case_ids, analysis, review, pre_race, reviewed_at')
             ->orderBy('reviewed_at', 'DESC')
             ->findAll($limit);
     }

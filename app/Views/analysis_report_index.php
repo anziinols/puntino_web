@@ -1,6 +1,7 @@
 <?php
 
 use App\Libraries\AnalysisStats;
+use App\Libraries\HitRule;
 
 /** @var array $filters @var array $models @var array $stats @var int $pending */
 
@@ -100,12 +101,12 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         <div class="an-tile">
             <span class="an-tile-label"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</span>
             <span class="an-tile-value"><?= number_format($stats['hits']) ?></span>
-            <span class="an-tile-note">half the picks or more in the top places</span>
+            <span class="an-tile-note">the winner was pick 1 or pick 2</span>
         </div>
         <div class="an-tile">
             <span class="an-tile-label"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</span>
             <span class="an-tile-value"><?= number_format($stats['misses']) ?></span>
-            <span class="an-tile-note">fewer picks than that placed</span>
+            <span class="an-tile-note">the winner was any other runner</span>
         </div>
         <div class="an-tile an-tile-rate">
             <span class="an-tile-label">Hit rate</span>
@@ -113,9 +114,30 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             <span class="an-tile-note"><?= $stats['hits'] ?> of <?= $stats['races'] ?> analyses</span>
         </div>
         <div class="an-tile">
+            <span class="an-tile-label">Hits to misses</span>
+            <span class="an-tile-value"><?= esc(HitRule::ratio($stats['hits'], $stats['misses'])) ?></span>
+            <span class="an-tile-note"><?= $stats['hits'] ?> hit<?= $stats['hits'] === 1 ? '' : 's' ?> to <?= $stats['misses'] ?> miss<?= $stats['misses'] === 1 ? '' : 'es' ?></span>
+        </div>
+        <div class="an-tile">
             <span class="an-tile-label">Top pick won</span>
             <span class="an-tile-value"><?= $pct($rate($stats['topWon'], $stats['races'])) ?></span>
             <span class="an-tile-note"><?= $stats['topWon'] ?> of <?= $stats['races'] ?> races</span>
+        </div>
+        <?php $ex = $stats['exotics']; ?>
+        <div class="an-tile">
+            <span class="an-tile-label">Quinella hits</span>
+            <span class="an-tile-value"><?= number_format($ex['quinella']) ?></span>
+            <span class="an-tile-note"><?= $pct($rate($ex['quinella'], $ex['quinellaRaces'])) ?> of <?= $ex['quinellaRaces'] ?> races · picks 1 and 2 ran 1st and 2nd, any order</span>
+        </div>
+        <div class="an-tile">
+            <span class="an-tile-label">Trifecta hits</span>
+            <span class="an-tile-value"><?= number_format($ex['trifecta']) ?></span>
+            <span class="an-tile-note"><?= $pct($rate($ex['trifecta'], $ex['trifectaRaces'])) ?> of <?= $ex['trifectaRaces'] ?> races · picks 1, 2, 3 ran 1st, 2nd, 3rd in order</span>
+        </div>
+        <div class="an-tile">
+            <span class="an-tile-label">Boxed trifecta hits</span>
+            <span class="an-tile-value"><?= number_format($ex['trifectaBox']) ?></span>
+            <span class="an-tile-note"><?= $pct($rate($ex['trifectaBox'], $ex['trifectaRaces'])) ?> of <?= $ex['trifectaRaces'] ?> races · the same three in any order</span>
         </div>
     </div>
 
@@ -156,68 +178,10 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         <?php endif; ?>
     </section>
 
-    <?php /* ---------- With and without case notes from past reviews ---------- */
-    $lw = $stats['learning']['with'];
-    $lo = $stats['learning']['without']; ?>
-    <section class="an-card" id="pastLessons">
-        <h2 class="an-h">With and without past-race lessons</h2>
-        <p class="an-sub">Analyses that were given the reviews of similar past races (case notes) against analyses made without them.
-            Analyses made before case notes existed count as "without", so early on this partly compares older analyses with newer ones.</p>
-        <div class="table-wrap"><table class="table an-group an-fit">
-            <thead><tr><th></th><th class="num">Analyses</th><th>Hit rate</th><th class="num">Top pick won</th></tr></thead>
-            <tbody>
-            <?php foreach (['With case notes' => $lw, 'Without' => $lo] as $label => $l): ?>
-                <tr>
-                    <th scope="row" class="an-name"><?= $label ?></th>
-                    <td class="num"><?= $l['races'] ?></td>
-                    <td><?= $bar($rate($l['hits'], $l['races'])) ?></td>
-                    <td class="num"><?= $pct($rate($l['topWon'], $l['races'])) ?></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table></div>
-        <?php if ($lw['races'] < 20 || $lo['races'] < 20): ?>
-            <p class="an-sub">Fewer than 20 analyses on one side: too few to tell whether the lessons help yet.</p>
-        <?php endif; ?>
-    </section>
-
-    <?php /* ---------- What the analyses cited, and how those races went ---------- */ ?>
-    <section class="an-card" id="references">
-        <h2 class="an-h">Guidelines and past races the AI relied on</h2>
-        <p class="an-sub">Each house guideline, past race review or winner profile the analyses cited for their ratings: how often,
-            the hit rate of those analyses, how often the picks that cited it finished in the top places, and what the post-race
-            reviews said it did. A guideline that keeps hurting is one to drop.</p>
-        <?php if ($stats['references'] === []): ?>
-            <p class="muted-cell">No analysis in this view cited any yet: only analyses made from now on record what they relied on.</p>
-        <?php else: ?>
-        <div class="table-wrap"><table class="table an-group an-stack">
-            <thead><tr>
-                <th>Reference</th><th class="num">Analyses</th><th>Hit rate</th>
-                <th class="num" title="Picks that cited it, and the share that finished within as many places as there were picks">Picks placed</th>
-                <th class="num" title="Post-race review verdicts: helped / hurt / no effect">Review says</th>
-            </tr></thead>
-            <tbody>
-            <?php foreach ($stats['references'] as $r): ?>
-                <tr>
-                    <th scope="row" class="an-name"><span class="ai-ref ai-ref-<?= esc($r['kind'], 'attr') ?>"><?= esc(['guideline' => 'Guideline', 'case' => 'Past races', 'profiles' => 'Profiles'][$r['kind']] ?? 'Other') ?></span>
-                        <?= esc($r['label']) ?></th>
-                    <td class="num" data-label="Analyses"><?= $r['analyses'] ?></td>
-                    <td data-label="Hit rate"><?= $bar($rate($r['hits'], $r['analyses'])) ?></td>
-                    <td class="num" data-label="Picks placed"><?= $r['picks'] ? $r['picksPlaced'] . ' of ' . $r['picks'] . ' (' . $pct($rate($r['picksPlaced'], $r['picks'])) . ')' : '—' ?></td>
-                    <td class="num" data-label="Review says"><?= $r['helped'] + $r['hurt'] + $r['noEffect']
-                        ? '<span class="ai-pros">' . $r['helped'] . ' helped</span> · <span class="ai-cons">' . $r['hurt'] . ' hurt</span> · ' . $r['noEffect'] . ' no effect'
-                        : '<span class="muted-cell">not reviewed</span>' ?></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table></div>
-        <?php endif; ?>
-    </section>
-
     <?php /* ---------- Which call named the winner ---------- */ ?>
     <section class="an-card">
         <h2 class="an-h">Which AI call named the winner</h2>
-        <p class="an-sub">For each analysis, the first call that named the winner, value and roughie included. This is separate from hit / miss, which counts where the picks finished.</p>
+        <p class="an-sub">For each analysis, the first call that named the winner, value and roughie included. This is separate from hit / miss, which counts only picks 1 and 2.</p>
         <div class="table-wrap"><table class="table an-caught">
             <thead><tr><th>Call</th><th class="num">Races</th><th>Share</th></tr></thead>
             <tbody>
@@ -383,8 +347,10 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <?php $label = \App\Libraries\ChatService::raceLabel(['race_date' => $r['date'], 'meeting' => $r['meeting'], 'race_title' => $r['race']]); ?>
                 <tr data-race-row="<?= esc($r['id'], 'attr') ?>">
                     <td class="an-sel"><input type="checkbox" class="an-sel-box" value="<?= esc($r['id'], 'attr') ?>" aria-label="Select <?= esc($label, 'attr') ?>"></td>
-                    <td class="an-c-result"><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(\App\Libraries\HitRule::describe($r['score']), 'attr') ?>"><?= $r['hit'] ? 'Hit' : 'Miss' ?></span>
-                        <small class="muted-cell"><?= esc(\App\Libraries\HitRule::short($r['score'])) ?></small></td>
+                    <td class="an-c-result"><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(HitRule::describe($r['score']), 'attr') ?>"><?= $r['hit'] ? 'Hit' : 'Miss' ?></span>
+                        <small class="muted-cell"><?= esc(HitRule::short($r['score'])) ?></small>
+                        <?php if ($r['exotics']['quinella']): ?><small class="badge an-b-hit" title="Picks 1 and 2 ran first and second">Quinella</small><?php endif; ?>
+                        <?php if ($r['exotics']['trifectaBox']): ?><small class="badge an-b-hit" title="Picks 1, 2 and 3 filled the first three places"><?= $r['exotics']['trifecta'] ? 'Trifecta' : 'Boxed trifecta' ?></small><?php endif; ?></td>
                     <td class="muted-cell an-c-date"><?= esc(date('j M', strtotime($r['date']))) ?></td>
                     <td class="an-race"><?= esc($r['meeting'] ? $r['meeting'] . ' · ' : '') ?><?= esc($r['race']) ?>
                         <button type="button" class="an-ask" data-chat-race="<?= esc($r['id'], 'attr') ?>"

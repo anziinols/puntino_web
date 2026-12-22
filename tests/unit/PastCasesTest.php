@@ -83,7 +83,7 @@ final class PastCasesTest extends CIUnitTestCase
         $this->assertNull(AnalysisStats::marketPicks($pre, $field, 0));
     }
 
-    public function testAnalysisPageComparesTheAiWithTheMarketAndWithAndWithoutCases(): void
+    public function testAnalysisPageComparesTheAiWithTheMarketAndCasesAreCountedApart(): void
     {
         $outcome = static fn (array $pos) => json_encode(['status' => 'resulted', 'runners' => array_map(
             static fn ($n, $p) => ['n' => (string) $n, 'nm' => "R{$n}", 'odd' => (float) $n + 1, 'pos' => $p], array_keys($pos), $pos)]);
@@ -100,8 +100,15 @@ final class PastCasesTest extends CIUnitTestCase
         ]);
 
         $this->assertSame(['races' => 2, 'hits' => 1, 'favWon' => 1, 'aiHits' => 1, 'aiTopWon' => 1, 'preRace' => 0], $stats['market']);
-        $this->assertSame(['races' => 1, 'hits' => 1, 'topWon' => 1], $stats['learning']['with']);
-        $this->assertSame(['races' => 1, 'hits' => 0, 'topWon' => 0], $stats['learning']['without']);
+        $this->assertSame(['quinellaRaces' => 2, 'quinella' => 0, 'trifectaRaces' => 2, 'trifecta' => 0, 'trifectaBox' => 1], $stats['exotics']);
+
+        // Guidelines and past races are reported on the Guidelines page, from the reviews
+        $this->assertArrayNotHasKey('references', $stats);
+        $reviewed = static fn (int $pos, ?string $cases) => ['case_ids' => $cases, 'review' => json_encode(['verdict' => $pos === 1 ? 'hit' : 'miss', 'positions' => ['4' => $pos]]),
+            'analysis' => json_encode(['picks' => [['number' => '4', 'refs' => ['C1']]], 'references' => [['ref' => 'C1', 'kind' => 'case', 'text' => 'R']]])];
+        $cited = AnalysisStats::citations([$reviewed(1, '["A"]'), $reviewed(5, null)]);
+        $this->assertSame(['with' => ['races' => 1, 'hits' => 1, 'topWon' => 1], 'without' => ['races' => 1, 'hits' => 0, 'topWon' => 0]], $cited['learning']);
+        $this->assertSame([['case', 2, 1]], array_map(static fn ($r) => [$r['kind'], $r['analyses'], $r['hits']], $cited['references']));
         $this->assertSame([2, 1], [$stats['byDiscipline']['G']['mktRaces'], $stats['byDiscipline']['G']['mktHits']]);
         $this->assertTrue(AnalysisStats::hadCases('["A"]'));
         $this->assertFalse(AnalysisStats::hadCases('[]'));

@@ -36,6 +36,55 @@ final class HitRule
     }
 
     /**
+     * The exotic bets the picks would have won. Quinella: picks 1 and 2 ran first and second, in any order. Trifecta:
+     * picks 1, 2 and 3 ran first, second and third in that order; 'trifectaBox' = the same three in any order.
+     * Dead heats count. Null = cannot be judged: too few picks, or the places are not in the result.
+     *
+     * @param list<string>                   $picks     pick runner numbers, pick 1 first
+     * @param array<string, int|string|null> $positions every runner's finishing position (null or 0 = unplaced / scratched)
+     *
+     * @return array{quinella: ?bool, trifecta: ?bool, trifectaBox: ?bool}
+     */
+    public static function exotics(array $picks, array $positions): array
+    {
+        $placed = count(array_filter($positions, static fn ($p) => (int) $p >= 1));
+
+        // The first $n picks' positions, when they fill the first $n places (each at its place or, in a dead heat, above it)
+        $fill = static function (int $n) use ($picks, $positions, $placed): ?array {
+            if (count($picks) < $n || $placed < $n) {
+                return null;
+            }
+            $ran    = array_map(static fn ($p) => (int) ($positions[(string) $p] ?? 0), array_slice(array_values($picks), 0, $n));
+            $sorted = $ran;
+            sort($sorted);
+            foreach ($sorted as $i => $pos) {
+                if ($pos < 1 || $pos > $i + 1) {
+                    return ['all' => false, 'inOrder' => false];
+                }
+            }
+
+            return ['all' => true, 'inOrder' => $ran === $sorted];
+        };
+
+        $two   = $fill(2);
+        $three = $fill(3);
+
+        return ['quinella' => $two['all'] ?? null, 'trifecta' => $three['inOrder'] ?? null, 'trifectaBox' => $three['all'] ?? null];
+    }
+
+    /** Hits to misses with the smaller side as 1, e.g. "1.5 : 1" or "1 : 2"; "3 : 0" when one side is 0. */
+    public static function ratio(int $hits, int $misses): string
+    {
+        $low = min($hits, $misses);
+        if ($low === 0) {
+            return "{$hits} : {$misses}";
+        }
+        $side = static fn (int $n) => rtrim(rtrim(number_format($n / $low, 1, '.', ''), '0'), '.');
+
+        return $side($hits) . ' : ' . $side($misses);
+    }
+
+    /**
      * The score of a saved analysis from its settled outcome (RaceOutcomeService), scratched runners unplaced.
      * Null when there is nothing to score: not settled, abandoned, or no winner known.
      *

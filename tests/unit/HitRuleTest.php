@@ -29,4 +29,33 @@ final class HitRuleTest extends CIUnitTestCase
         $this->assertNull(HitRule::fromOutcome($analysis, ['status' => 'abandoned', 'runners' => []]));
         $this->assertNull(HitRule::fromOutcome($analysis, ['status' => 'resulted', 'runners' => [['n' => '4', 'scr' => 1, 'pos' => 1]]]));
     }
+
+    public function testQuinellaAndTrifecta(): void
+    {
+        // positions of picks 1, 2, 3 (runners a, b, c; d and e are others) => quinella, exact trifecta, boxed trifecta
+        foreach ([
+            'in order'               => [[1, 2, 3, 4, 5], [true, true, true]],
+            'first two swapped'      => [[2, 1, 3, 4, 5], [true, false, true]],
+            'any order'              => [[3, 1, 2, 4, 5], [false, false, true]],
+            'pick 3 fourth'          => [[1, 2, 4, 3, 5], [true, false, false]],
+            'winner not picked'      => [[2, 3, 4, 1, 5], [false, false, false]],
+            'pick 2 scratched'       => [[1, null, 2, 3, 4], [false, false, false]],
+            'dead heat for first'    => [[1, 1, 3, 4, 5], [true, true, true]],
+            'dead heat for second'   => [[1, 2, 2, 4, 5], [true, true, true]],
+            'both second, not first' => [[2, 2, 4, 1, 5], [false, false, false]],
+            'only the winner known'  => [[1, null, null, 0, null], [null, null, null]],
+            'only two places known'  => [[1, 2, null, null, null], [true, null, null]],
+        ] as $case => [$pos, $expected]) {
+            $this->assertSame($expected, array_values(HitRule::exotics(['a', 'b', 'c'], array_combine(['a', 'b', 'c', 'd', 'e'], $pos))), $case);
+        }
+
+        $this->assertSame([true, null, null], array_values(HitRule::exotics(['a', 'b'], ['a' => 1, 'b' => 2, 'c' => 3]))); // two picks only
+    }
+
+    public function testRatioOfHitsToMisses(): void
+    {
+        foreach ([[15, 10, '1.5 : 1'], [10, 25, '1 : 2.5'], [7, 7, '1 : 1'], [20, 10, '2 : 1'], [3, 0, '3 : 0'], [0, 0, '0 : 0']] as [$h, $m, $text]) {
+            $this->assertSame($text, HitRule::ratio($h, $m));
+        }
+    }
 }

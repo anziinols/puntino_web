@@ -82,12 +82,16 @@ class ReviewAnalysisService
         }
 
         $data       = $this->insights->reviewData($from, $marketOnly);
+        $past       = AnalysisStats::citations($data['reviews']);
         $guidelines = array_map(static fn ($g) => '[' . ReviewInsightsService::scopeLabel($g) . '] ' . $g['text'], $this->insights->current()['list'] ?? []);
 
         $reply = $this->ai->chatJson(self::FEATURE, [
             ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n" . self::OUTPUT_FORMAT],
             ['role' => 'user', 'content' => [
                 ...$data['parts'],
+                ['type' => 'text', 'text' => 'Past races as a help (exact): analyses shown case notes of similar past races ("with") against those that were not ("without"), '
+                    . "then how analyses did that cited case notes or winner profiles (guidelines are measured elsewhere):\n" . json_encode($past['learning'] + [
+                        'cited' => array_values(array_filter($past['references'], static fn ($r) => $r['kind'] !== 'guideline'))], JSON_UNESCAPED_UNICODE)],
                 ['type' => 'text', 'text' => "Guidelines the race analysis has now (for information):\n" . (implode("\n", $guidelines) ?: '(none)')],
                 ...$this->features->contextParts(self::FEATURE),
                 ['type' => 'text', 'text' => 'Write the report in the JSON format described.'],

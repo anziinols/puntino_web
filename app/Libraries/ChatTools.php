@@ -365,13 +365,18 @@ class ChatTools
 
         $out = [
             'filters'  => array_filter($filters),
-            'hit_rule' => 'HIT = the winner was pick 1 or pick 2; otherwise a MISS. Lower picks, value and roughie do not count.',
+            'hit_rule' => 'HIT = the winner was pick 1 or pick 2; otherwise a MISS. Lower picks, value and roughie do not count. '
+                . 'Quinella hit = picks 1 and 2 ran first and second in any order; trifecta hit = picks 1, 2 and 3 ran 1st, 2nd and 3rd in that order.',
             'summary'  => [
                 'races'            => $stats['races'],
                 'hits'             => $stats['hits'],
                 'misses'           => $stats['misses'],
                 'hit_rate'         => $rate($stats['hits'], $stats['races']),
+                'hits_to_misses'   => HitRule::ratio($stats['hits'], $stats['misses']),
                 'pick1_won'        => $stats['topWon'],
+                'quinella_hits'    => $stats['exotics']['quinella'],    // picks 1 and 2 ran first and second, any order
+                'trifecta_hits'    => $stats['exotics']['trifecta'],    // picks 1, 2, 3 ran 1st, 2nd, 3rd in that order
+                'trifecta_hits_any_order' => $stats['exotics']['trifectaBox'],
                 'winner_named'     => $stats['named'],
                 'winner_not_named' => $stats['notNamed'],
                 'excluded_abandoned'   => $stats['abandoned'],
