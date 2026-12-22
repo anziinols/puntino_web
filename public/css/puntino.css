@@ -1853,6 +1853,12 @@ button.is-busy::before {
 .chat-md pre code { background: none; padding: 0; }
 .chat-md blockquote { margin: 4px 0 6px; padding-left: 10px; border-left: 3px solid rgba(233, 185, 73, .4); color: var(--text-muted); }
 .chat-md hr { border: 0; border-top: 1px solid rgba(255, 255, 255, .15); margin: 8px 0; }
+.chat-copy {
+    display: block; margin: 8px 0 0 auto; padding: 2px 9px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(233, 185, 73, .4); background: transparent; color: var(--gold-light); font: inherit; font-size: .75rem;
+}
+.chat-copy:hover, .chat-copy:focus-visible { background: rgba(233, 185, 73, .14); }
+
 .chat-dots { display: inline-flex; gap: 4px; }
 .chat-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); animation: chat-dot 1s infinite ease-in-out; }
 .chat-dots i:nth-child(2) { animation-delay: .15s; }

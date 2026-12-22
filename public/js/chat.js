@@ -6,7 +6,7 @@
  * sessionStorage, across pages, for the browser tab.
  * Optionally one race with a saved analysis is tagged (# button, or any [data-chat-race] button such as
  * "Ask" on the Analysis page): its id is sent with each question until the tag is removed.
- * Answers are Markdown, shown as HTML with marked and DOMPurify (public/js/lib).
+ * Answers are Markdown, shown as HTML with marked and DOMPurify (public/js/lib), each with a Copy button.
  */
 (() => {
     const box = document.getElementById('chat');
@@ -57,6 +57,53 @@
         return body;
     }
 
+    // Copies an answer: formatted for Word or email, its Markdown for plain text fields
+    async function copyAnswer(text, html) {
+        if (navigator.clipboard && window.ClipboardItem) {
+            try {
+                await navigator.clipboard.write([new ClipboardItem({
+                    'text/plain': new Blob([text], { type: 'text/plain' }),
+                    'text/html': new Blob([html], { type: 'text/html' }),
+                })]);
+                return;
+            } catch { /* refused: use the copy command below */ }
+        }
+        // navigator.clipboard only exists on https or localhost, not on a plain http address
+        const onCopy = e => {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            e.clipboardData.setData('text/plain', text);
+            e.clipboardData.setData('text/html', html);
+        };
+        document.addEventListener('copy', onCopy, true);
+        try {
+            if (!document.execCommand('copy')) throw new Error('Copy was refused by the browser');
+        } finally {
+            document.removeEventListener('copy', onCopy, true);
+        }
+    }
+
+    function copyButton(text, body) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chat-copy';
+        b.title = 'Copy this answer';
+        b.textContent = 'Copy';
+        let timer;
+        b.addEventListener('click', async () => {
+            try {
+                await copyAnswer(text, body.innerHTML);
+                b.textContent = 'Copied ✓';
+            } catch (err) {
+                console.error('[Chat Error]', err);
+                b.textContent = 'Could not copy';
+            }
+            clearTimeout(timer);
+            timer = setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+        });
+        return b;
+    }
+
     function add(role, text, extra = '', race = null) {
         const div = document.createElement('div');
         div.className = `chat-msg chat-msg-${role === 'user' ? 'user' : 'bot'} ${extra}`.trim();
@@ -71,6 +118,7 @@
         } else {
             const body = md(text);
             div.appendChild(body);
+            if (text) div.appendChild(copyButton(text, body));
         }
         log.appendChild(div);
         log.scrollTop = log.scrollHeight;
