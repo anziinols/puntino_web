@@ -17,6 +17,8 @@ function getMainMenu(): array
                 ['label' => 'Form guide', 'url' => 'form-guide', 'icon' => '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h7"/>'],
                 ['label' => 'Analysis',   'url' => 'analysis',   'icon' => '<path d="M3 21h18"/><rect x="5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="16" y="3" width="3" height="15" rx="1"/>'],
                 ['label' => 'Winner profiles', 'url' => 'winner-profiles', 'icon' => '<circle cx="12" cy="8" r="4.5"/><path d="M9 12.5 7.5 21l4.5-2.5 4.5 2.5-1.5-8.5"/>'],
+                // Conditional checklist experiment (ChecklistService)
+                ['label' => 'Checklist', 'url' => 'checklist', 'icon' => '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 8 1.5 1.5L12 7M8 14l1.5 1.5L12 13M14.5 8.5H17M14.5 14.5H17"/>'],
             ],
         ],
         [

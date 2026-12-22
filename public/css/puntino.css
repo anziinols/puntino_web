@@ -1965,3 +1965,15 @@ button.is-busy::before {
 .an-group span.ai-cons { color: #FCA5A5; }
 .wp-up { color: #86EFAC; font-weight: 600; }
 .wp-down { color: #FCA5A5; font-weight: 600; }
+
+/* Conditional checklist experiment (Racing → Checklist, System → AI → Checklist builder) */
+.ai-ref-checklist { background: rgba(45, 212, 191, .16); color: #99F6E4; }
+.ai-ref-checklist.cl-zero { opacity: .45; }
+.cl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 4px 0 14px; }
+.cl-actions form { margin: 0; }
+.cl-refs { display: flex; flex-wrap: wrap; gap: 4px; min-width: 160px; }
+.cl-total { display: inline-block; min-width: 2.4em; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; color: #99F6E4; background: rgba(45, 212, 191, .1); }
+.cl-total-top { color: var(--ink); background: linear-gradient(180deg, var(--gold-light), var(--gold)); }
+.cl-key { margin: 6px 0 12px; padding-left: 0; list-style: none; }
+.cl-key li { padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.cl-key li .muted-cell { margin-top: 3px; font-size: .84rem; }

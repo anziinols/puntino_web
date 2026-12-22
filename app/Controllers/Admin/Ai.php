@@ -4,6 +4,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Libraries\AiFeatureService;
+use App\Libraries\ChecklistService;
 use App\Libraries\ReviewInsightsService;
 use App\Models\AiGuidelineModel;
 use App\Models\AuditLogModel;
@@ -72,6 +73,9 @@ class Ai extends BaseController
             'trigger'     => $insights ? (new \App\Libraries\ReviewTriggerService())->status() : null,
             // AI draft of the guidelines or prompt, made from the additional context: ['target', 'text', 'summary']
             'draft'       => $insights ? session()->getFlashdata('ai_draft') : null,
+            // Checklist builder (experiment): the checklist in use, its versions and how its items did; plus an AI draft
+            'checklist'      => $key === ChecklistService::BUILDER ? (new ChecklistService())->adminData() : null,
+            'checklistDraft' => $key === ChecklistService::BUILDER ? session()->getFlashdata('checklist_draft') : null,
             // The "from" time offered first: when analyses started using the market baseline
             'defaultFrom' => $insights ? (new RaceAnalysisModel())->firstMarketAnalysis() : null,
         ]);
@@ -192,6 +196,71 @@ class Ai extends BaseController
 
         return $this->backTo($key, 'success', "Draft {$target} ready. Check it below and save it to use it.")
             ->with('ai_draft', ['target' => $target] + $draft);
+    }
+
+    /**
+     * POST admin/ai/checklist/draft — saves the builder's additional context; with next_step "draft" the builder AI
+     * then drafts a checklist, which opens in the editor and is used only once saved.
+     */
+    public function draftChecklist()
+    {
+        $key = ChecklistService::BUILDER;
+
+        try {
+            (new AiFeatureService())->saveContext($key, (string) $this->request->getPost('context'));
+        } catch (InvalidArgumentException $e) {
+            return $this->backTo($key, 'error', $e->getMessage())->withInput();
+        } catch (RuntimeException $e) {
+            return $this->backTo($key, 'error', 'The context could not be saved. Check that writable/ is writable.')->withInput();
+        }
+        $this->audit->record('ai_feature', true, 'Checklist builder: additional context saved.', $key);
+
+        if ($this->request->getPost('next_step') !== 'draft') {
+            return $this->backTo($key, 'success', 'Additional context saved.');
+        }
+        if ($this->throttled('ai-checklist-draft', 3)) {
+            return $this->backTo($key, 'error', 'Context saved, but no draft was made: too many attempts. Wait a minute and try again.');
+        }
+
+        try {
+            $draft = (new ChecklistService())->draft();
+        } catch (Throwable $e) {
+            $message = $e instanceof RuntimeException ? $e->getMessage() : 'Details are in the application log.';
+            log_message('error', 'Checklist draft failed: {msg}', ['msg' => $e->getMessage()]);
+            $this->audit->record('ai_checklist', false, "Checklist draft failed: {$message}");
+
+            return $this->backTo($key, 'error', 'Context saved, but no draft was made. ' . $message);
+        }
+
+        $this->audit->record('ai_checklist', true, "Checklist drafted by {$draft['model']} (not saved yet).");
+
+        return $this->backTo($key, 'success', 'Draft checklist ready. Check it below and save it to use it.')->with('checklist_draft', $draft);
+    }
+
+    /** POST admin/ai/checklist — saves the edited checklist (JSON) as a new version. */
+    public function saveChecklist()
+    {
+        $key  = ChecklistService::BUILDER;
+        $json = (string) $this->request->getPost('items');
+
+        if (mb_strlen($json) > 60000) {
+            return $this->backTo($key, 'error', 'The checklist is too long.')->withInput();
+        }
+
+        try {
+            $saved = (new ChecklistService())->saveVersion($json, (string) session()->get('user_id'),
+                (string) $this->request->getPost('summary') ?: 'Edited by hand.', ((string) $this->request->getPost('model')) ?: null);
+        } catch (InvalidArgumentException $e) {
+            return $this->backTo($key, 'error', 'Not saved. ' . $e->getMessage())->withInput();
+        } catch (Throwable $e) {
+            log_message('error', 'Saving the checklist failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->backTo($key, 'error', 'The checklist could not be saved. Details are in the application log.')->withInput();
+        }
+
+        $this->audit->record('ai_checklist', true, 'Checklist saved as a new version: ' . count($saved['list']) . ' items.');
+
+        return $this->backTo($key, 'success', 'Checklist saved: ' . count($saved['list']) . ' items.');
     }
 
     public function saveFeature(string $key)

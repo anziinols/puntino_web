@@ -52,6 +52,19 @@
                     The <a href="<?= site_url('admin/ai/features/' . \App\Libraries\ReviewTriggerService::FEATURE) ?>">review trigger</a> also
                     updates them by itself when the same kind of recommendation comes up in <?= (int) $config->reviewTriggerMin ?> reviews since the current guidelines.
                 </p>
+            <?php elseif ($key === \App\Libraries\ChecklistService::BUILDER): ?>
+                <p class="note">
+                    "Draft checklist" sends your prompt, the current checklist, how each item has done against race results (measured by the system)
+                    and your additional context to the model. It returns a complete checklist, which opens in the editor below: nothing changes until you save it.
+                    Each save is a new version. The checklist is scored on <a class="link" href="<?= site_url('checklist') ?>">Racing → Checklist</a> by
+                    <a class="link" href="<?= site_url('admin/ai/features/' . \App\Libraries\ChecklistService::SCORING) ?>">Checklist scoring</a>.
+                </p>
+            <?php elseif ($key === \App\Libraries\ChecklistService::SCORING): ?>
+                <p class="note">
+                    "Score checklist" on <a class="link" href="<?= site_url('checklist') ?>">Racing → Checklist</a> sends your prompt, the race data and the checklist items
+                    that apply to the race. The model only picks a point level and a short reason per runner and item; the system checks the conditions,
+                    asks a second time for items that depend on another item's score, and adds up the totals. Results never reach the race analysis or tips.
+                </p>
             <?php else: ?>
                 <p class="note">
                     Each request sends your prompt as the model's instructions, then the race data from the page,
@@ -344,6 +357,10 @@
                 </details>
             <?php endif; ?>
         </div>
+    <?php endif; ?>
+
+    <?php if ($key === \App\Libraries\ChecklistService::BUILDER): ?>
+        <?= $this->include('admin_ai_checklist_card') ?>
     <?php endif; ?>
 
     <div class="sys-card" id="prompt">

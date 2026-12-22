@@ -152,7 +152,42 @@ class Ai extends BaseConfig
                 Choose "other" when it fits none of them, or when it is about luck, missing data or the system rather than how runners are rated.
                 TXT,
         ],
+        // Conditional checklist experiment (ChecklistService, Racing → Checklist): kept apart from the analysis and tips
+        'checklist_builder' => [
+            'label'        => 'Checklist builder (experiment)',
+            'description'  => 'Drafts the conditional checklist used on Racing → Checklist: items with point levels and conditions. It reads the current checklist, how each item has done against results, and your additional context. Drafts are checked and saved by an admin, each as a new version.',
+            'where'        => 'System → AI → Checklist builder → "Draft checklist"',
+            'configurable' => true,
+            'defaultPrompt' => <<<'TXT'
+                You design and maintain a conditional checklist for rating runners in thoroughbred, harness and greyhound races.
+                Another AI scores every runner against each item using only the form guide data: runners, form string, barrier or box,
+                weight, jockey or driver, trainer, odds and price moves, speed map, form comments and form indicators, track condition,
+                distance, rail, direction, surface and start type. So every item must be answerable from that data.
+
+                - Each item is one clear question about a runner, with point levels defined precisely enough that two people would give the same score.
+                - Use conditions so an item only counts where it matters: race facts (track condition, distance band, surface, start type),
+                  or a runner's score on another item.
+                - Give more points to items the measured results show pick winners the market misses. Reword or re-weight weak items,
+                  and drop items whose high scorers win no more often than the market expects. Small samples: be cautious.
+                - Fewer, sharper items beat many overlapping ones.
+                TXT,
+        ],
+        'checklist_scoring' => [
+            'label'        => 'Checklist scoring (experiment)',
+            'description'  => 'Scores every runner of a race against the conditional checklist on Racing → Checklist. It only chooses a point level per runner and item, with a short reason; the system checks the conditions and adds the totals. Nothing it does reaches the race analysis or tips.',
+            'where'        => 'Racing → Checklist → "Score checklist"',
+            'configurable' => true,
+            'defaultPrompt' => <<<'TXT'
+                You score runners against a checklist for a racing experiment, using only the race data given.
+                For each item and runner asked for, choose exactly one of the item's point levels: the one whose definition the evidence fits.
+                When the data does not show the evidence for a higher level, choose the lowest level.
+                Never invent form, statistics or race events. Keep each reason short and quote the evidence.
+                TXT,
+        ],
     ];
+
+    /** Output allowance for one checklist scoring pass or builder draft (see $raceAnalysisMaxTokens). */
+    public int $checklistMaxTokens = 12000;
 
     /** Output allowance for one chat answer (see $raceAnalysisMaxTokens). */
     public int $chatMaxTokens = 4000;
