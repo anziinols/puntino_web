@@ -195,7 +195,7 @@ class RaceAnalysisService
             array_splice($userParts, count($userParts) - 1, 0, [['type' => 'text', 'text' => $cases['text'] . "\n" . PastCases::PROMPT]]);
         }
 
-        // Guidelines learned from post-race reviews (System → AI → Learnings from reviews), for this race type and distance
+        // Guidelines learned from post-race reviews (Racing → Guidelines), for this race type and distance
         $insights    = new ReviewInsightsService();
         $band        = RaceProfiler::preRaceKey($race)['distance_band'];
         $guidelines  = $insights->promptBlock((string) ($race['discipline'] ?? ''), $band);

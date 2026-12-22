@@ -17,6 +17,7 @@ use CodeIgniter\Config\BaseConfig;
  *   label, description   shown on the AI page
  *   where                where in the app the feature is used (omit for 'default')
  *   configurable         true = admins can edit its prompt and upload context files
+ *   page                 route of the feature's own page, when it is not configured under System → AI
  *   defaultPrompt        instructions used until an admin saves their own
  *   type                 'decision' = uses a decision model via service('openRouter')->decide()
  *                        (omit for chat models via chat())
@@ -82,9 +83,10 @@ class Ai extends BaseConfig
                 TXT,
         ],
         'review_insights' => [
-            'label'        => 'Learnings from reviews',
+            'label'        => 'Guidelines (learnt from reviews)',
+            'page'         => 'admin/guidelines',
             'description'  => 'Reads all post-race reviews (and the current guidelines) and reports on the race analysis AI: measured hit rates against simply backing the favourite, an assessment, and suggested system improvements. It also improves the guidelines step by step (refines, adds, and brings back past ones with a proven record), which are added to every race analysis prompt (by race type). Switch it off to stop adding them.',
-            'where'        => 'System → AI → Learnings from reviews → "Analyse reviews" button; used by Race analysis & tips',
+            'where'        => 'Racing → Guidelines; used by Race analysis & tips',
             'configurable' => true,
             'defaultPrompt' => <<<'TXT'
                 You audit an AI racing tips system covering thoroughbred, harness and greyhound racing, and maintain its house guidelines.

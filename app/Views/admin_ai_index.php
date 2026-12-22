@@ -70,7 +70,7 @@ $ready       = $hasKey && isset($models['default']);
                     <tr>
                         <td class="actions">
                             <?php if ($s['configurable']): ?>
-                                <a href="<?= site_url('admin/ai/features/' . $key) ?>" class="link">Configure</a>
+                                <a href="<?= site_url(\App\Libraries\AiFeatureService::page($key)) ?>" class="link">Configure</a>
                             <?php else: ?>—<?php endif; ?>
                         </td>
                         <td>

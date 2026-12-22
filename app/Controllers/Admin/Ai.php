@@ -5,11 +5,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Libraries\AiFeatureService;
 use App\Libraries\ChecklistService;
-use App\Libraries\GuidelineUpdater;
-use App\Libraries\ReviewInsightsService;
-use App\Models\AiGuidelineModel;
 use App\Models\AuditLogModel;
-use App\Models\RaceAnalysisModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use InvalidArgumentException;
 use RuntimeException;
@@ -55,7 +51,9 @@ class Ai extends BaseController
             throw PageNotFoundException::forPageNotFound();
         }
 
-        $insights = $key === ReviewInsightsService::FEATURE;
+        if (isset(config('Ai')->features[$key]['page'])) {
+            return redirect()->to(AiFeatureService::page($key)); // configured on a page of its own
+        }
 
         return view('admin_ai_feature_form', [
             'key'      => $key,
@@ -64,140 +62,10 @@ class Ai extends BaseController
             'files'    => $features->files($key),
             'model'    => service('aiSettings')->modelFor($key),
             'config'   => config('Ai'),
-            // Learnings from reviews: the guidelines in use, their history and how many reviews exist
-            'guidelines'  => $insights ? (new ReviewInsightsService())->current() : null,
-            'history'     => $insights ? (new AiGuidelineModel())->history(10) : [],
-            'reviewCount' => $insights ? (new RaceAnalysisModel())->countReviewed() : 0,
-            // Accuracy per guideline version and error tag counts, over every review (not only the last report's)
-            'live'        => $insights ? (new ReviewInsightsService())->liveReport() : null,
-            // The review trigger (decision model): recurring recommendation categories since the current guidelines
-            'trigger'     => $insights ? (new \App\Libraries\ReviewTriggerService())->status() : null,
-            // AI draft of the guidelines or prompt, made from the additional context: ['target', 'text', 'summary']
-            'draft'       => $insights ? session()->getFlashdata('ai_draft') : null,
             // Checklist builder (experiment): the checklist in use, its versions and how its items did; plus an AI draft
             'checklist'      => $key === ChecklistService::BUILDER ? (new ChecklistService())->adminData() : null,
             'checklistDraft' => $key === ChecklistService::BUILDER ? session()->getFlashdata('checklist_draft') : null,
-            // The "from" time offered first: when analyses started using the market baseline
-            'defaultFrom' => $insights ? (new RaceAnalysisModel())->firstMarketAnalysis() : null,
         ]);
-    }
-
-    /**
-     * The "from" time of the reviews to analyse, as UTC Y-m-d H:i:s, or null for all reviews.
-     * The page sends the admin's local date and time converted to UTC ISO (from_utc) by the browser.
-     */
-    private function reviewsFrom(): ?string
-    {
-        $raw = trim((string) $this->request->getPost('from_utc'));
-        if ($raw === '') {
-            return null;
-        }
-
-        $ts = strtotime($raw);
-        if ($ts === false || $ts > time()) {
-            throw new InvalidArgumentException('Choose a start date and time in the past.');
-        }
-
-        return gmdate('Y-m-d H:i:s', $ts);
-    }
-
-    /** POST admin/ai/insights/generate — the AI reads all reviews and writes updated guidelines. */
-    public function generateInsights()
-    {
-        if ($this->throttled('ai-insights', 3)) {
-            return $this->backTo(ReviewInsightsService::FEATURE, 'error', 'Too many attempts. Wait a minute and try again.');
-        }
-
-        try {
-            $saved = (new ReviewInsightsService())->generate((string) session()->get('user_id'), $this->reviewsFrom(),
-                (bool) $this->request->getPost('market_only'));
-        } catch (InvalidArgumentException $e) {
-            return $this->backTo(ReviewInsightsService::FEATURE, 'error', $e->getMessage());
-        } catch (Throwable $e) {
-            $message = $e instanceof RuntimeException ? $e->getMessage() : 'The guidelines could not be updated. Details are in the application log.';
-            log_message('error', 'AI review insights failed: {msg}', ['msg' => $e->getMessage()]);
-            $this->audit->record('ai_insights', false, 'Learnings from reviews failed: ' . $message);
-
-            return $this->backTo(ReviewInsightsService::FEATURE, 'error', $message);
-        }
-
-        $range = $saved['reportData']['range'] ?? [];
-        $this->audit->record('ai_insights', true, 'Guidelines updated from ' . $saved['review_count'] . ' reviews'
-            . (! empty($range['from']) ? " written since {$range['from']} UTC" : '') . (! empty($range['market_only']) ? ' (market-baseline analyses only)' : '')
-            . ' (' . GuidelineUpdater::describe($saved['reportData']['changes'] ?? []) . '): ' . count($saved['list'])
-            . " guidelines · {$saved['model']}, {$saved['tokens']} tokens" . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.');
-
-        return $this->backTo(ReviewInsightsService::FEATURE, 'success', 'Guidelines updated from ' . $saved['review_count'] . ' reviews: '
-            . GuidelineUpdater::describe($saved['reportData']['changes'] ?? []) . '. ' . count($saved['list']) . ' in use.');
-    }
-
-    /** POST admin/ai/insights — saves a hand-edited guideline list as a new version. */
-    public function saveInsights()
-    {
-        $text = (string) $this->request->getPost('guidelines');
-
-        if (mb_strlen($text) > 20000) {
-            return $this->backTo(ReviewInsightsService::FEATURE, 'error', 'The guidelines are too long (20,000 characters at most).');
-        }
-
-        try {
-            $saved = (new ReviewInsightsService())->saveManual($text, (string) session()->get('user_id'),
-                $this->request->getPost('from_draft') ? 'Updated from the additional context (AI draft, checked by hand).' : null);
-        } catch (Throwable $e) {
-            log_message('error', 'Saving AI guidelines failed: {msg}', ['msg' => $e->getMessage()]);
-
-            return $this->backTo(ReviewInsightsService::FEATURE, 'error', 'The guidelines could not be saved. Details are in the application log.');
-        }
-
-        $this->audit->record('ai_insights', true, 'Guidelines edited by hand: ' . count($saved['list']) . ' guidelines.');
-
-        return $this->backTo(ReviewInsightsService::FEATURE, 'success', 'Guidelines saved.');
-    }
-
-    /**
-     * POST admin/ai/insights/context — saves the additional context. With next_step "guidelines" or "prompt" the AI
-     * then drafts that update; the draft fills the edit box on the page and is only used once the admin saves it.
-     */
-    public function saveInsightsContext()
-    {
-        $key    = ReviewInsightsService::FEATURE;
-        $target = (string) $this->request->getPost('next_step');
-
-        try {
-            (new AiFeatureService())->saveContext($key, (string) $this->request->getPost('context'));
-        } catch (InvalidArgumentException $e) {
-            return $this->backTo($key, 'error', $e->getMessage())->withInput();
-        } catch (RuntimeException $e) {
-            return $this->backTo($key, 'error', 'The context could not be saved. Check that writable/ is writable.')->withInput();
-        }
-
-        $this->audit->record('ai_feature', true, 'Learnings from reviews: additional context saved.', $key);
-
-        if (! in_array($target, ['guidelines', 'prompt'], true)) {
-            return $this->backTo($key, 'success', 'Additional context saved.');
-        }
-
-        if ($this->throttled('ai-insights', 3)) {
-            return $this->backTo($key, 'error', 'Context saved, but no draft was made: too many attempts. Wait a minute and try again.');
-        }
-
-        try {
-            $service = new ReviewInsightsService();
-            $draft   = $target === 'prompt' ? $service->draftPrompt() : $service->draftGuidelines();
-        } catch (InvalidArgumentException $e) {
-            return $this->backTo($key, 'error', $e->getMessage());
-        } catch (Throwable $e) {
-            $message = $e instanceof RuntimeException ? $e->getMessage() : 'Details are in the application log.';
-            log_message('error', 'AI {target} draft failed: {msg}', ['target' => $target, 'msg' => $e->getMessage()]);
-            $this->audit->record('ai_insights', false, "Drafting the {$target} from the additional context failed: {$message}");
-
-            return $this->backTo($key, 'error', 'Context saved, but no draft was made. ' . $message);
-        }
-
-        $this->audit->record('ai_insights', true, "AI draft of the {$target} made from the additional context (not saved yet).");
-
-        return $this->backTo($key, 'success', "Draft {$target} ready. Check it below and save it to use it.")
-            ->with('ai_draft', ['target' => $target] + $draft);
     }
 
     /**
@@ -349,7 +217,7 @@ class Ai extends BaseController
 
     private function backTo(string $key, string $type, string $message)
     {
-        return redirect()->to('admin/ai/features/' . $key)->with($type, $message);
+        return redirect()->to(AiFeatureService::page($key))->with($type, $message);
     }
 
     public function saveKey()

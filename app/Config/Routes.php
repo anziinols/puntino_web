@@ -51,6 +51,12 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->post('migrations/refresh', 'Migrations::refresh');
     $routes->post('migrations/backup', 'Migrations::backup');
 
+    // Racing: guidelines learnt from post-race reviews
+    $routes->get('guidelines', 'Guidelines::index');
+    $routes->post('guidelines', 'Guidelines::save');
+    $routes->post('guidelines/generate', 'Guidelines::generate');
+    $routes->post('guidelines/context', 'Guidelines::saveContext');
+
     // System: AI (OpenRouter)
     $routes->get('ai', 'Ai::index');
     $routes->post('ai/key', 'Ai::saveKey');
@@ -63,9 +69,6 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->post('ai/features/(:segment)', 'Ai::saveFeature/$1');
     $routes->post('ai/features/(:segment)/files', 'Ai::uploadContext/$1');
     $routes->post('ai/features/(:segment)/files/delete', 'Ai::deleteContext/$1');
-    $routes->post('ai/insights/generate', 'Ai::generateInsights');
-    $routes->post('ai/insights', 'Ai::saveInsights');
-    $routes->post('ai/insights/context', 'Ai::saveInsightsContext');
     $routes->post('ai/checklist/draft', 'Ai::draftChecklist');
     $routes->post('ai/checklist', 'Ai::saveChecklist');
 

@@ -41,6 +41,12 @@ class AiFeatureService
         return isset($this->configurable()[$feature]);
     }
 
+    /** Where a feature is configured: its own page ('page' in Config\Ai), else its page on System → AI. */
+    public static function page(string $feature): string
+    {
+        return config('Ai')->features[$feature]['page'] ?? 'admin/ai/features/' . $feature;
+    }
+
     /** @return array{enabled: bool, prompt: string, customPrompt: bool, updatedAt: ?string, context: string} */
     public function settings(string $feature): array
     {

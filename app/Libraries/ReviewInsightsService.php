@@ -8,7 +8,7 @@ use InvalidArgumentException;
 use RuntimeException;
 
 /**
- * Learnings from reviews (feature key: review_insights).
+ * Guidelines learnt from post-race reviews (Racing → Guidelines, feature key: review_insights).
  *
  * An admin (or the review trigger) has the AI read the post-race reviews and propose changes to the current
  * guidelines: refine, merge, add, or retire one that fails. The system applies them (GuidelineUpdater), keeps the
@@ -1059,7 +1059,7 @@ class ReviewInsightsService
             ]);
 
             throw new RuntimeException($reply['finish'] === 'length'
-                ? "The AI ({$reply['model']}) ran out of reply space before finishing its answer, even after a retry with more room. Choose a non-reasoning model for \"Learnings from reviews\" under System → AI → Model per feature."
+                ? "The AI ({$reply['model']}) ran out of reply space before finishing its answer, even after a retry with more room. Choose a non-reasoning model for \"Guidelines\" under System → AI → Model per feature."
                 : 'The AI reply could not be read. Try again, or choose a different model.');
         }
 
