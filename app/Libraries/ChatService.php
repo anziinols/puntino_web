@@ -225,7 +225,8 @@ class ChatService
             $score = HitRule::score(HitRule::picks($analysis), $positions);
 
             $out['result'] = ['runners' => $runners];
-            $out['score']  = ['verdict' => $score['hit'] ? 'hit' : 'miss', 'detail' => HitRule::describe($score)];
+            $out['score']  = ['verdict' => $score['hit'] ? 'hit' : 'miss', 'detail' => HitRule::describe($score),
+                'exotics' => HitRule::describeExotics(HitRule::exotics(HitRule::picks($analysis), $positions))];
         } elseif ($runners !== []) {
             $out['field'] = $runners;
         }

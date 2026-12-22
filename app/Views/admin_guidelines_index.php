@@ -178,6 +178,10 @@ $runForm        = static fn (string $action, string $button, string $busy, strin
             <div class="insights-stats">
                 <div class="insights-stat"><span class="fg-label">Tips hit</span><b><?= $pct($a['hit_rate_pct'] ?? null) ?></b><small><?= (int) ($a['hits'] ?? 0) ?> of <?= (int) ($a['reviews'] ?? 0) ?> races</small></div>
                 <div class="insights-stat"><span class="fg-label">Pick 1 won</span><b><?= $pct($a['top_pick_rate_pct'] ?? null) ?></b><small><?= (int) ($a['top_pick_won'] ?? 0) ?> races</small></div>
+                <?php if (isset($a['quinella_hits'])): // reports made before these were counted have none ?>
+                    <div class="insights-stat"><span class="fg-label">Quinella hits</span><b><?= (int) $a['quinella_hits'] ?></b><small>picks 1 and 2 ran 1st and 2nd, any order</small></div>
+                    <div class="insights-stat"><span class="fg-label">Trifecta hits</span><b><?= (int) $a['trifecta_hits'] ?></b><small>in order · <?= (int) $a['trifecta_hits_any_order'] ?> boxed (any order)</small></div>
+                <?php endif; ?>
                 <?php if ($mk): ?>
                     <div class="insights-stat"><span class="fg-label">Pick 1 vs favourite</span><b><?= $pct($mk['pick1_rate_pct']) ?> vs <?= $pct($mk['favourite_rate_pct']) ?></b><small>over <?= (int) $mk['races_with_odds'] ?> races with odds recorded</small></div>
                     <div class="insights-stat"><span class="fg-label">Pick 1 off the favourite</span><b><?= (int) $mk['pick1_off_favourite'] ?> races</b><small>pick 1 won <?= (int) $mk['off_favourite_pick1_won'] ?> · favourite won <?= (int) $mk['off_favourite_favourite_won'] ?></small></div>

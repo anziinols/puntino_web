@@ -340,6 +340,7 @@ class ChatTools
             $score          = HitRule::score(HitRule::picks($analysis), $positions);
             $item['result'] = $score['hit'] ? 'hit' : 'miss';
             $item['score']  = HitRule::short($score);
+            $item['bets_won'] = HitRule::bets(HitRule::exotics(HitRule::picks($analysis), $positions)) ?: null;
             $item['winner'] = $winner;
         } elseif (! empty($row['settled_at'])) {
             $item['status'] = (string) ($outcome['status'] ?? '') ?: 'no result';
@@ -355,7 +356,8 @@ class ChatTools
         $groups = static function (array $rows) use ($rate): array {
             $out = [];
             foreach ($rows as $key => $g) {
-                $out[$key] = ['races' => $g['races'], 'hits' => $g['hits'], 'hit_rate' => $rate($g['hits'], $g['races']), 'pick1_won' => $g['topWon']];
+                $out[$key] = ['races' => $g['races'], 'hits' => $g['hits'], 'hit_rate' => $rate($g['hits'], $g['races']), 'pick1_won' => $g['topWon'],
+                    'quinella_hits' => $g['exotics']['quinella'], 'trifecta_hits' => $g['exotics']['trifecta'], 'trifecta_hits_any_order' => $g['exotics']['trifectaBox']];
             }
 
             return $out;
@@ -403,7 +405,7 @@ class ChatTools
                 'id'     => $r['id'] ?? null,
                 'date'   => $r['date'],
                 'race'   => trim(($r['meeting'] ? $r['meeting'] . ' · ' : '') . $r['race']),
-                'result' => ($r['hit'] ? 'hit' : 'miss') . ' (' . HitRule::short($r['score']) . ')',
+                'result' => ($r['hit'] ? 'hit' : 'miss') . ' (' . implode(', ', [HitRule::short($r['score']), ...HitRule::bets($r['exotics'])]) . ')',
                 'winner' => '#' . $r['winner']['number'] . ' ' . $r['winner']['name'],
                 'named_as' => $r['caughtBy'] !== null ? (AnalysisStats::ROLES[$r['caughtBy']] ?? $r['caughtBy']) : null,
                 'model'  => $r['model'],

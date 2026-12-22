@@ -572,9 +572,10 @@
                 </div>
                 <p class="ai-verdict ${hit ? 'ai-verdict-hit' : 'ai-verdict-miss'}">
                     <b>${hit ? 'HIT' : 'MISS'}</b> — ${rv.score
-                        ? `${esc(rv.score.inTop)} of ${esc(rv.score.places)} picks finished in the top ${esc(rv.score.places)} (${esc(rv.score.needed)} needed). `
+                        ? `${rv.score.winnerPick > 0 ? `pick ${esc(rv.score.winnerPick)} won` : 'no pick won'} (a hit needs pick 1 or pick 2 to win). `
                         : ''}${winner} won${rv.caughtBy ? ` (tipped as ${esc(rv.caughtBy)})` : ', not tipped'}.
                 </p>
+                ${exoticsHtml(rv.exotics)}
                 ${rv.summary ? `<p class="ai-summary">${esc(rv.summary)}</p>` : ''}
                 ${rv.winner_missed ? `<div class="ai-special"><span class="fg-label">${rv.caughtBy ? 'Why the winner won' : 'Why we missed the winner'}</span><p>${esc(rv.winner_missed)}</p></div>` : ''}
 ${profilesHtml(rv)}
@@ -598,6 +599,16 @@ ${profilesHtml(rv)}
                     ${ul('Lessons for next time', rv.lessons, 'ai-rv-lessons')}
                 </div>
             </div>`;
+    }
+
+    // Would the picks have won the quinella and trifecta (server: HitRule::exotics; null = not known)
+    function exoticsHtml(x) {
+        if (!x) return '';
+        const mark = (won, label, title) => `<span class="badge ${won ? 'an-b-hit' : 'an-b-miss'}" title="${title}">${label}: ${won === null ? 'not known' : won ? 'hit' : 'miss'}</span>`;
+        return `<p class="ai-exotics">
+            ${mark(x.quinella, 'Quinella', 'Picks 1 and 2 first and second, in any order')}
+            ${mark(x.trifecta, 'Trifecta', 'Picks 1, 2 and 3 first, second and third in that order')}
+            ${mark(x.trifectaBox, 'Boxed trifecta', 'Picks 1, 2 and 3 in the first three places, in any order')}</p>`;
     }
 
     // Race and winner profiles (RaceProfiler facts, the AI's one-liners, and how past winners of races like it compare)

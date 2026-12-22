@@ -58,4 +58,21 @@ final class HitRuleTest extends CIUnitTestCase
             $this->assertSame($text, HitRule::ratio($h, $m));
         }
     }
+
+    public function testExoticsReachSettledRacesAndOldReviews(): void
+    {
+        $analysis = ['picks' => [['number' => '4'], ['number' => '7'], ['number' => '2']]];
+        $outcome  = ['status' => 'resulted', 'runners' => [['n' => '7', 'pos' => 1], ['n' => '4', 'pos' => 2], ['n' => '2', 'pos' => 3], ['n' => '1', 'pos' => 4]]];
+        $this->assertSame(['Quinella', 'Boxed trifecta'], HitRule::bets(HitRule::fromOutcome($analysis, $outcome)['exotics']));
+
+        // a review saved before exotics existed: worked out from the tipped runners' positions
+        $old = ['verdict' => 'hit', 'score' => ['hit' => true, 'winnerPick' => 2, 'top' => 2], 'positions' => ['4' => 2, '7' => 1, '2' => null]];
+        $new = HitRule::rescore($old, $analysis);
+        $this->assertSame(['quinella' => true, 'trifecta' => false, 'trifectaBox' => false], $new['exotics']);
+        $this->assertSame($old['score'], $new['score']);
+
+        $this->assertSame(['Trifecta'], HitRule::bets(['quinella' => null, 'trifecta' => true, 'trifectaBox' => true]));
+        $this->assertSame('Quinella: miss. Trifecta: miss, but the three placed in another order (boxed trifecta: hit).',
+            HitRule::describeExotics(['quinella' => false, 'trifecta' => false, 'trifectaBox' => true]));
+    }
 }

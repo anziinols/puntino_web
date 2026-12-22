@@ -31,7 +31,7 @@ class AnalysisStats
             // The market alone under the same hit rule: its market order as the picks, so a hit when the winner was one of its top 2
             'market' => ['races' => 0, 'hits' => 0, 'favWon' => 0, 'aiHits' => 0, 'aiTopWon' => 0, 'preRace' => 0],
             // Exotic bets the picks would have won (HitRule::exotics); races = those that could be judged
-            'exotics' => ['quinellaRaces' => 0, 'quinella' => 0, 'trifectaRaces' => 0, 'trifecta' => 0, 'trifectaBox' => 0],
+            'exotics' => HitRule::NO_EXOTICS,
         ];
 
         foreach ($rows as $row) {
@@ -89,16 +89,13 @@ class AnalysisStats
             }
 
             $exotics = HitRule::exotics(HitRule::picks($analysis), $positions);
-            $out['exotics']['quinellaRaces'] += $exotics['quinella'] !== null ? 1 : 0;
-            $out['exotics']['trifectaRaces'] += $exotics['trifecta'] !== null ? 1 : 0;
-            foreach ($exotics as $bet => $won) {
-                $out['exotics'][$bet] += $won ? 1 : 0;
-            }
+            HitRule::addExotics($out['exotics'], $exotics);
 
             foreach (['byModel' => $row['model'], 'byDiscipline' => $disc] as $group => $key) {
                 $g = &$out[$group][$key];
-                $g ??= ['races' => 0, 'hits' => 0, 'misses' => 0, 'topWon' => 0, 'odds' => [], 'mktRaces' => 0, 'mktHits' => 0];
+                $g ??= ['races' => 0, 'hits' => 0, 'misses' => 0, 'topWon' => 0, 'odds' => [], 'mktRaces' => 0, 'mktHits' => 0, 'exotics' => HitRule::NO_EXOTICS];
                 $g['races']++;
+                HitRule::addExotics($g['exotics'], $exotics);
                 $g[$hit ? 'hits' : 'misses']++;
                 $g['topWon'] += $topWon ? 1 : 0;
                 if ($market !== null) {

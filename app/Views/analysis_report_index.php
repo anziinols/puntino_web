@@ -240,7 +240,11 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <th><?= $col ?></th><th class="num">Analyses</th>
                 <th class="num"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</th>
                 <th class="num"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</th>
-                <th>Hit rate</th><th class="num" title="Hit rate of the market alone: the winner was one of its two shortest-priced runners">Market hit rate</th><th class="num">Top pick won</th><th class="num" title="Median odds of the race winners">Winner odds</th>
+                <th>Hit rate</th><th class="num" title="Hit rate of the market alone: the winner was one of its two shortest-priced runners">Market hit rate</th><th class="num">Top pick won</th>
+                <th class="num" title="Picks 1 and 2 ran first and second, in any order">Quinella</th>
+                <th class="num" title="Picks 1, 2 and 3 ran 1st, 2nd and 3rd in that order">Trifecta</th>
+                <th class="num" title="Picks 1, 2 and 3 filled the first three places in any order">Boxed trifecta</th>
+                <th class="num" title="Median odds of the race winners">Winner odds</th>
             </tr></thead>
             <tbody>
             <?php foreach ($stats[$group] as $key => $g): ?>
@@ -252,6 +256,9 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                     <td data-label="Hit rate"><?= $bar($rate($g['hits'], $g['races'])) ?></td>
                     <td class="num" data-label="Market hit rate"><?= $pct($rate($g['mktHits'], $g['mktRaces'])) ?></td>
                     <td class="num" data-label="Top pick won"><?= $pct($rate($g['topWon'], $g['races'])) ?></td>
+                    <?php foreach (['quinella' => ['Quinella', 'quinellaRaces'], 'trifecta' => ['Trifecta', 'trifectaRaces'], 'trifectaBox' => ['Boxed trifecta', 'trifectaRaces']] as $bet => [$label, $of]): ?>
+                        <td class="num" data-label="<?= $label ?>"><?= $g['exotics'][$bet] ?> <small class="muted-cell"><?= $pct($rate($g['exotics'][$bet], $g['exotics'][$of])) ?></small></td>
+                    <?php endforeach; ?>
                     <td class="num" data-label="Winner odds"><?= $num($g['odds'], 2) ?></td>
                 </tr>
             <?php endforeach; ?>
@@ -349,8 +356,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                     <td class="an-sel"><input type="checkbox" class="an-sel-box" value="<?= esc($r['id'], 'attr') ?>" aria-label="Select <?= esc($label, 'attr') ?>"></td>
                     <td class="an-c-result"><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(HitRule::describe($r['score']), 'attr') ?>"><?= $r['hit'] ? 'Hit' : 'Miss' ?></span>
                         <small class="muted-cell"><?= esc(HitRule::short($r['score'])) ?></small>
-                        <?php if ($r['exotics']['quinella']): ?><small class="badge an-b-hit" title="Picks 1 and 2 ran first and second">Quinella</small><?php endif; ?>
-                        <?php if ($r['exotics']['trifectaBox']): ?><small class="badge an-b-hit" title="Picks 1, 2 and 3 filled the first three places"><?= $r['exotics']['trifecta'] ? 'Trifecta' : 'Boxed trifecta' ?></small><?php endif; ?></td>
+                        <?php foreach (HitRule::bets($r['exotics']) as $bet): ?><small class="badge an-b-hit"><?= esc($bet) ?></small> <?php endforeach; ?></td>
                     <td class="muted-cell an-c-date"><?= esc(date('j M', strtotime($r['date']))) ?></td>
                     <td class="an-race"><?= esc($r['meeting'] ? $r['meeting'] . ' · ' : '') ?><?= esc($r['race']) ?>
                         <button type="button" class="an-ask" data-chat-race="<?= esc($r['id'], 'attr') ?>"

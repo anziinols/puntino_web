@@ -15,6 +15,9 @@ final class HitRule
     /** How many of the top picks count: the winner must be one of them. */
     public const TOP = 2;
 
+    /** Empty totals for addExotics(). */
+    public const NO_EXOTICS = ['quinellaRaces' => 0, 'quinella' => 0, 'trifectaRaces' => 0, 'trifecta' => 0, 'trifectaBox' => 0];
+
     /**
      * @param list<string>              $picks     pick runner numbers, pick 1 first
      * @param array<string, int|string|null> $positions runner number => finishing position (null, 0 or missing = unplaced / scratched)
@@ -72,6 +75,34 @@ final class HitRule
         return ['quinella' => $two['all'] ?? null, 'trifecta' => $three['inOrder'] ?? null, 'trifectaBox' => $three['all'] ?? null];
     }
 
+    /** The exotic bets won, by name: "Quinella", and "Trifecta" or (right three, wrong order) "Boxed trifecta". */
+    public static function bets(array $exotics): array
+    {
+        return array_values(array_filter([
+            ! empty($exotics['quinella']) ? 'Quinella' : '',
+            ! empty($exotics['trifecta']) ? 'Trifecta' : (! empty($exotics['trifectaBox']) ? 'Boxed trifecta' : ''),
+        ]));
+    }
+
+    /** Exotic bets as one line for people and the AI, e.g. "Quinella: hit. Trifecta: miss, but the three placed in another order (boxed trifecta: hit)." */
+    public static function describeExotics(array $exotics): string
+    {
+        $word = static fn (?bool $won) => $won === null ? 'not known' : ($won ? 'hit' : 'miss');
+
+        return 'Quinella: ' . $word($exotics['quinella'] ?? null) . '. Trifecta: ' . $word($exotics['trifecta'] ?? null)
+            . (empty($exotics['trifecta']) && ! empty($exotics['trifectaBox']) ? ', but the three placed in another order (boxed trifecta: hit)' : '') . '.';
+    }
+
+    /** Adds one race's exotics() to running totals ($sum starts as NO_EXOTICS); *Races = races that could be judged. */
+    public static function addExotics(array &$sum, array $exotics): void
+    {
+        $sum['quinellaRaces'] += $exotics['quinella'] !== null ? 1 : 0;
+        $sum['trifectaRaces'] += $exotics['trifecta'] !== null ? 1 : 0;
+        foreach (['quinella', 'trifecta', 'trifectaBox'] as $bet) {
+            $sum[$bet] += $exotics[$bet] ? 1 : 0;
+        }
+    }
+
     /** Hits to misses with the smaller side as 1, e.g. "1.5 : 1" or "1 : 2"; "3 : 0" when one side is 0. */
     public static function ratio(int $hits, int $misses): string
     {
@@ -88,7 +119,7 @@ final class HitRule
      * The score of a saved analysis from its settled outcome (RaceOutcomeService), scratched runners unplaced.
      * Null when there is nothing to score: not settled, abandoned, or no winner known.
      *
-     * @return array{hit: bool, winnerPick: int, top: int}|null
+     * @return array{hit: bool, winnerPick: int, top: int, exotics: array}|null exotics as exotics() gives them
      */
     public static function fromOutcome(array $analysis, array $outcome): ?array
     {
@@ -100,7 +131,7 @@ final class HitRule
         }
 
         return ($outcome['status'] ?? '') === 'resulted' && in_array(1, $positions, true)
-            ? self::score(self::picks($analysis), $positions)
+            ? self::score(self::picks($analysis), $positions) + ['exotics' => self::exotics(self::picks($analysis), $positions)]
             : null;
     }
 
@@ -115,17 +146,22 @@ final class HitRule
 
     /**
      * A saved review scored under an older rule re-scored by this one from its saved pick positions: replaces
-     * 'score' and sets 'verdict'. Reviews already scored by this rule, or lacking positions, are unchanged.
+     * 'score' and sets 'verdict'. Reviews written before 'exotics' was saved get it too. Reviews lacking positions are unchanged.
      */
     public static function rescore(array $review, array $analysis): array
     {
         $picks = self::picks($analysis);
-        if (isset($review['score']['winnerPick']) || $picks === [] || ! is_array($review['positions'] ?? null)) {
+        if ($picks === [] || ! is_array($review['positions'] ?? null)) {
             return $review;
         }
 
-        $review['score']   = self::score($picks, $review['positions']);
-        $review['verdict'] = $review['score']['hit'] ? 'hit' : 'miss';
+        if (! isset($review['score']['winnerPick'])) {
+            $review['score']   = self::score($picks, $review['positions']);
+            $review['verdict'] = $review['score']['hit'] ? 'hit' : 'miss';
+        }
+
+        // A review holds only the tipped runners' positions; the others' places are known to exist, so fill in three of them
+        $review['exotics'] ??= self::exotics($picks, $review['positions'] + ['other1' => 1, 'other2' => 2, 'other3' => 3]);
 
         return $review;
     }

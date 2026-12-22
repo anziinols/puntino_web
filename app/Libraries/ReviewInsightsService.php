@@ -584,7 +584,8 @@ class ReviewInsightsService
     public function stats(array $rows): array
     {
         $n = $hits = $topWon = 0;
-        $byType = [];
+        $byType  = [];
+        $exotics = HitRule::NO_EXOTICS;
         $m      = ['priced' => 0, 'favWon' => 0, 'p1Won' => 0, 'p1Fav' => 0, 'off' => 0, 'offP1Won' => 0, 'offFavWon' => 0,
             'noOdds' => 0, 'noOddsP1Won' => 0, 'noOddsHits' => 0, 'noSnapshot' => 0, 'value' => 0, 'valueWon' => 0,
             'scored' => 0, 'errFinal' => 0.0, 'errMarket' => 0.0];
@@ -599,10 +600,18 @@ class ReviewInsightsService
             $topWon += $won ? 1 : 0;
 
             $type = self::SCOPES[$row['discipline'] ?? ''] ?? 'Unknown';
-            $byType[$type] ??= ['races' => 0, 'hits' => 0, 'pick1_won' => 0];
+            $byType[$type] ??= ['races' => 0, 'hits' => 0, 'pick1_won' => 0, 'quinella_hits' => 0, 'trifecta_hits' => 0, 'trifecta_hits_any_order' => 0];
             $byType[$type]['races']++;
             $byType[$type]['hits']      += $hit ? 1 : 0;
             $byType[$type]['pick1_won'] += $won ? 1 : 0;
+
+            // Would picks 1 and 2 have won the quinella, and picks 1, 2, 3 the trifecta (HitRule::exotics)
+            if ($ex = HitRule::rescore($review, $analysis)['exotics'] ?? null) {
+                HitRule::addExotics($exotics, $ex);
+                $byType[$type]['quinella_hits']           += $ex['quinella'] ? 1 : 0;
+                $byType[$type]['trifecta_hits']           += $ex['trifecta'] ? 1 : 0;
+                $byType[$type]['trifecta_hits_any_order'] += $ex['trifectaBox'] ? 1 : 0;
+            }
 
             $winner = (string) ($review['winner']['number'] ?? '');
             $market = self::market($row['pre_race'] ?? null);
@@ -649,6 +658,9 @@ class ReviewInsightsService
                 'hit_rate_pct'      => $pct($hits, $n),
                 'top_pick_won'      => $topWon,
                 'top_pick_rate_pct' => $pct($topWon, $n),
+                'quinella_hits'           => $exotics['quinella'],    // picks 1 and 2 ran first and second, any order
+                'trifecta_hits'           => $exotics['trifecta'],    // picks 1, 2, 3 ran 1st, 2nd, 3rd in that order
+                'trifecta_hits_any_order' => $exotics['trifectaBox'],
                 'by_race_type'      => array_map(static fn ($t) => $t + ['hit_rate_pct' => $pct($t['hits'], $t['races']), 'pick1_rate_pct' => $pct($t['pick1_won'], $t['races'])], $byType),
             ],
             'market' => [

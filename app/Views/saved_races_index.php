@@ -106,6 +106,7 @@ $statusOf = static fn (array $r) => match (true) {
                         <td><?php if (isset($r['result'])): ?>
                                 <span class="badge an-b-<?= $r['result'] ?>"><?= $r['result'] === 'hit' ? 'Hit' : 'Miss' ?></span>
                                 <small class="muted-cell"><?= esc($r['score']) ?><?= isset($r['winner']) ? ' · won ' . esc($r['winner']) : '' ?></small>
+                                <?php foreach ($r['bets_won'] ?? [] as $bet): ?><small class="badge an-b-hit"><?= esc($bet) ?></small> <?php endforeach; ?>
                             <?php else: ?><span class="muted-cell">—</span><?php endif; ?></td>
                         <td class="muted-cell an-model"><?= esc($r['model'] ?? '') ?></td>
                         <td class="muted-cell"><?= $r['generated_at'] ? esc(date('j M H:i', strtotime($r['generated_at']))) . ' UTC' : '—' ?></td>

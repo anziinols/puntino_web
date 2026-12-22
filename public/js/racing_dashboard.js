@@ -298,10 +298,23 @@
         const s  = ai.scores?.[id];
         if (s) {
             return `<span class="badge an-b-${s.hit ? 'hit' : 'miss'}" title="${esc(s.detail)}">${s.hit ? 'Hit' : 'Miss'}</span>`
-                + `<span class="rc-pick">${s.pick > 0 ? `Pick ${esc(s.pick)} won` : 'No pick won'}</span>`;
+                + `<span class="rc-pick">${s.pick > 0 ? `Pick ${esc(s.pick)} won` : 'No pick won'}</span>`
+                + (s.bets || []).map(b => ` <span class="badge an-b-hit">${esc(b)}</span>`).join('');
         }
         if (ai.checking?.has(id)) return '<span class="muted-cell">Checking…</span>';
         return `<span class="muted-cell" title="${ai.settled?.has(id) ? 'This race has no result to score' : 'The result is not in yet'}">—</span>`;
+    }
+
+    // Results tab: totals over every scored race listed
+    function tipsSummary(rows) {
+        const scored = rows.map(r => ai.scores?.[String(r.aiId)]).filter(Boolean);
+        if (!scored.length) return '';
+        const hits = scored.filter(s => s.hit).length;
+        const won  = b => scored.filter(s => (s.bets || []).includes(b)).length;
+        const n    = (count, one, many) => `<b>${count}</b> ${count === 1 ? one : many}`;
+        return `<p class="an-rule" title="Quinella: picks 1 and 2 ran first and second, any order. Trifecta: picks 1, 2, 3 ran 1st, 2nd, 3rd in that order. Boxed trifecta: the same three in any order.">
+            Our tips over ${scored.length} scored race${scored.length === 1 ? '' : 's'}: ${n(hits, 'hit', 'hits')}, ${n(scored.length - hits, 'miss', 'misses')}
+            · ${n(won('Quinella'), 'quinella', 'quinellas')} · ${n(won('Trifecta'), 'trifecta', 'trifectas')} · ${n(won('Trifecta') + won('Boxed trifecta'), 'boxed trifecta', 'boxed trifectas')}</p>`;
     }
 
     function paintAi() {
@@ -411,6 +424,7 @@
                 : `No meetings racing within ${WINDOW_HOURS} hours of now.`}</p>`
             : `
             <h2 class="rc-title">${isResults ? 'Finished races with a saved AI analysis' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
+            ${isResults ? tipsSummary(rows) : ''}
             <div class="table-wrap"><table class="table rc-table${isResults ? ' rc-table-results' : ''}">
                 <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${isResults ? '<th>Our tips</th>' : ''}<th>AI</th><th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
