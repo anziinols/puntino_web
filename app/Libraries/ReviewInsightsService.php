@@ -51,6 +51,11 @@ class ReviewInsightsService
         - "mixed": its record does not show that it fails. Leave it alone.
         - "failing": hurts more than it helps and hits less than usual. Only these may be refined, merged away or retired, and
           "reviews" must name at least one review from its "hurt_in" list.
+        - "retiring": keeps hurting. The system retires it now unless you refine it (same rule for "reviews"). Refine it only when
+          the reviews show exactly what to fix.
+        - "no_effect": mostly made no difference. Leave it alone.
+        "version" and "earlier_versions" show how each wording of the same guideline did: when a change made it worse, keep what
+        worked in the better version and drop what the change added.
         refine: fix what made it fail, keeping its purpose. Give applies_to and distance only to change them.
         merge: "id" says the same as "into" and goes; "into" keeps its wording. A P… one may also go when "into" is proven.
         retire: a failing one that cannot be fixed, or a P… one that no longer fits how the system works.
@@ -178,7 +183,7 @@ class ReviewInsightsService
             ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n"
                 . strtr(self::OUTPUT_FORMAT, ['{min}' => (string) $config->insightsMinSupport, '{new}' => (string) $config->insightsMaxNew])],
             ['role' => 'user', 'content' => [
-                ['type' => 'text', 'text' => $this->startText($start['entries'], $records, $hurtIn)],
+                ['type' => 'text', 'text' => $this->startText($start['entries'], $records, $hurtIn, $start['lineages'])],
                 ...$this->pastPart($start['past']),
                 ...$parts,
                 ['type' => 'text', 'text' => 'Guideline version in use: ' . ($current['id'] ?? 'none') . '. The accuracy by version is background only: judge each guideline by its own record.'],
@@ -208,7 +213,8 @@ class ReviewInsightsService
 
         $list      = $this->clean($updated['list'], 0, max(self::MANUAL_MAX, count($updated['list'])));
 
-        if ($list === []) {
+        // An empty list is right when the last ones were retired
+        if ($list === [] && empty($updated['log']['retired'])) {
             throw new RuntimeException('The AI returned no guidelines that at least ' . $config->insightsMinSupport
                 . ' reviews support. Wait for more reviews, or include more of them (an earlier start time).');
         }
@@ -276,6 +282,7 @@ class ReviewInsightsService
                 'list'   => array_values(array_filter(json_decode((string) $v['guidelines'], true) ?: [],
                     static fn ($g) => is_array($g) && isset($g['text']) && ($g['applies_to'] ?? '') !== self::REMOVED_SCOPE)),
                 'manual' => $v['model'] === null,
+                'at'     => $v['created_at'] ?? null,
             ];
         }
 
@@ -283,19 +290,28 @@ class ReviewInsightsService
     }
 
     /** The guidelines an update starts from, with their ids and track records, as the AI sees them. */
-    private function startText(array $entries, array $records, array $hurtIn): string
+    private function startText(array $entries, array $records, array $hurtIn, array $lineages): string
     {
         $config = config('Ai');
         $out    = [];
         foreach ($entries as $id => $e) {
             $r        = $records[GuidelineUpdater::key($e['g']['text'])] ?? null;
-            $out[$id] = array_diff_key($e['g'], ['verified' => 0]) + ['status' => GuidelineUpdater::status($r, $config), 'record' => $r ?? 'not used in a reviewed race yet']
-                + (isset($hurtIn[GuidelineUpdater::key($e['g']['text'])]) ? ['hurt_in' => $hurtIn[GuidelineUpdater::key($e['g']['text'])]] : []);
+            $own      = GuidelineUpdater::lineageOf($lineages, $e['g']['text'])['versions'] ?? [];
+            $at       = array_search(GuidelineUpdater::key($e['g']['text']), array_column($own, 'key'), true);
+            $earlier  = [];
+            foreach ($own as $i => $w) {
+                if ($i !== $at && $w['record'] !== null) {
+                    $earlier[] = ['version' => $i + 1, 'text' => $w['text'], 'score' => $w['score'], 'status' => $w['status']];
+                }
+            }
+            $out[$id] = array_diff_key($e['g'], ['verified' => 0]) + ['version' => (int) $at + 1, 'status' => GuidelineUpdater::status($r, $config), 'score' => GuidelineUpdater::score($r), 'record' => $r ?? 'not used in a reviewed race yet']
+                + (isset($hurtIn[GuidelineUpdater::key($e['g']['text'])]) ? ['hurt_in' => $hurtIn[GuidelineUpdater::key($e['g']['text'])]] : [])
+                + ($earlier !== [] ? ['earlier_versions' => $earlier] : []);
         }
 
         return $out === [] ? 'Guidelines in use: (none yet)' : "Guidelines in use (G…) and proven ones from past versions being brought back (P…), with their measured records. "
             . 'attached = reviewed races it was given to; cited = races where the analysis used it; hit_pct = tips that hit when cited, against usual_pct for the same race types; '
-            . "helped / hurt = the reviewer's verdicts; hurt_in = the reviews below where it hurt; was = earlier wordings:\n" . $this->json($out);
+            . "helped / hurt = the reviewer's verdicts; score = helped minus hurt; hurt_in = the reviews below where it hurt; was = earlier wordings:\n" . $this->json($out);
     }
 
     /**
@@ -907,7 +923,7 @@ class ReviewInsightsService
      * Live figures for the admin page, from every review (not only those the last report read): accuracy per
      * guideline version, with when and how each version was made, and the error tag counts.
      *
-     * @return array{versions: list<array>, errors: array, records: array, references: list<array>, learning: array}|null null when it can't be read (e.g. migrations not run yet)
+     * @return array{versions: list<array>, errors: array, lineages: list<array>, references: list<array>, learning: array}|null null when it can't be read (e.g. migrations not run yet)
      */
     public function liveReport(int $limit = 2000): ?array
     {
@@ -932,12 +948,11 @@ class ReviewInsightsService
                 'current' => $id === $currentId] + $stats;
         }
 
-        // Track record and status of each guideline in use, by GuidelineUpdater::key()
-        $records = array_intersect_key(GuidelineUpdater::records($rows, $this->versions()),
-            array_flip(array_map(static fn ($g) => GuidelineUpdater::key($g['text']), $current['list'] ?? [])));
-        $records = array_map(static fn ($r) => $r + ['status' => GuidelineUpdater::status($r, config('Ai'))], $records);
+        // Every guideline ever used, with the record, score and status of each of its versions
+        $lists    = $this->versions();
+        $lineages = GuidelineUpdater::lineages($lists, GuidelineUpdater::records($rows, $lists), config('Ai'));
 
-        return ['versions' => $versions, 'errors' => $this->errorCounts($rows), 'records' => $records] + AnalysisStats::citations($rows);
+        return ['versions' => $versions, 'errors' => $this->errorCounts($rows), 'lineages' => $lineages] + AnalysisStats::citations($rows);
     }
 
     /** The guideline version id attached to race analyses now, or null (feature off, or no guidelines yet). */

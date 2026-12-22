@@ -4,6 +4,8 @@
 
 <?= $this->section('content') ?>
 <?php
+use App\Libraries\GuidelineUpdater as Updater;
+
 $guidelineDraft = ($draft['target'] ?? '') === 'guidelines' ? $draft : null;
 $scopes         = \App\Libraries\ReviewInsightsService::SCOPES;
 $utcIso         = static fn (?string $utc) => $utc ? gmdate('Y-m-d\TH:i:s\Z', strtotime($utc . ' UTC')) : '';
@@ -17,6 +19,10 @@ $runForm        = static fn (string $action, string $button, string $busy, strin
     'action' => $action, 'button' => $button, 'busy' => $busy, 'ready' => $reviewCount && $model, 'default' => $utcIso($defaultFrom), 'max' => $config->insightsMaxReviews,
     'title'  => ! $reviewCount ? 'No reviews yet' : ($model ? $title : 'Choose a model first'),
 ], ['saveData' => false]);
+$statusBadge    = static fn (string $status) => '<span class="badge ' . Updater::STATUSES[$status][1] . '" title="' . esc(Updater::STATUSES[$status][2], 'attr') . '">' . Updater::STATUSES[$status][0] . '</span>';
+$scoreBadge     = static fn (array $w) => '<span class="badge ' . ($w['score'] > 0 ? 'badge-success' : ($w['score'] < 0 ? 'badge-error' : 'badge-user')) . '" title="Helped minus hurt">Score '
+    . ($w['score'] > 0 ? '+' : '') . $w['score'] . '</span>';
+$versionTable   = static fn (array $lineage) => view('admin_guidelines_versions', ['lineage' => $lineage, 'statusBadge' => $statusBadge, 'scoreBadge' => $scoreBadge], ['saveData' => false]);
 ?>
 <section class="panel">
     <div class="panel-head">
@@ -44,9 +50,45 @@ $runForm        = static fn (string $action, string $button, string $busy, strin
             <ol class="insights-list">
                 <?php foreach ($guidelines['list'] as $g): ?>
                     <li><?php if ($g['applies_to'] !== 'all'): ?><span class="badge insights-scope"><?= esc(\App\Libraries\ReviewInsightsService::scopeName($g)) ?></span> <?php endif; ?><?= esc($g['text']) ?><?php if (isset($g['support'])): ?> <small class="muted-cell">(<?= (int) $g['support'] ?> reviews<?= ! empty($g['verified']) ? ', counted from tags' : (array_key_exists('verified', $g) ? ', AI estimate' : '') ?>)</small><?php endif; ?><?php if (! empty($g['tag'])): ?> <span class="badge insights-scope" title="Error tag this guideline corrects"><?= esc(str_replace('_', ' ', $g['tag']) . (! empty($g['direction']) ? ' · ' . $g['direction'] : '')) ?></span><?php endif; ?>
-                        <?php if ($r = $live['records'][\App\Libraries\GuidelineUpdater::key($g['text'])] ?? null): ?><br><small class="muted-cell"><?= $r['cited'] ? 'Cited in ' . (int) $r['cited'] . ' of ' . (int) $r['attached'] . ' races: tips hit ' . (int) $r['hit_pct'] . '% (usual ' . (int) $r['usual_pct'] . '%), helped ' . (int) $r['helped'] . ', hurt ' . (int) $r['hurt'] : 'Given to ' . (int) $r['attached'] . ' races, not cited yet' ?><?= in_array($r['status'], ['proven', 'failing'], true) ? ' · <strong>' . esc($r['status']) . '</strong>' : '' ?></small><?php endif; ?></li>
+                        <?php if ($own = Updater::lineageOf($live['lineages'] ?? [], $g['text'])): ?>
+                            <?php $n = array_search(Updater::key($g['text']), array_column($own['versions'], 'key'), true); $w = $own['versions'][$n]; $r = $w['record']; ?>
+                            <div class="gl-meta"><?= $statusBadge($w['status']) ?> <?= $scoreBadge($w) ?> <span class="badge insights-scope">v<?= $n + 1 ?></span>
+                                <small class="muted-cell"><?= empty($r['cited']) ? 'Given to ' . (int) ($r['attached'] ?? 0) . ' reviewed races, not cited yet' : 'Cited in ' . (int) $r['cited'] . ' of ' . (int) $r['attached'] . ' races: tips hit ' . (int) $r['hit_pct'] . '% (usual ' . (int) $r['usual_pct'] . '%), helped ' . (int) $r['helped'] . ', hurt ' . (int) $r['hurt'] . ', no effect ' . (int) $r['no_effect'] ?></small></div>
+                            <?php if (count($own['versions']) > 1): ?>
+                                <details><summary class="link">Versions (<?= count($own['versions']) ?>)</summary><?= $versionTable($own) ?></details>
+                            <?php endif; ?>
+                        <?php endif; ?></li>
                 <?php endforeach; ?>
             </ol>
+        <?php endif; ?>
+
+        <?php if (! empty($live['lineages'])): ?>
+            <details class="mt">
+                <summary class="link">What the scores and statuses mean</summary>
+                <p class="note">Score = times the reviews said it helped, minus times it hurt; no effect counts 0. A guideline is judged once
+                    <?= (int) $config->insightsTrackMin ?> reviewed races have cited it. It is retired by the next update after it hurt <?= (int) $config->insightsRetireHurt ?> or more times and
+                    at least twice as often as it helped, or once <?= (int) $config->insightsMaxFailed ?> of its versions have failed. Every new wording is a new version with its own score.</p>
+                <ul class="insights-improve">
+                    <?php foreach (Updater::STATUSES as $key => [, , $means]): ?><li><?= $statusBadge($key) ?> <?= esc($means) ?></li><?php endforeach; ?>
+                </ul>
+            </details>
+        <?php endif; ?>
+
+        <?php $gone = array_filter($live['lineages'] ?? [], static fn ($f) => $f['active'] === []); ?>
+        <?php if ($gone): ?>
+            <?php usort($gone, static fn ($a, $b) => strcmp((string) $b['last'], (string) $a['last'])); ?>
+            <details class="mt">
+                <summary class="link">Guidelines no longer in use (<?= count($gone) ?>)</summary>
+                <ul class="insights-improve">
+                    <?php foreach ($gone as $f): ?>
+                        <?php $w = end($f['versions']); ?>
+                        <li><span class="badge insights-scope"><?= ['merged' => 'merged', 'hand' => 'removed by hand', 'failed' => 'retired'][$f['end']] ?? 'dropped by an update' ?></span>
+                            <?= $statusBadge($w['status']) ?> <?= $scoreBadge($w) ?> <?= esc($w['text']) ?>
+                            <?php if ($f['last']): ?><small class="muted-cell">(until <?= esc(date('d M Y', strtotime($f['last']))) ?>)</small><?php endif; ?>
+                            <details><summary class="link">Versions (<?= count($f['versions']) ?>)</summary><?= $versionTable($f) ?></details></li>
+                    <?php endforeach; ?>
+                </ul>
+            </details>
         <?php endif; ?>
 
         <details class="mt" id="edit-guidelines" <?= $guidelineDraft ? 'open' : '' ?>>

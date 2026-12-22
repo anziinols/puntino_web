@@ -1546,6 +1546,7 @@ button.is-busy::before {
 /* Learnings from reviews (System → AI) */
 .insights-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .insights-head h2 { margin-bottom: 4px; }
+.gl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 .insights-list { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
 .insights-scope { background: rgba(233, 185, 73, .16); color: var(--gold-light); font-size: .72rem; }
 .insights-sub { margin: 20px 0 8px; font-size: 1rem; }

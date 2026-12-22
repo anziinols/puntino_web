@@ -241,6 +241,12 @@ class Ai extends BaseConfig
     /** Reviewed races that must cite a guideline before its record counts as proven or failing (GuidelineUpdater). */
     public int $insightsTrackMin = 5;
 
+    /** Times a guideline must have hurt, and at least twice as often as it helped, before the next update retires it. */
+    public int $insightsRetireHurt = 5;
+
+    /** Failed versions (wordings) of one guideline after which it is retired instead of refined again. */
+    public int $insightsMaxFailed = 3;
+
     /** Reviewed races a guideline must have been given to before it can be replaced for being no help. */
     public int $insightsTrialRaces = 20;
 

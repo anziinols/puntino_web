@@ -16,7 +16,8 @@ use CodeIgniter\Test\CIUnitTestCase;
 final class GuidelineUpdaterTest extends CIUnitTestCase
 {
     private const PROVEN  = ['attached' => 10, 'cited' => 8, 'hits' => 6, 'helped' => 6, 'hurt' => 1, 'no_effect' => 1, 'usual_pct' => 50, 'hit_pct' => 75];
-    private const FAILING = ['attached' => 10, 'cited' => 8, 'hits' => 2, 'helped' => 1, 'hurt' => 6, 'no_effect' => 1, 'usual_pct' => 50, 'hit_pct' => 25];
+    private const FAILING = ['attached' => 10, 'cited' => 8, 'hits' => 2, 'helped' => 1, 'hurt' => 4, 'no_effect' => 3, 'usual_pct' => 50, 'hit_pct' => 25];
+    private const HURTING = ['helped' => 1, 'hurt' => 6, 'no_effect' => 1] + self::FAILING;
 
     private static function g(string $text, string $scope = 'all', array $more = []): array
     {
@@ -90,6 +91,61 @@ final class GuidelineUpdaterTest extends CIUnitTestCase
 
         $out = $this->update([$list], $records, [['action' => 'refine', 'id' => 'G4', 'text' => 'Better advice', 'applies_to' => 'dogs', 'reviews' => ['r2']]], [], [], $hurtIn);
         $this->assertEquals(self::g('Better advice', 'T', ['distance' => 'staying', 'was' => ['Bad advice']]), $out['list'][3]);
+    }
+
+    public function testStatusAndScore(): void
+    {
+        $config = config('Ai');
+        $this->assertSame([5, -5, 0], [GuidelineUpdater::score(self::PROVEN), GuidelineUpdater::score(self::HURTING), GuidelineUpdater::score(null)]);
+        $this->assertSame('failing', GuidelineUpdater::status(self::FAILING, $config));
+        $this->assertSame('retiring', GuidelineUpdater::status(self::HURTING, $config));
+        $this->assertSame('mixed', GuidelineUpdater::status(['helped' => 4, 'hurt' => 6, 'hit_pct' => 60] + self::HURTING, $config)); // helps nearly as often
+        $this->assertSame('no_effect', GuidelineUpdater::status(['helped' => 1, 'hurt' => 1, 'no_effect' => 6] + self::FAILING, $config));
+        $this->assertSame('new', GuidelineUpdater::status(['cited' => 4] + self::HURTING, $config));
+    }
+
+    public function testAGuidelineThatKeepsHurtingIsRetiredUnlessItIsRefined(): void
+    {
+        $list = [self::g('Hurtful advice'), self::g('Unjudged')];
+        $out  = $this->update([$list], ['hurtful advice' => self::HURTING], [], [self::g('Hurtful advice!')]);
+        $this->assertSame(['Unjudged'], self::texts($out)); // and it does not come straight back as a new one
+        $this->assertStringContainsString('hurt 6 times and helped 1', $out['log']['retired'][0]['reason']);
+
+        $refine = [['action' => 'refine', 'id' => 'G1', 'text' => 'Mended', 'reviews' => ['R1']]];
+        $out    = $this->update([$list], ['hurtful advice' => self::HURTING], $refine, [], [], ['hurtful advice' => ['R1']]);
+        $this->assertSame(['Mended', 'Unjudged'], self::texts($out));
+
+        // A third failed version ends it: no more refining
+        $lists   = [[self::g('One')], [self::g('Two', 'all', ['was' => ['One']])], [self::g('Three', 'all', ['was' => ['Two', 'One']])]];
+        $records = array_fill_keys(['one', 'two', 'three'], self::FAILING);
+        $out     = $this->update($lists, $records, $refine, [], [], ['three' => ['R1']]);
+        $this->assertSame([], $out['list']);
+        $this->assertStringContainsString('3 versions', $out['log']['retired'][0]['reason']);
+        $this->assertCount(1, $this->update(array_slice($lists, 0, 2), $records)['list']); // two failed: still a chance
+    }
+
+    public function testVersionsAreWorkedOutFromTheSavedLists(): void
+    {
+        $long  = 'Do not move runners above their market baseline on recent wins alone';
+        $lists = [
+            [self::g($long, 'T'), self::g('Greyhounds drawn wide lose ground', 'G')],
+            [self::g($long . ' or a class drop', 'T'), self::g('Something wholly different about jockeys', 'G')], // reworded before 'was' existed; the other replaced
+            [self::g('Short and new', 'T', ['was' => [$long . ' or a class drop']])],                            // reworded with 'was'
+        ];
+        $versions = array_map(static fn ($l, $i) => ['list' => $l, 'manual' => $i === 3, 'at' => "2026-12-0{$i}"], $lists, [1, 2, 3]);
+        $f        = GuidelineUpdater::lineages($versions, [mb_strtolower($long) => self::PROVEN, mb_strtolower($long) . ' or a class drop' => self::HURTING], config('Ai'));
+
+        $this->assertCount(3, $f);
+        $this->assertSame([5, -5, 0], array_column($f[0]['versions'], 'score'));
+        $this->assertSame(['proven', 'retiring', 'new'], array_column($f[0]['versions'], 'status'));
+        $this->assertSame([null, 'worse', null], array_column($f[0]['versions'], 'change'));
+        $this->assertSame([['short and new'], '', 1], [$f[0]['active'], $f[0]['end'], $f[0]['failed']]);
+        $this->assertSame([[], 'dropped', '2026-12-02'], [$f[1]['active'], $f[1]['end'], $f[1]['last']]);
+        $this->assertSame('hand', $f[2]['end']);
+
+        // The best proven version comes back, also when only the saved lists link them
+        $out = $this->update(array_slice($lists, 0, 2), [mb_strtolower($long) => self::PROVEN, mb_strtolower($long) . ' or a class drop' => self::HURTING]);
+        $this->assertSame([$long, 'Something wholly different about jockeys'], self::texts($out));
     }
 
     public function testARefinedGuidelineThatFailsGetsItsProvenWordingBack(): void
