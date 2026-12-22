@@ -53,4 +53,7 @@ $adminPage = (bool) preg_match('#^admin(/|$)#', trim(uri_string(), '/'));
         <?php endif; ?>
     </section>
 </div>
+<?php /* marked 18.4.4 and DOMPurify 3.5.2: Markdown answers to safe HTML */ ?>
+<script src="<?= asset_url('public/js/lib/marked.umd.js') ?>"></script>
+<script src="<?= asset_url('public/js/lib/purify.min.js') ?>"></script>
 <script src="<?= asset_url('public/js/chat.js') ?>"></script>

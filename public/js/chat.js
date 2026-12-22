@@ -6,6 +6,7 @@
  * sessionStorage, across pages, for the browser tab.
  * Optionally one race with a saved analysis is tagged (# button, or any [data-chat-race] button such as
  * "Ask" on the Analysis page): its id is sent with each question until the tag is removed.
+ * Answers are Markdown, shown as HTML with marked and DOMPurify (public/js/lib).
  */
 (() => {
     const box = document.getElementById('chat');
@@ -36,40 +37,24 @@
 
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-    // Small Markdown subset for answers: bold, italics, code, bullet/numbered lists, tables, paragraphs.
+    // Answers are Markdown: marked converts them, DOMPurify keeps only text formatting. No images: loading
+    // one would call an outside address chosen by the answer.
+    const MD_TAGS = ['p', 'br', 'hr', 'strong', 'em', 'del', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li', 'a',
+        'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tr', 'th', 'td'];
+
     function md(text) {
-        const inline = s => esc(s)
-            .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-            .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>')
-            .replace(/`([^`]+)`/g, '<code>$1</code>');
-        const out = [];
-        const lines = String(text).replace(/\r/g, '').split('\n');
-        for (let i = 0; i < lines.length; i++) {
-            const line = lines[i];
-            if (/^\s*\|.*\|\s*$/.test(line)) {                       // table block
-                const rows = [];
-                while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(lines[i++]);
-                i--;
-                const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
-                const body  = rows.filter(r => !/^\s*\|?\s*:?-{2,}/.test(r));
-                const [head, ...rest] = body;
-                out.push('<div class="chat-msg-table"><table><thead><tr>' + cells(head).map(c => `<th>${inline(c)}</th>`).join('')
-                    + '</tr></thead><tbody>' + rest.map(r => '<tr>' + cells(r).map(c => `<td>${inline(c)}</td>`).join('') + '</tr>').join('')
-                    + '</tbody></table></div>');
-            } else if (/^\s*([-*•]|\d+[.)])\s+/.test(line)) {          // list block
-                const ordered = /^\s*\d/.test(line);
-                const items = [];
-                while (i < lines.length && /^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*([-*•]|\d+[.)])\s+/, ''));
-                i--;
-                const tag = ordered ? 'ol' : 'ul';
-                out.push(`<${tag}>` + items.map(t => `<li>${inline(t)}</li>`).join('') + `</${tag}>`);
-            } else if (/^#{1,6}\s+/.test(line)) {
-                out.push(`<p><strong>${inline(line.replace(/^#{1,6}\s+/, ''))}</strong></p>`);
-            } else if (line.trim() !== '') {
-                out.push(`<p>${inline(line)}</p>`);
-            }
-        }
-        return out.join('');
+        const html = marked.parse(String(text ?? ''), { gfm: true, breaks: true });
+        const body = document.createElement('div');
+        body.className = 'chat-md';
+        body.appendChild(DOMPurify.sanitize(html, { ALLOWED_TAGS: MD_TAGS, ALLOWED_ATTR: ['href', 'title', 'align', 'start'], RETURN_DOM_FRAGMENT: true }));
+        body.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+        body.querySelectorAll('table').forEach(t => {      // wide tables scroll inside the message
+            const wrap = document.createElement('div');
+            wrap.className = 'chat-msg-table';
+            t.replaceWith(wrap);
+            wrap.appendChild(t);
+        });
+        return body;
     }
 
     function add(role, text, extra = '', race = null) {
@@ -84,7 +69,8 @@
             }
             div.appendChild(document.createTextNode(text));
         } else {
-            div.innerHTML = md(text);
+            const body = md(text);
+            div.appendChild(body);
         }
         log.appendChild(div);
         log.scrollTop = log.scrollHeight;
