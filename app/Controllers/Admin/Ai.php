@@ -5,6 +5,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Libraries\AiFeatureService;
 use App\Libraries\ChecklistService;
+use App\Libraries\GuidelineUpdater;
 use App\Libraries\ReviewInsightsService;
 use App\Models\AiGuidelineModel;
 use App\Models\AuditLogModel;
@@ -123,10 +124,11 @@ class Ai extends BaseController
         $range = $saved['reportData']['range'] ?? [];
         $this->audit->record('ai_insights', true, 'Guidelines updated from ' . $saved['review_count'] . ' reviews'
             . (! empty($range['from']) ? " written since {$range['from']} UTC" : '') . (! empty($range['market_only']) ? ' (market-baseline analyses only)' : '')
-            . ': ' . count($saved['list'])
+            . ' (' . GuidelineUpdater::describe($saved['reportData']['changes'] ?? []) . '): ' . count($saved['list'])
             . " guidelines · {$saved['model']}, {$saved['tokens']} tokens" . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.');
 
-        return $this->backTo(ReviewInsightsService::FEATURE, 'success', count($saved['list']) . ' guidelines saved from ' . $saved['review_count'] . ' reviews.');
+        return $this->backTo(ReviewInsightsService::FEATURE, 'success', 'Guidelines updated from ' . $saved['review_count'] . ' reviews: '
+            . GuidelineUpdater::describe($saved['reportData']['changes'] ?? []) . '. ' . count($saved['list']) . ' in use.');
     }
 
     /** POST admin/ai/insights — saves a hand-edited guideline list as a new version. */

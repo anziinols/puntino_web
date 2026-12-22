@@ -2,6 +2,7 @@
 
 namespace App\Commands;
 
+use App\Libraries\GuidelineUpdater;
 use App\Libraries\RaceOutcomeService;
 use App\Libraries\RaceReviewService;
 use App\Libraries\ReviewInsightsService;
@@ -155,7 +156,7 @@ class AutoReview extends BaseCommand
             return array_sum($recurring);
         }
 
-        $message = "Review trigger ({$focus}): guidelines updated from {$saved['review_count']} reviews: " . count($saved['list'])
+        $message = "Review trigger ({$focus}): guidelines updated from {$saved['review_count']} reviews (" . GuidelineUpdater::describe($saved['reportData']['changes'] ?? []) . '): ' . count($saved['list'])
             . " guidelines · {$saved['model']}, {$saved['tokens']} tokens" . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.';
         $audit->record('ai_insights', true, $message);
         CLI::write($message, 'green');

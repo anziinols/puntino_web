@@ -46,8 +46,10 @@
                 <p class="note">
                     "Analyse reviews" sends your prompt, your additional context, the current guidelines and the post-race reviews you choose (all users; written from the
                     date and time you pick, up to the newest <?= (int) $config->insightsMaxReviews ?>) to the model, with performance stats the system measures, including how the tips compare with simply backing the favourite.
-                    It returns an assessment, suggested system improvements and an updated list of up to <?= (int) $config->insightsMaxGuidelines ?> guidelines,
-                    saved together as a new version. While this feature is on, the guidelines are added to every
+                    It returns an assessment, suggested system improvements and changes to the guidelines, saved together as a new version.
+                    The list is refined, never rewritten: guidelines stay word for word unless the reviews show a reason to change one, at most
+                    <?= (int) $config->insightsMaxNew ?> are added per update (up to <?= (int) $config->insightsMaxGuidelines ?> in all), and past guidelines
+                    with a proven record are brought back. While this feature is on, the guidelines are added to every
                     <strong>Race analysis &amp; tips</strong> prompt (by race type).
                     The <a href="<?= site_url('admin/ai/features/' . \App\Libraries\ReviewTriggerService::FEATURE) ?>">review trigger</a> also
                     updates them by itself when the same kind of recommendation comes up in <?= (int) $config->reviewTriggerMin ?> reviews since the current guidelines.
@@ -173,6 +175,22 @@
                 </p>
             <?php endif; ?>
 
+            <?php if (isset($guidelines['reportData']['changes'])): ?>
+                <?php $changes = $guidelines['reportData']['changes']; ?>
+                <h3 class="insights-sub">What the last update changed</h3>
+                <?php if ($changes === []): ?><p class="note">Nothing: every guideline was kept as it was.</p><?php endif; ?>
+                <ul class="insights-improve">
+                    <?php foreach (['restored' => 'brought back', 'refined' => 'refined', 'reverted' => 'earlier wording back', 'merged' => 'merged', 'added' => 'added', 'retired' => 'retired', 'refused' => 'not done'] as $kind => $label): ?>
+                        <?php foreach ($changes[$kind] ?? [] as $c): ?>
+                            <li><span class="badge insights-scope"><?= esc($label) ?></span> <?= esc($c['to'] ?? $c['text']) ?>
+                                <?php if (isset($c['from'])): ?><br><small class="muted-cell">Was: <?= esc($c['from']) ?></small><?php endif; ?>
+                                <?php if (! empty($c['record'])): ?><br><small class="muted-cell">Cited in <?= (int) $c['record']['cited'] ?> races: tips hit <?= (int) $c['record']['hit_pct'] ?>% (usual <?= (int) $c['record']['usual_pct'] ?>%), helped <?= (int) $c['record']['helped'] ?>, hurt <?= (int) $c['record']['hurt'] ?>.</small><?php endif; ?>
+                                <?php if (! empty($c['reason'])): ?><br><small class="muted-cell"><?= esc($c['reason']) ?></small><?php endif; ?></li>
+                        <?php endforeach; ?>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+
             <?php if ($report = $guidelines['reportData'] ?? null): ?>
                 <?php
                 $a   = $report['stats']['analysis'] ?? [];
@@ -233,7 +251,8 @@
             <?php if ($guidelines && $guidelines['list']): ?>
                 <ol class="insights-list">
                     <?php foreach ($guidelines['list'] as $g): ?>
-                        <li><?php if ($g['applies_to'] !== 'all'): ?><span class="badge insights-scope"><?= esc(\App\Libraries\ReviewInsightsService::scopeName($g)) ?></span> <?php endif; ?><?= esc($g['text']) ?><?php if (isset($g['support'])): ?> <small class="muted-cell">(<?= (int) $g['support'] ?> reviews<?= ! empty($g['verified']) ? ', counted from tags' : (array_key_exists('verified', $g) ? ', AI estimate' : '') ?>)</small><?php endif; ?><?php if (! empty($g['tag'])): ?> <span class="badge insights-scope" title="Error tag this guideline corrects"><?= esc(str_replace('_', ' ', $g['tag']) . (! empty($g['direction']) ? ' · ' . $g['direction'] : '')) ?></span><?php endif; ?></li>
+                        <li><?php if ($g['applies_to'] !== 'all'): ?><span class="badge insights-scope"><?= esc(\App\Libraries\ReviewInsightsService::scopeName($g)) ?></span> <?php endif; ?><?= esc($g['text']) ?><?php if (isset($g['support'])): ?> <small class="muted-cell">(<?= (int) $g['support'] ?> reviews<?= ! empty($g['verified']) ? ', counted from tags' : (array_key_exists('verified', $g) ? ', AI estimate' : '') ?>)</small><?php endif; ?><?php if (! empty($g['tag'])): ?> <span class="badge insights-scope" title="Error tag this guideline corrects"><?= esc(str_replace('_', ' ', $g['tag']) . (! empty($g['direction']) ? ' · ' . $g['direction'] : '')) ?></span><?php endif; ?>
+                            <?php if ($r = $live['records'][\App\Libraries\GuidelineUpdater::key($g['text'])] ?? null): ?><br><small class="muted-cell"><?= $r['cited'] ? 'Cited in ' . (int) $r['cited'] . ' of ' . (int) $r['attached'] . ' races: tips hit ' . (int) $r['hit_pct'] . '% (usual ' . (int) $r['usual_pct'] . '%), helped ' . (int) $r['helped'] . ', hurt ' . (int) $r['hurt'] : 'Given to ' . (int) $r['attached'] . ' races, not cited yet' ?><?= in_array($r['status'], ['proven', 'failing'], true) ? ' · <strong>' . esc($r['status']) . '</strong>' : '' ?></small><?php endif; ?></li>
                     <?php endforeach; ?>
                 </ol>
             <?php endif; ?>
@@ -328,8 +347,8 @@
                         <textarea name="guidelines" class="sys-input wide" rows="12" maxlength="20000"><?= esc($guidelineDraft['text'] ?? \App\Libraries\ReviewInsightsService::toText($guidelines['list'] ?? [])) ?></textarea>
                     </label>
                     <p class="note">
-                        "Analyse reviews" and the review trigger rewrite this list and drop guidelines that fewer than <?= (int) $config->insightsMinSupport ?> reviews support,
-                        including ones you add here.
+                        "Analyse reviews" and the review trigger build on this list, including lines you add here. A guideline you remove here is not
+                        brought back by them.
                     </p>
                     <button type="submit" class="btn-ghost">Save as new version</button>
                 </form>

@@ -25,6 +25,12 @@ class AiGuidelineModel extends Model
         return $this->orderBy('id', 'DESC')->first();
     }
 
+    /** Every version's guidelines, oldest first (model null = edited by hand). */
+    public function lists(): array
+    {
+        return $this->select('id, guidelines, model')->orderBy('id', 'ASC')->findAll();
+    }
+
     /** Older versions, newest first (without the guideline text). */
     public function history(int $limit = 10): array
     {

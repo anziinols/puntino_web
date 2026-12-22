@@ -86,9 +86,9 @@ final class ReviewInsightsServiceTest extends CIUnitTestCase
         ], $list);
 
         // hand-edited lists are not checked for support, and keep their own (higher) limit
-        $hand = array_map(static fn ($i) => ['text' => "Rule {$i}", 'applies_to' => 'all'], range(1, 15));
-        $this->assertCount(15, $this->service()->clean($hand, 0, 40));
-        $this->assertCount(10, $this->service()->clean($hand)); // the AI's limit: Config\Ai::$insightsMaxGuidelines
+        $hand = array_map(static fn ($i) => ['text' => "Rule {$i}", 'applies_to' => 'all'], range(1, 25));
+        $this->assertCount(25, $this->service()->clean($hand, 0, 40));
+        $this->assertCount(20, $this->service()->clean($hand)); // the AI's limit: Config\Ai::$insightsMaxGuidelines
     }
 
     /** A reviewed row: discipline, error tags as [tag, direction] pairs (null = review written before tags). */

@@ -83,7 +83,7 @@ class Ai extends BaseConfig
         ],
         'review_insights' => [
             'label'        => 'Learnings from reviews',
-            'description'  => 'Reads all post-race reviews (and the current guidelines) and reports on the race analysis AI: measured hit rates against simply backing the favourite, an assessment, and suggested system improvements. It also writes updated guidelines that are added to every race analysis prompt (by race type). Switch it off to stop adding them.',
+            'description'  => 'Reads all post-race reviews (and the current guidelines) and reports on the race analysis AI: measured hit rates against simply backing the favourite, an assessment, and suggested system improvements. It also improves the guidelines step by step (refines, adds, and brings back past ones with a proven record), which are added to every race analysis prompt (by race type). Switch it off to stop adding them.',
             'where'        => 'System → AI → Learnings from reviews → "Analyse reviews" button; used by Race analysis & tips',
             'configurable' => true,
             'defaultPrompt' => <<<'TXT'
@@ -99,10 +99,12 @@ class Ai extends BaseConfig
 
                 Suggest system improvements an admin can act on: prompt changes, a different model for a feature, data the analysis lacks, workflow or feature changes.
 
-                Write the updated list of guidelines:
-                - Keep guidelines that are still supported, sharpen vague ones, merge duplicates, and drop ones the reviews contradict.
-                - Add or keep a guideline only when at least 3 of the reviews given show the same pattern, and say how many in "support".
-                  Fewer, well-supported guidelines beat many specific ones: one race is never enough.
+                Improve the guidelines by small steps, never by rewriting the list:
+                - Guidelines in use stay as they are unless the reviews give a clear reason to change one. Propose only those changes.
+                - Protect what works: a guideline whose record is proven is left alone, or refined only where the reviews show a clear flaw.
+                - Refine a vague or partly wrong guideline (sharper, narrower, corrected), merge duplicates, and retire only failing ones.
+                - Add a guideline only when at least 3 of the reviews given show the same pattern and no guideline covers it, and say how
+                  many in "support". Fewer, well-supported guidelines beat many specific ones: one race is never enough.
                 - Each guideline is one concrete, actionable instruction for analysing a race before it is run (e.g. how to weigh wet-track form, wide barriers at short trips, first-up runners).
                 - Do not turn bad luck or one-off race incidents into guidelines.
                 - Say which race type each applies to when it is specific to one.
@@ -211,13 +213,25 @@ class Ai extends BaseConfig
     public int $insightsMaxTokens = 16000;
 
     /**
-     * Most guidelines kept in a list (and attached to the analysis prompt). Was 25: lists grew to about one rule
-     * per reviewed race, fitting noise rather than patterns.
+     * Most guidelines the list may grow to (GuidelineUpdater); each race only gets those for its type and distance.
+     * Once full, a new one can only replace a guideline that had a fair trial ($insightsTrialRaces) and was no help.
      */
-    public int $insightsMaxGuidelines = 10;
+    public int $insightsMaxGuidelines = 20;
+
+    /** Most new guidelines per update: growth in small steps, so lists do not fit noise. */
+    public int $insightsMaxNew = 3;
+
+    /** Most proven guidelines of past versions brought back per update. */
+    public int $insightsMaxRestored = 5;
+
+    /** Reviewed races that must cite a guideline before its record counts as proven or failing (GuidelineUpdater). */
+    public int $insightsTrackMin = 5;
+
+    /** Reviewed races a guideline must have been given to before it can be replaced for being no help. */
+    public int $insightsTrialRaces = 20;
 
     /**
-     * Least number of reviews that must support a guideline the AI writes; ones it says fewer reviews support are
+     * Least number of reviews that must support a guideline the AI adds; ones it says fewer reviews support are
      * dropped. Hand-edited guidelines are not checked.
      */
     public int $insightsMinSupport = 3;

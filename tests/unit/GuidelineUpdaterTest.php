@@ -1,0 +1,224 @@
+<?php
+
+use App\Libraries\AiFeatureService;
+use App\Libraries\GuidelineUpdater;
+use App\Libraries\OpenRouterService;
+use App\Libraries\ReviewInsightsService;
+use App\Models\AiGuidelineModel;
+use App\Models\RaceAnalysisModel;
+use CodeIgniter\Test\CIUnitTestCase;
+
+/**
+ * Guidelines are refined and added to, never rewritten, and proven ones from past versions come back.
+ *
+ * @internal
+ */
+final class GuidelineUpdaterTest extends CIUnitTestCase
+{
+    private const PROVEN  = ['attached' => 10, 'cited' => 8, 'hits' => 6, 'helped' => 6, 'hurt' => 1, 'no_effect' => 1, 'usual_pct' => 50, 'hit_pct' => 75];
+    private const FAILING = ['attached' => 10, 'cited' => 8, 'hits' => 2, 'helped' => 1, 'hurt' => 6, 'no_effect' => 1, 'usual_pct' => 50, 'hit_pct' => 25];
+
+    private static function g(string $text, string $scope = 'all', array $more = []): array
+    {
+        return ['text' => $text, 'applies_to' => $scope] + $more;
+    }
+
+    /** @param list<list<array>> $lists versions, oldest first; the last one is current */
+    private function update(array $lists, array $records, array $changes = [], array $additions = [], array $manual = []): array
+    {
+        $versions = [];
+        foreach ($lists as $i => $list) {
+            $versions["V{$i}"] = ['list' => $list, 'manual' => in_array($i, $manual, true)];
+        }
+        $start = GuidelineUpdater::start(end($lists), $versions, $records, config('Ai'));
+
+        return GuidelineUpdater::apply($start, $changes, $additions, $records, config('Ai'));
+    }
+
+    private static function texts(array $out): array
+    {
+        return array_column($out['list'], 'text');
+    }
+
+    public function testNothingProposedKeepsEveryGuidelineWordForWord(): void
+    {
+        $list = [self::g('Rule one', 'T', ['support' => 4]), self::g('Another matter entirely')];
+        $out  = $this->update([$list], []);
+
+        $this->assertSame($list, $out['list']);
+        $this->assertSame('no changes', GuidelineUpdater::describe($out['log']));
+    }
+
+    public function testProvenPastGuidelineComesBackAndOthersDoNot(): void
+    {
+        $out = $this->update([
+            [self::g('Back wet winners on heavy tracks', 'T'), self::g('Fade every wide barrier'), self::g('Hardly ever used idea')],
+            [self::g('Current rule')],
+        ], ['back wet winners on heavy tracks' => self::PROVEN, 'fade every wide barrier' => self::FAILING]);
+
+        $this->assertSame(['Current rule', 'Back wet winners on heavy tracks'], self::texts($out));
+        $this->assertSame('1 brought back', GuidelineUpdater::describe($out['log']));
+    }
+
+    public function testAGuidelineAnAdminRemovedStaysOut(): void
+    {
+        $records = ['wet rule' => self::PROVEN];
+        $lists   = [[self::g('Wet rule'), self::g('Current rule')], [self::g('Current rule')], [self::g('Current rule')]];
+
+        $this->assertSame(['Current rule'], self::texts($this->update($lists, $records, manual: [1])));
+        $this->assertSame(['Current rule', 'Wet rule'], self::texts($this->update($lists, $records))); // dropped by the AI: back
+    }
+
+    public function testOnlyAFailingGuidelineCanBeRetired(): void
+    {
+        $out = $this->update([[self::g('Good rule'), self::g('Untested thing'), self::g('Bad advice')]],
+            ['good rule' => self::PROVEN, 'bad advice' => self::FAILING],
+            [['action' => 'retire', 'id' => 'G1'], ['action' => 'retire', 'id' => 'G2'], ['action' => 'retire', 'id' => 'G3']]);
+
+        $this->assertSame(['Good rule', 'Untested thing'], self::texts($out));
+        $this->assertCount(2, $out['log']['refused']);
+    }
+
+    public function testRefiningKeepsTheScopeAndRemembersTheOldWording(): void
+    {
+        $out = $this->update([[self::g('Weigh wet form', 'T', ['distance' => 'staying', 'support' => 4])]], [],
+            [['action' => 'refine', 'id' => 'g1', 'text' => 'Weigh wet wins over wet places', 'applies_to' => 'dogs', 'reason' => 'Sharper']]);
+
+        $this->assertEquals([self::g('Weigh wet wins over wet places', 'T', ['distance' => 'staying', 'support' => 4, 'was' => ['Weigh wet form']])], $out['list']);
+        $this->assertSame('Sharper', $out['log']['refined'][0]['reason']);
+    }
+
+    public function testARefinedGuidelineThatFailsGetsItsProvenWordingBack(): void
+    {
+        $new = self::g('Reworded badly', 'T', ['was' => ['Original wording']]);
+        $out = $this->update([[self::g('Original wording', 'T')], [$new]], ['original wording' => self::PROVEN, 'reworded badly' => self::FAILING]);
+        $this->assertSame(['Original wording'], self::texts($out));
+        $this->assertSame(['Reworded badly'], $out['list'][0]['was']);
+
+        // While the new wording is not failing, the old one is not brought back beside it
+        $out = $this->update([[self::g('Original wording', 'T')], [$new]], ['original wording' => self::PROVEN]);
+        $this->assertSame(['Reworded badly'], self::texts($out));
+    }
+
+    public function testMergingKeepsTheProvenWording(): void
+    {
+        $lists = [[self::g('Proven wording here')], [self::g('Same idea said differently'), self::g('Greyhound box rule', 'G')]];
+        $merge = ['action' => 'merge', 'id' => 'P1', 'into' => 'G1'];
+        $out   = $this->update($lists, ['proven wording here' => self::PROVEN], [$merge]);
+
+        $this->assertSame(['Greyhound box rule', 'Proven wording here'], self::texts($out));
+
+        // Rules for different races are never merged
+        $out = $this->update([[self::g('Harness rule', 'H'), self::g('Greyhound box rule', 'G')]], [], [['action' => 'merge', 'id' => 'G1', 'into' => 'G2']]);
+        $this->assertCount(2, $out['list']);
+    }
+
+    public function testNewGuidelinesAreLimitedAndNearCopiesSkipped(): void
+    {
+        $out = $this->update([[self::g('Move up runners dropping in class at this distance')]], ['known bad idea' => self::FAILING], [], [
+            self::g('Move up runners dropping in class at the distance'), self::g('Known bad idea'),
+            self::g('Alpha'), self::g('Bravo'), self::g('Charlie'), self::g('Delta'),
+        ]);
+
+        $this->assertSame(['Move up runners dropping in class at this distance', 'Alpha', 'Bravo', 'Charlie'], self::texts($out));
+    }
+
+    public function testAFullListOnlyMakesRoomByDroppingOneThatWasNoHelp(): void
+    {
+        $words = ['wet', 'class', 'pace', 'draw', 'gear', 'weight', 'trainer', 'jockey', 'rail', 'spell', 'odds', 'sprint', 'stay', 'box', 'form', 'margin', 'speed', 'barrier', 'track', 'drift'];
+        $list  = array_map(static fn ($w) => self::g(strrev($w) . ' ' . $w . ' ' . md5($w)), $words);
+        $this->assertCount(config('Ai')->insightsMaxGuidelines, $list);
+
+        $this->assertSame(array_column($list, 'text'), self::texts($this->update([$list], [], [], [self::g('Newcomer')])));
+
+        $unused = ['attached' => 30, 'cited' => 0, 'hits' => 0, 'helped' => 0, 'hurt' => 0, 'no_effect' => 0, 'usual_pct' => 0, 'hit_pct' => 0];
+        $out    = $this->update([$list], [GuidelineUpdater::key($list[4]['text']) => $unused], [], [self::g('Newcomer')]);
+        $this->assertCount(20, $out['list']);
+        $this->assertContains('Newcomer', self::texts($out));
+        $this->assertNotContains($list[4]['text'], self::texts($out));
+    }
+
+    /** One reviewed analysis citing (or not) a guideline. */
+    private static function row(string $type, bool $hit, ?string $cites = null, string $verdict = 'helped', string $version = 'V0'): array
+    {
+        return [
+            'race_title' => 'R1', 'race_date' => '2026-12-20', 'model' => 'm', 'reviewed_at' => '2026-12-20 01:00:00', 'pre_race' => null,
+            'discipline' => $type, 'guideline_id' => $version,
+            'analysis'   => json_encode(['references' => $cites === null ? [] : [['ref' => 'G1', 'kind' => 'guideline', 'text' => $cites]]]),
+            'review'     => json_encode(['verdict' => $hit ? 'hit' : 'miss', 'references_check' => $cites === null ? [] : [['ref' => 'G1', 'kind' => 'guideline', 'text' => $cites, 'verdict' => $verdict, 'note' => '']]]),
+        ];
+    }
+
+    public function testRecordsCompareWithTheUsualRateOfTheSameRaceType(): void
+    {
+        $rows = [
+            ...array_fill(0, 4, self::row('T', true, 'Wet rule')), self::row('T', false, 'Wet rule', 'hurt'),
+            ...array_fill(0, 5, self::row('T', false)),
+            ...array_fill(0, 10, self::row('G', true)), // greyhound hits do not raise the bar for a thoroughbred rule
+        ];
+        $r = GuidelineUpdater::records($rows, ['V0' => ['list' => [self::g('Wet rule', 'T')], 'manual' => false]])['wet rule'];
+
+        $this->assertSame([10, 5, 80, 40, 4, 1], [$r['attached'], $r['cited'], $r['hit_pct'], $r['usual_pct'], $r['helped'], $r['hurt']]);
+        $this->assertSame('proven', GuidelineUpdater::status($r, config('Ai')));
+        $this->assertSame('new', GuidelineUpdater::status(['cited' => 4] + $r, config('Ai')));
+    }
+
+    /** @return array{0: ReviewInsightsService, 1: object} the service and what it sent and saved */
+    private function service(array $answer): array
+    {
+        $seen = (object) ['sent' => '', 'saved' => null];
+        $ai   = $this->createStub(OpenRouterService::class);
+        $ai->method('chat')->willReturnCallback(static function ($feature, $messages) use ($answer, $seen) {
+            $seen->sent = json_encode($messages, JSON_UNESCAPED_UNICODE);
+
+            return ['content' => json_encode($answer), 'finish' => 'stop', 'reasoning' => '', 'model' => 'fake', 'usage' => []];
+        });
+        $features = $this->createStub(AiFeatureService::class);
+        $features->method('settings')->willReturn(['enabled' => true, 'prompt' => 'P', 'context' => '']);
+        $features->method('contextParts')->willReturn([]);
+
+        $old   = ['id' => 'V0', 'guidelines' => json_encode([self::g('Wet rule', 'T')]), 'model' => 'm'];
+        $now   = ['id' => 'V1', 'guidelines' => json_encode([self::g('Current rule', 'T')]), 'model' => 'm', 'report' => null];
+        $model = $this->createStub(AiGuidelineModel::class);
+        $model->method('lists')->willReturn([$old, $now]);
+        $model->method('current')->willReturnCallback(static fn () => ($seen->saved ?? []) + $now);
+        $model->method('insert')->willReturnCallback(static function ($row) use ($seen) {
+            $seen->saved = $row;
+
+            return true;
+        });
+        $analyses = $this->createStub(RaceAnalysisModel::class);
+        $analyses->method('reviewed')->willReturn([...array_fill(0, 5, self::row('T', true, 'Wet rule')), ...array_fill(0, 3, self::row('T', false, null, '', 'V1'))]);
+
+        return [new ReviewInsightsService($ai, $features, $model, $analyses), $seen];
+    }
+
+    public function testAnUpdateBringsBackRefinesAndAdds(): void
+    {
+        [$service, $seen] = $this->service(['changes' => [
+            ['action' => 'refine', 'id' => 'G1', 'text' => 'Sharper current rule', 'reason' => 'Vague'],
+            ['action' => 'add', 'text' => 'Supported idea', 'applies_to' => 'H', 'support' => 3],
+            ['action' => 'add', 'text' => 'One-off idea', 'applies_to' => 'H', 'support' => 1],
+        ], 'summary' => 'S']);
+        $saved = $service->generate('U');
+
+        $this->assertSame(['Sharper current rule', 'Wet rule', 'Supported idea'], array_column($saved['list'], 'text'));
+        $this->assertSame(['Current rule'], $saved['list'][0]['was']);
+        $this->assertSame('1 refined, 1 brought back, 1 added', GuidelineUpdater::describe($saved['reportData']['changes']));
+        $this->assertStringContainsString('P1', $seen->sent);
+        $this->assertStringContainsString('proven', $seen->sent);
+    }
+
+    public function testAnAnswerWithoutChangesSavesNothing(): void
+    {
+        [$service, $seen] = $this->service(['guidelines' => [self::g('A whole new list')]]);
+
+        try {
+            $service->generate('U');
+            $this->fail('No exception');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('left as they are', $e->getMessage());
+        }
+        $this->assertNull($seen->saved);
+    }
+}
