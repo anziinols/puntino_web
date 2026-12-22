@@ -214,7 +214,7 @@ class RacingFeeds
                 $this->direction((string) ($race['track_direction'] ?? '')),
                 ($race['type'] ?? '') === 'T' ? self::surface((string) ($race['meeting_name'] ?? ''), (string) ($race['country'] ?? ''), (string) ($race['description'] ?? '')) : '',
                 ! empty($race['track_home_straight']) ? 'Home straight: ' . $race['track_home_straight'] . 'm' : '',
-                ($race['country'] ?? '') !== '' ? 'Location: ' . implode(', ', array_filter([$race['state'] ?? '', $race['country']])) : '',
+                ($race['country'] ?? '') !== '' ? 'Location: ' . implode(', ', array_unique(array_filter([$race['state'] ?? '', $race['country']]))) : '',
                 ($race['group'] ?? '') !== '' ? 'Group: ' . $race['group'] : '',
                 // Harness: a mobile (behind the car) or standing start changes what a barrier is worth
                 ($race['start_type'] ?? '') !== '' ? 'Start: ' . $race['start_type'] : '',
