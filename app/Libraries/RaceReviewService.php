@@ -119,7 +119,9 @@ class RaceReviewService
             throw new InvalidArgumentException('The race has no result yet. The review is available once results are in.');
         }
 
-        $analysis = json_decode($row['analysis'], true) ?: [];
+        // Scratchings since the analysis are recorded in it here too, in case nobody opened the race before it ran
+        $analysis = $this->analyses->recordFieldChanges($row, $race);
+        $changes  = FieldChanges::reviewNote($analysis);
         unset($analysis['decision']); // the tip decision model was removed: older analyses still carry its verdict
         $result   = $this->result($race);
         $verdict  = $this->verdict($analysis, $result);
@@ -134,6 +136,7 @@ class RaceReviewService
             ['role' => 'user', 'content' => [
                 ['type' => 'text', 'text' => $label . ":\n" . $this->json((new RaceAnalysisService())->raceContext($before))],
                 ['type' => 'text', 'text' => "The pre-race analysis ({$row['model']}):\n" . $this->json($analysis)],
+                ...($changes !== '' ? [['type' => 'text', 'text' => $changes]] : []),
                 ['type' => 'text', 'text' => "Official result:\n" . $this->json($result)
                     . "\n\nScored as: " . strtoupper($verdict['verdict']) . ' — ' . HitRule::describe($verdict['score'])
                     . '. A HIT needs the winner to be pick 1 or pick 2; lower picks, value and roughie do not count. '
@@ -171,7 +174,7 @@ class RaceReviewService
      * The race as the analysis saw it, and how to label it for the reviewer. The live feed now holds post-race
      * prices; reviewers given those took "no odds yet" in an analysis for a hallucination, and judged the AI's
      * adjustments against prices it never saw. So each runner's odds are put back to the pre-race snapshot
-     * (race_analyses.pre_race). Analyses saved before snapshots were kept say so instead.
+     * (race_analyses.pre_race), and a runner scratched since is shown as running, as it was then. Analyses saved before snapshots were kept say so instead.
      *
      * @return array{0: array, 1: string}
      */
@@ -184,7 +187,11 @@ class RaceReviewService
         }
 
         $odds = array_column($pre['runners'], 'odd', 'n');
+        $seen = array_column($pre['runners'], null, 'n');
         foreach ($race['runners'] as &$r) {
+            if (isset($seen[(string) ($r['number'] ?? '')])) {
+                $r['scratched'] = ! empty($seen[(string) $r['number']]['scr']);
+            }
             $r['odds'] = $odds[(string) ($r['number'] ?? '')] ?? null; // no price in the snapshot = none when analysed
         }
         unset($r);

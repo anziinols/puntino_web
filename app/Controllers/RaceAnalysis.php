@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\HitRule;
+use App\Libraries\RacingFeeds;
 use App\Libraries\RaceAnalysisService;
 use App\Libraries\RaceReviewService;
 use App\Libraries\ReviewTriggerService;
@@ -58,7 +59,8 @@ class RaceAnalysis extends BaseController
     /**
      * GET racing/ai-analysis/saved?source=&race=
      * The signed-in user's saved analysis for a race, whatever the race status, in the shape create()
-     * returns, or null.
+     * returns, or null. Runners scratched since it was made are recorded in it first (analysis.scratchings); the
+     * form guide asks again every minute to warn about new ones.
      */
     public function show()
     {
@@ -69,10 +71,24 @@ class RaceAnalysis extends BaseController
             return $this->reply(422, ['error' => 'Unknown race.']);
         }
 
-        $row = (new RaceAnalysisModel())->findFor((string) session()->get('user_id'), $source, $race);
+        $userId = (string) session()->get('user_id');
+        session()->close(); // the feed may be slow: keep the rest of the page responsive
+
+        $model    = new RaceAnalysisModel();
+        $row      = $model->findFor($userId, $source, $race);
+        $analysis = $row === null ? null : json_decode($row['analysis'], true);
+
+        if ($row !== null) {
+            try {
+                $live     = (new RacingFeeds())->ladbrokesRace($race)['race'];
+                $analysis = $live['runners'] !== [] ? $model->recordFieldChanges($row, $live) : $analysis;
+            } catch (Throwable $e) { // the saved analysis is still shown, just not checked for scratchings
+                log_message('warning', 'Scratchings not checked for {race}: {msg}', ['race' => $race, 'msg' => $e->getMessage()]);
+            }
+        }
 
         return $this->reply(200, ['saved' => $row === null ? null : [
-            'analysis'    => json_decode($row['analysis'], true),
+            'analysis'    => $analysis,
             'model'       => $row['model'],
             'race'        => (string) $row['race_title'],
             'generatedAt' => date('c', strtotime($row['generated_at'])),

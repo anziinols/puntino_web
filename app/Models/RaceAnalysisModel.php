@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Libraries\FieldChanges;
 use App\Libraries\HitRule;
 use App\Shared\Traits\HasUlid;
 use CodeIgniter\Model;
@@ -372,6 +373,34 @@ class RaceAnalysisModel extends Model
     }
 
     /**
+     * Compares the race now with the field a saved analysis was made on, and records any scratchings since in the
+     * analysis (FieldChanges). Writes only when something changed.
+     *
+     * @return array the analysis, with its scratchings up to date
+     */
+    public function recordFieldChanges(array $row, array $race): array
+    {
+        $analysis = json_decode((string) $row['analysis'], true) ?: [];
+        $old      = $analysis[FieldChanges::KEY] ?? [];
+        $log      = FieldChanges::log($old, FieldChanges::between(json_decode((string) ($row['pre_race'] ?? ''), true) ?: null, $race, $analysis));
+
+        if ($log === $old) {
+            return $analysis;
+        }
+
+        unset($analysis[FieldChanges::KEY]);
+        if ($log !== []) {
+            $analysis[FieldChanges::KEY] = $log;
+        }
+
+        // Only while it is still the same analysis: a re-run may have replaced it since the row was read
+        $this->builder()->where(['id' => $row['id'], 'generated_at' => $row['generated_at']])
+            ->update(['analysis' => json_encode($analysis, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+
+        return $analysis;
+    }
+
+    /**
      * Insert or replace the user's saved analysis for a race.
      *
      * @param array{analysis: array, model: string, tokens: int, cost: ?float, generatedAt: string, race: string} $result
@@ -413,6 +442,19 @@ class RaceAnalysisModel extends Model
         }
 
         $existing = $this->findFor($userId, $source, $raceId);
+
+        // Scratchings noted on the analysis this replaces stay on record: as they were when it is the same analysis
+        // saved again, or as taken into account when it is a re-run
+        if ($existing) {
+            $old = json_decode((string) $existing['analysis'], true) ?: [];
+            $log = $existing['generated_at'] === $row['generated_at']
+                ? ($old[FieldChanges::KEY] ?? [])
+                : FieldChanges::carryOver($old, json_decode((string) $existing['pre_race'], true) ?: null, $result['preRace'] ?? null);
+            if ($log !== []) {
+                $row['analysis'] = json_encode([FieldChanges::KEY => $log] + $result['analysis'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+        }
+
         $existing ? $this->update($existing['id'], $row) : $this->insert($row);
     }
 }
