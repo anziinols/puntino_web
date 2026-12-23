@@ -32,6 +32,7 @@ class RaceReviewService
           "summary": "2-4 sentences: how the analysis performed and the main reason",
           "went_right": ["what the analysis got right"],
           "went_wrong": ["where the analysis went wrong"],
+          "result_reason": {"cause": "judgement|mistake|luck", "text": "2-3 sentences: why pick 1 and pick 2 hit or missed, from the pre-jump figures"},
           "winner_missed": "why the winner won, which pre-race signals pointed to it, and why the analysis did or did not rate it (empty if the top pick won)",
           "tips": [{"number": 0, "name": "", "verdict": "right|wrong|unlucky", "comment": "did the reasoning hold up: which listed advantages and risks proved true"}],
           "references_check": [{"ref": "G1", "verdict": "helped|hurt|no_effect", "note": "one short sentence"}],
@@ -45,6 +46,11 @@ class RaceReviewService
         }
         "winner_profile" and "race_profile" describe the type, so they can be compared across races: use the profile facts given.
         Rules: one "tips" entry per tipped runner, using runner numbers exactly as given. 2-5 recommendations, 1-4 lessons.
+        "result_reason": explain a HIT as carefully as a MISS, using only what was known before the jump, with the figures from the pre-jump
+        comparison given. judgement = the figures or the odds pointed to this result and the analysis read them right; mistake = they pointed
+        to the winner more than to the picks, and the analysis read them wrong; luck = they did not point to the winner (or the hit), so nobody
+        could have known. Most races are won by a runner that is not the favourite: a miss alone is not a mistake, and a hit alone is not
+        good judgement. Never use the finish itself as the evidence.
         "references_check": one entry per item in the analysis's "references" (house guidelines G…, past-race case notes C…,
         winner profiles P), judged on this result: helped = it moved the ratings the right way, hurt = the wrong way,
         no_effect = it made no difference. Empty when the analysis cited none.
@@ -136,6 +142,9 @@ class RaceReviewService
         // Profiles of the race and its winner (facts from the data), for comparing races later (RaceProfileModel)
         $profile = RaceProfiler::profile($race, json_decode((string) ($row['pre_race'] ?? ''), true) ?: null, $analysis);
 
+        // The picks beside the winner on what was known before the jump, hit or miss alike
+        $preJump = self::preJump($before, $analysis, $result, $row['minutes_to_jump'] ?? null);
+
         $reply = $this->ai->chatJson(self::FEATURE, [
             ['role' => 'system', 'content' => $this->features->settings(self::FEATURE)['prompt'] . "\n\n" . self::outputFormat()],
             ['role' => 'user', 'content' => [
@@ -150,6 +159,7 @@ class RaceReviewService
                     . "\n\nThe odds in this result are final prices. A price move after the analysis was made is not a mistake of the analysis: "
                     . 'check what it says about firming or drifting only against the prices at analysis time.'],
                 ['type' => 'text', 'text' => "Profile facts worked out from the race data (race, and the winner with its traits; its prices and price moves run up to the start, after the analysis):\n" . $this->json($profile)],
+                ['type' => 'text', 'text' => "Pre-jump comparison: the first two picks and the winner, on figures known before the jump:\n" . $this->json($preJump)],
                 ...$this->features->contextParts(self::FEATURE),
                 ['type' => 'text', 'text' => 'Review the analysis against the result in the JSON format described.'],
             ]],
@@ -157,6 +167,7 @@ class RaceReviewService
 
         $review = $this->clean($this->decode($reply), $analysis) + $verdict + [
             'winner'          => $result['finish'][0] ?? null,
+            'pre_jump'        => $preJump,
             'profile'         => $profile,
             'profile_compare' => RaceProfileModel::compareFor($race, (string) $row['race_id']),
         ];
@@ -237,6 +248,46 @@ class RaceReviewService
         }
 
         return ['details' => $details] + $runner;
+    }
+
+    /**
+     * Pick 1, pick 2 and the winner as they stood before the jump: odds, the market's and the AI's win chance and the
+     * measured points (MeasuredPoints).
+     *
+     * @param array $before beforeRace()'s race: with the odds and the field at analysis time
+     *
+     * @return array{minutes_to_jump: ?int, runners: list<array>}
+     */
+    public static function preJump(array $before, array $analysis, array $result, mixed $minutes = null): array
+    {
+        $field    = array_column($before['runners'] ?? [], null, 'number');
+        $market   = MarketOdds::chances($before['runners'] ?? []) ?? [];
+        $measured = MeasuredPoints::forField($before);
+        $places   = array_column($result['finish'] ?? [], 'position', 'number');
+        $picks    = array_slice(HitRule::picks($analysis), 0, HitRule::TOP);
+        $chances  = array_column($analysis['picks'] ?? [], 'chance', 'number');
+        $winners  = array_map('strval', array_keys($places, 1, true));
+
+        $runners = [];
+        foreach (array_unique([...array_map('strval', $picks), ...$winners]) as $n) {
+            if (! isset($field[$n])) {
+                continue;
+            }
+            $pick      = array_search($n, array_map('strval', $picks), true);
+            $runners[] = array_filter([
+                'number'     => $n,
+                'name'       => (string) ($field[$n]['name'] ?? ''),
+                'role'       => implode(', ', array_filter([$pick === false ? '' : 'pick ' . ($pick + 1), in_array($n, $winners, true) ? 'winner' : ''])),
+                'finished'   => $places[$n] ?? null,
+                'odds'       => MarketOdds::odds($field[$n]['odds'] ?? null),
+                'market_pct' => isset($market[$n]) ? (int) round($market[$n] * 100) : null,
+                'ai_pct'     => $chances[$n] ?? null,
+                'advantages' => array_values($measured[$n]['advantages'] ?? []),
+                'risks'      => array_values($measured[$n]['risks'] ?? []),
+            ], static fn ($v) => $v !== null && $v !== '');
+        }
+
+        return ['minutes_to_jump' => is_numeric($minutes) ? (int) $minutes : null, 'runners' => $runners];
     }
 
     /** Finishing order (placed runners first), margins, starting odds and dividends. */
@@ -379,8 +430,12 @@ class RaceReviewService
             }
         }
 
+        $reason = is_array($data['result_reason'] ?? null) ? $data['result_reason'] : [];
+        $cause  = strtolower($str($reason['cause'] ?? '', 12));
+
         $review = [
             'summary'         => $str($data['summary'] ?? '', 1200),
+            'result_reason'   => ['cause' => in_array($cause, ['judgement', 'mistake', 'luck'], true) ? $cause : '', 'text' => $str($reason['text'] ?? '', 1200)],
             'went_right'      => $list($data['went_right'] ?? [], 6),
             'went_wrong'      => $list($data['went_wrong'] ?? [], 6),
             'winner_missed'   => $str($data['winner_missed'] ?? '', 1200),

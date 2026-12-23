@@ -587,6 +587,7 @@
                 </p>
                 ${exoticsHtml(rv.exotics)}
                 ${rv.summary ? `<p class="ai-summary">${esc(rv.summary)}</p>` : ''}
+                ${preJumpHtml(rv, hit)}
                 ${rv.winner_missed ? `<div class="ai-special"><span class="fg-label">${rv.caughtBy ? 'Why the winner won' : 'Why we missed the winner'}</span><p>${esc(rv.winner_missed)}</p></div>` : ''}
 ${profilesHtml(rv)}
                 ${tips ? `<div class="ai-list"><h4>Tips, one by one</h4><ul class="ai-rv-tips">${tips}</ul></div>` : ''}
@@ -612,6 +613,22 @@ ${profilesHtml(rv)}
                     ${ul('Lessons for next time', rv.lessons, 'ai-rv-lessons')}
                 </div>
             </div>`;
+    }
+
+    // Why it hit or missed: the first two picks beside the winner on what was known before the jump (older reviews have none)
+    function preJumpHtml(rv, hit) {
+        const why = rv.result_reason, pj = rv.pre_jump;
+        if (!why?.text && !pj?.runners?.length) return '';
+        const cause = { judgement: ['right', 'Good judgement', 'The pre-jump figures pointed to this'], mistake: ['wrong', 'Mistake', 'The pre-jump figures pointed to the winner'],
+            luck: ['unlucky', 'Luck', 'Nothing before the jump pointed to this'] }[why?.cause];
+        const ul = (items, cls, title) => `<div class="${cls}"><h5>${title}</h5>${items?.length ? `<ul>${items.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '<p class="muted-cell">Nothing measurable</p>'}</div>`;
+        return `<div class="ai-special ai-prejump"><span class="fg-label">Why it ${hit ? 'hit' : 'missed'}: before the jump</span>
+            ${cause ? `<span class="badge ai-rv-${cause[0]}" title="${cause[2]}">${cause[1]}</span>` : ''}
+            ${why?.text ? `<p>${esc(why.text)}</p>` : ''}
+            ${(pj?.runners || []).map(r => `<div class="ai-prejump-row"><b>#${esc(r.number)} ${esc(r.name)}</b> <span class="muted-cell">${esc(r.role)}${r.finished ? ` · finished ${esc(r.finished)}` : ' · unplaced'}${
+                r.odds ? ` · $${esc(r.odds)}` : ''}${r.market_pct != null ? ` · market ${esc(r.market_pct)}%` : ''}${r.ai_pct != null ? ` · AI ${esc(r.ai_pct)}%` : ''}</span>
+                <div class="ai-points">${ul(r.advantages, 'ai-pros', 'Advantages')}${ul(r.risks, 'ai-cons', 'Risks')}</div></div>`).join('')}
+            ${pj?.minutes_to_jump != null && pj.minutes_to_jump >= 0 ? `<p class="muted-cell">As it stood when analysed, ${esc(pj.minutes_to_jump)} min before the start.</p>` : ''}</div>`;
     }
 
     // A guideline's importance in the race: 0-3 must not be used, 4-6 counts a little, 7-10 counts most

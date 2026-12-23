@@ -2,9 +2,10 @@
 
 use App\Libraries\MeasuredPoints;
 use App\Libraries\PatternStats;
+use App\Libraries\RaceReviewService;
 use CodeIgniter\Test\CIUnitTestCase;
 
-/** Counting measured points against the odds and the timing check. */
+/** Counting measured points against the odds, the timing check, and the review's pre-jump comparison. */
 final class PatternStatsTest extends CIUnitTestCase
 {
     /** Four runners at $4 (25% each); runner 1 has a good time, and wins or not. */
@@ -66,5 +67,31 @@ final class PatternStatsTest extends CIUnitTestCase
     public function testRacesWithoutAWinnerOrPricesAreLeftOut(): void
     {
         $this->assertSame(0, PatternStats::build([$this->row(1, true, ['outcome' => '{"status":"abandoned"}']), $this->row(2, true, ['pre_race' => null])])['races']);
+    }
+
+    public function testReviewPutsThePicksBesideTheWinnerBeforeTheJump(): void
+    {
+        $runners = [];
+        foreach ([1 => ['24.30', 2.0], 2 => ['24.50', 4.0], 3 => ['24.60', 5.0], 4 => ['24.90', 9.0]] as $n => [$time, $odds]) {
+            $runners[] = ['number' => $n, 'name' => "Dog {$n}", 'odds' => $odds, 'details' => ["Best time: {$time}s"]];
+        }
+        $analysis = ['picks' => [['number' => '1', 'chance' => 45], ['number' => '2', 'chance' => 20], ['number' => '3']]];
+        $out      = RaceReviewService::preJump(['discipline' => 'G', 'distance' => 425, 'runners' => $runners], $analysis,
+            ['finish' => [['position' => 1, 'number' => '4'], ['position' => 2, 'number' => '1']]], '3');
+
+        $this->assertSame(3, $out['minutes_to_jump']);
+        $this->assertSame(['pick 1', 'pick 2', 'winner'], array_column($out['runners'], 'role'));
+        $this->assertSame([2, 2.0, 45], [$out['runners'][0]['finished'], $out['runners'][0]['odds'], $out['runners'][0]['ai_pct']]);
+        $this->assertStringContainsString('fastest of 4', $out['runners'][0]['advantages'][0]);
+        $this->assertStringContainsString('slower than the fastest', $out['runners'][2]['risks'][0]);
+    }
+
+    public function testReviewKeepsOnlyKnownCauses(): void
+    {
+        $service = (new ReflectionClass(RaceReviewService::class))->newInstanceWithoutConstructor();
+        $clean   = static fn ($reason) => $service->clean(['summary' => 'x', 'result_reason' => $reason], [])['result_reason'];
+
+        $this->assertSame(['cause' => 'luck', 'text' => 'Why'], $clean(['cause' => 'Luck', 'text' => 'Why']));
+        $this->assertSame(['cause' => '', 'text' => ''], $clean('odd reply'));
     }
 }

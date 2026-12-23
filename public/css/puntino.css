@@ -838,6 +838,7 @@ h1 {
 .racing .rc-table tbody tr { transition: background .15s; }
 
 /* Results tab: hit or miss, and which pick won */
+.ai-prejump-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .rc-c-verdict { white-space: nowrap; }
 .rc-pick { margin-left: 8px; font-size: .82rem; font-weight: 600; }
 
