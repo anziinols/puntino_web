@@ -22,6 +22,9 @@ class ChatService
 
     public const MAX_MESSAGE = 4000;
 
+    /** Added to an answer the model could not finish, even when asked again with more room than Ai::$chatMaxTokens. */
+    public const CUT_OFF = '**This answer was cut off before the end.** Ask for a shorter answer, or about fewer races at a time.';
+
     public function __construct(
         private ?OpenRouterService $ai = null,
         private ?AiFeatureService $features = null,
@@ -75,6 +78,8 @@ class ChatService
         $usage   = ['tokens' => 0, 'cost' => null];
         $used    = [];
         $offered = true;
+        $partial = null;                 // an unfinished answer, kept in case asking again fails
+        $started = microtime(true);
 
         for ($round = 0; ; $round++) {
             $last = $round >= $config->chatToolRounds;
@@ -94,7 +99,12 @@ class ChatService
                     continue;
                 }
 
-                throw $e;
+                if ($partial === null) {
+                    throw $e;
+                }
+                $reply = $partial;
+                $cut   = true;
+                break;
             }
 
             $usage['tokens'] += (int) ($reply['usage']['total_tokens'] ?? 0);
@@ -102,6 +112,22 @@ class ChatService
                 $usage['cost'] = ($usage['cost'] ?? 0) + (float) $reply['usage']['cost'];
             }
 
+            // Stopped halfway (hidden reasoning counts towards the allowance too): ask again with twice the room
+            if ($cut = in_array($reply['finish'], ['length', 'error'], true)) {
+                log_message('warning', 'AI chat: reply from {model} stopped early (finish: {finish}, room {max} tokens, content {len} chars, reasoning {rlen} chars)', [
+                    'model' => $reply['model'], 'finish' => $reply['finish'], 'max' => $options['max_tokens'],
+                    'len'   => strlen($reply['content']), 'rlen' => strlen($reply['reasoning'] ?? ''),
+                ]);
+                if ($options['max_tokens'] < $config->chatMaxTokens * 4 && microtime(true) - $started < 120) { // the page does not wait forever
+                    $partial = trim($reply['content']) !== '' ? $reply : $partial;
+                    $options['max_tokens'] *= 2;
+                    $round--;
+
+                    continue;
+                }
+            }
+
+            $partial = $cut ? $partial : null;
             if ($reply['toolCalls'] === [] || ! $offered || $last) {
                 break;
             }
@@ -119,12 +145,15 @@ class ChatService
             }
         }
 
-        $answer = trim($reply['content']);
+        $answer = trim($reply['content'] !== '' ? $reply['content'] : ($partial['content'] ?? ''));
 
         if ($answer === '') {
             throw new InvalidArgumentException($reply['finish'] === 'length'
                 ? 'The model ran out of room before answering. Try a narrower question.'
                 : 'The model sent an empty answer. Try again.');
+        }
+        if ($cut) {
+            $answer .= "\n\n" . self::CUT_OFF;
         }
 
         return ['answer' => $answer, 'model' => $reply['model'], 'tools' => $used] + $usage;

@@ -107,4 +107,36 @@ final class ChatServiceTest extends CIUnitTestCase
         $this->assertSame('Hit rate 76%', $race['text']);
         $this->assertSame('/analysis', $race['url']);
     }
+
+    public function testACutOffAnswerIsAskedAgainWithMoreRoom(): void
+    {
+        if (ChatService::unavailableReason() !== null) {
+            $this->markTestSkipped('The chat is not set up here.');
+        }
+        $room = [];
+        $ask  = function (string ...$finishes) use (&$room): string {
+            $room = [];
+            $ai   = $this->createStub(\App\Libraries\OpenRouterService::class);
+            $ai->method('chat')->willReturnCallback(static function ($feature, $messages, $options) use (&$room, $finishes) {
+                $finish = $finishes[count($room)] ?? end($finishes);
+                $room[] = $options['max_tokens'];
+                if ($finish === 'timeout') {
+                    throw new RuntimeException('No answer in time');
+                }
+
+                return ['content' => $finish === 'stop' ? 'Whole answer' : 'Half an', 'toolCalls' => [], 'finish' => $finish, 'reasoning' => '', 'model' => 'fake', 'usage' => [], 'id' => ''];
+            });
+
+            return (new ChatService($ai))->ask($this->createStub(\App\Libraries\ChatTools::class), [], [], 'Hello', null)['answer'];
+        };
+
+        $max = config('Ai')->chatMaxTokens;
+        $this->assertSame('Whole answer', $ask('stop'));
+        $this->assertSame([$max], $room);
+        $this->assertSame('Whole answer', $ask('length', 'stop'));
+        $this->assertSame([$max, $max * 2], $room);
+        $this->assertSame("Half an\n\n" . ChatService::CUT_OFF, $ask('length')); // never finishes: says so
+        $this->assertSame([$max, $max * 2, $max * 4], $room);
+        $this->assertSame("Half an\n\n" . ChatService::CUT_OFF, $ask('length', 'timeout')); // the half answer is not lost
+    }
 }

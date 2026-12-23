@@ -220,7 +220,7 @@ class Ai extends BaseConfig
     public int $checklistReviewChars = 300000;
 
     /** Output allowance for one chat answer (see $raceAnalysisMaxTokens). */
-    public int $chatMaxTokens = 4000;
+    public int $chatMaxTokens = 8000;
 
     /** Earlier chat messages (questions and answers) sent with each question. */
     public int $chatHistory = 10;
