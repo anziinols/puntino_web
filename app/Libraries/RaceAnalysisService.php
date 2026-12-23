@@ -213,6 +213,18 @@ class RaceAnalysisService
                 . ' or the speed map, and a trait about as common in winners as in the field is no reason to move a runner.']]);
         }
 
+        // Patterns that beat the odds over many races (PatternStats). Usually none: then nothing is added
+        try {
+            $patterns = PatternStats::promptBlock((string) ($race['discipline'] ?? ''));
+        } catch (\Throwable $e) {
+            log_message('error', 'AI race analysis: patterns failed: {msg}', ['msg' => $e->getMessage()]);
+            $patterns = '';
+        }
+        if ($patterns !== '') {
+            array_splice($userParts, count($userParts) - 1, 0, [['type' => 'text', 'text' => "Proven patterns: over all past races of this type these runners won clearly more or less often than their odds said.\n"
+                . $patterns . "\nWhere a runner's \"measured\" points match one, a small adjustment in that direction is justified; name the pattern in the reason."]]);
+        }
+
         // Case notes: the reviews of the past races most like this one, with their single-race lessons (weaker evidence)
         $cases = (new PastCases())->forRace($race, $raceId);
         if ($cases['text'] !== '') {
@@ -259,7 +271,7 @@ class RaceAnalysisService
             'race'        => (string) ($race['title'] ?? ''),
             'discipline'  => (string) ($race['discipline'] ?? ''),
             'meeting'     => (string) ($race['meeting'] ?? ''),
-            'preRace'     => $this->preRace($race, $rating),
+            'preRace'     => MeasuredPoints::addTopics($this->preRace($race, $rating), $measured),
             'guidelineId' => $guidelineId,
             'caseIds'     => $cases['ids'],
         ];

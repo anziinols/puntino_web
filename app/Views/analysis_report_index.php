@@ -2,8 +2,9 @@
 
 use App\Libraries\AnalysisStats;
 use App\Libraries\HitRule;
+use App\Libraries\PatternStats;
 
-/** @var array $filters @var array $models @var array $stats @var int $pending */
+/** @var array $filters @var array $models @var array $stats @var int $pending @var array $patterns */
 
 // Display helpers (formatting only)
 $pct  = static fn ($v, int $dp = 0) => $v === null ? '—' : number_format((float) $v, $dp) . '%';
@@ -199,6 +200,74 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <li><b>Value bets:</b> <?= $mk['bets']['value']['bets'] ?>, return <?= $return($mk['bets']['value']) ?>.</li>
             <?php endif; ?>
         </ul>
+        <?php endif; ?>
+    </section>
+
+    <?php /* ---------- Measured patterns and timing (PatternStats) ---------- */
+    $typeName = static fn (string $t) => $t === '' ? 'All types' : $disc($t);
+    $proven   = array_filter($patterns['patterns'], static fn ($p) => $p['verdict'] === 'proven'); ?>
+    <section class="an-card" id="patterns">
+        <h2 class="an-h">Do the pre-jump figures point to the winner?</h2>
+        <p class="an-sub">Each advantage and risk known before the jump, counted over <?= $patterns['races'] ?> races: how often those runners won, and how often their odds said they would.
+            The odds already know most of it, so only a clear gap is worth using.
+            <b>Proven</b> = at least <?= PatternStats::MIN_RUNNERS ?> runners, a gap too big for luck, and the same in the earlier and the later races. Only proven patterns are given to the AI.</p>
+        <?php if ($patterns['unmeasured']): ?>
+            <form method="post" action="<?= site_url('analysis/patterns') ?>" data-no-ajax class="an-sub">
+                <?= csrf_field() ?>
+                <?= $patterns['unmeasured'] ?> past race<?= $patterns['unmeasured'] === 1 ? ' is' : 's are' ?> not counted yet. The feed only keeps races for about two weeks.
+                <button class="btn-ghost">Measure past races</button> <span class="muted-cell">No AI cost.</span>
+            </form>
+        <?php endif; ?>
+        <?php if (! $patterns['patterns']): ?>
+            <p class="muted-cell">No measured race in this view yet.</p>
+        <?php else: ?>
+            <p><b><?= $proven ? count($proven) . ' proven pattern' . (count($proven) === 1 ? '' : 's') . '.' : 'No pattern is proven yet, so the AI is given none.' ?></b></p>
+            <div class="table-wrap"><table class="table an-group an-stack">
+                <thead><tr><th>Known before the jump</th><th>Type</th><th class="num">Runners</th><th class="num">Won</th><th class="num">Odds said</th>
+                    <th class="num" title="Won minus what the odds expected, in percentage points">Gap</th><th>Verdict</th></tr></thead>
+                <tbody>
+                <?php foreach (array_filter($patterns['patterns'], static fn ($p) => $p['type'] === $filters['discipline'] || $p['verdict'] === 'proven') as $p): $gap = $p['rate'] - $p['expectedRate']; ?>
+                    <tr>
+                        <th scope="row" class="an-name"><?= esc($p['label']) ?></th>
+                        <td data-label="Type"><?= esc($typeName($p['type'])) ?></td>
+                        <td class="num" data-label="Runners"><?= $p['runners'] ?></td>
+                        <td class="num" data-label="Won"><?= $pct($p['rate'], 1) ?></td>
+                        <td class="num" data-label="Odds said"><?= $pct($p['expectedRate'], 1) ?></td>
+                        <td class="num" data-label="Gap"><?= ($gap >= 0 ? '+' : '−') . number_format(abs($gap), 1) ?></td>
+                        <td data-label="Verdict"><?= ['proven' => '<span class="badge badge-success">Proven</span>', 'few' => '<span class="muted-cell">Too few runners</span>'][$p['verdict']] ?? '<span class="muted-cell">Could be luck</span>' ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+        <?php endif; ?>
+
+        <?php if ($patterns['timing']): ?>
+            <h3 class="insights-sub">Is it better to analyse close to the jump?</h3>
+            <div class="table-wrap"><table class="table an-group an-stack">
+                <thead><tr><th>Analysed before the start</th><th>Type</th><th class="num">Races</th><th class="num">Hits</th><th>Hit rate</th><th class="num" title="The chance the odds gave the same two picks">Odds said</th></tr></thead>
+                <tbody>
+                <?php foreach ($patterns['timing'] as $t): ?>
+                    <tr>
+                        <th scope="row" class="an-name"><?= esc($t['label']) ?></th>
+                        <td data-label="Type"><?= esc($typeName($t['type'])) ?></td>
+                        <td class="num" data-label="Races"><?= $t['races'] ?></td>
+                        <td class="num" data-label="Hits"><?= $t['hits'] ?></td>
+                        <td data-label="Hit rate"><?= $bar($t['rate']) ?></td>
+                        <td class="num" data-label="Odds said"><?= $pct($t['expectedRate'], 1) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+            <?php if ($tt = $patterns['timingTest']): ?>
+                <p class="an-sub">0-5 minutes against 6-15 minutes: <?= ($tt['raw'] >= 0 ? '+' : '−') . abs($tt['raw']) ?> points in hit rate, and
+                    <?= ($tt['diff'] >= 0 ? '+' : '−') . abs($tt['diff']) ?> once the difficulty of the races is taken out.
+                    <b><?php $better = $tt['diff'] > 0 ? 'Analysing close to the jump' : 'Analysing earlier';
+                    echo $tt['clear'] ? "{$better} is better." : ($tt['hint'] ? "{$better} looks promising, but it is not proven." : 'That can easily be luck.'); ?></b></p>
+            <?php endif; ?>
+            <?php if (($sr = $patterns['sameRaces'])['races']): ?>
+                <p class="an-sub"><b>What waiting is worth:</b> in the <?= $sr['races'] ?> races analysed 6 or more minutes before the start, the two shortest prices had the winner
+                    <?= $sr['then'] ?> times (<?= $pct($rate($sr['then'], $sr['races'])) ?>) then, and <?= $sr['final'] ?> times (<?= $pct($rate($sr['final'], $sr['races'])) ?>) at the final prices.</p>
+            <?php endif; ?>
         <?php endif; ?>
     </section>
 

@@ -3,6 +3,8 @@
 namespace App\Controllers;
 
 use App\Libraries\AnalysisStats;
+use App\Libraries\BackgroundSpark;
+use App\Libraries\PatternStats;
 use App\Libraries\RaceOutcomeService;
 use App\Models\AuditLogModel;
 use App\Models\RaceAnalysisModel;
@@ -12,6 +14,7 @@ use App\Models\RaceAnalysisModel;
  * An analysis is a hit when the winner is its pick 1 or pick 2 (HitRule).
  * GET analysis            the report (filters in the query string)
  * POST analysis/settle    check pending races for results, a few at a time (JSON; optional races: only these race ids)
+ * POST analysis/patterns  measure the past races for the pattern count, in the background (no AI cost)
  * POST analysis/delete    permanently delete the user's own saved analyses (JSON: ids)
  */
 class Analysis extends BaseController
@@ -23,10 +26,13 @@ class Analysis extends BaseController
         $models  = $model->modelsFor($userId);
         $filters = $this->filters(fn (string $k) => $this->request->getGet($k), $models);
 
+        $rows    = $model->settledFor($userId, $filters);
+
         return view('analysis_report_index', [
             'filters'  => $filters,
             'models'   => $models,
-            'stats'    => (new AnalysisStats())->build($model->settledFor($userId, $filters)),
+            'stats'    => (new AnalysisStats())->build($rows),
+            'patterns' => PatternStats::build($rows),
             'pending'  => $model->countPendingFor($userId),
         ]);
     }
@@ -49,6 +55,26 @@ class Analysis extends BaseController
         }
 
         return $this->reply(200, (new RaceOutcomeService())->settlePending($userId));
+    }
+
+    /** Starts spark patterns:build, which reads the past races from the feed again (a few seconds each). */
+    public function patterns()
+    {
+        if (cache('patterns_build_lock') || $this->throttled('analysis-patterns', 3)) {
+            return redirect()->to(site_url('analysis') . '#patterns')->with('error', 'The past races are already being measured. Come back in a few minutes.');
+        }
+
+        try {
+            cache()->save('patterns_build_lock', time(), 1200);
+            BackgroundSpark::start('patterns:build');
+        } catch (\Throwable $e) {
+            cache()->delete('patterns_build_lock');
+            log_message('error', 'Pattern build could not start: {msg}', ['msg' => $e->getMessage()]);
+
+            return redirect()->to(site_url('analysis') . '#patterns')->with('error', 'The past races could not be measured: the background task did not start.');
+        }
+
+        return redirect()->to(site_url('analysis') . '#patterns')->with('success', 'Measuring the past races in the background. Reload this page in a few minutes to see the result.');
     }
 
     public function delete()

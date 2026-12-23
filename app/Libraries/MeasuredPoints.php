@@ -191,6 +191,24 @@ class MeasuredPoints
     }
 
     /**
+     * A saved pre-race snapshot (race_analyses.pre_race) with each runner's measured topics added: "up" = its advantages,
+     * "dn" = its risks. PatternStats counts them over many races.
+     */
+    public static function addTopics(array $preRace, array $measured): array
+    {
+        foreach ($preRace['runners'] ?? [] as $i => $r) {
+            foreach (['up' => 'advantages', 'dn' => 'risks'] as $key => $side) {
+                $topics = array_keys($measured[(string) ($r['n'] ?? '')][$side] ?? []);
+                if ($topics !== []) {
+                    $preRace['runners'][$i][$key] = $topics;
+                }
+            }
+        }
+
+        return ['measured' => true] + $preRace;
+    }
+
+    /**
      * The analysis with only measurable advantages and risks on its tips: the AI's points with a figure from the data,
      * then the measured ones about something else, up to MAX a side.
      *

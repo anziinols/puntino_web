@@ -24,6 +24,7 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('analysis', 'Analysis::index');
     $routes->post('analysis/settle', 'Analysis::settle');
     $routes->post('analysis/delete', 'Analysis::delete');
+    $routes->post('analysis/patterns', 'Analysis::patterns');
     $routes->get('winner-profiles', 'WinnerProfiles::index');
     $routes->get('checklist', 'Checklist::index');
     $routes->post('checklist/score', 'Checklist::score');

@@ -95,7 +95,7 @@ class RaceAnalysisModel extends Model
      */
     public function settledFor(string $userId, array $f = []): array
     {
-        $q = $this->select('id, source, race_id, race_date, race_title, discipline, meeting, model, case_ids, analysis, pre_race, outcome, review')
+        $q = $this->select('id, source, race_id, race_date, race_title, discipline, meeting, model, case_ids, analysis, pre_race, minutes_to_jump, outcome, review')
             ->where('user_id', $userId)
             ->where('settled_at IS NOT NULL');
 
@@ -106,6 +106,14 @@ class RaceAnalysisModel extends Model
         }
 
         return $q->orderBy('race_date', 'DESC')->orderBy('generated_at', 'DESC')->findAll();
+    }
+
+    /** Settled analyses with a pre-race snapshot that PatternStats cannot use yet: the runners' measured points are missing. */
+    public function unmeasured(): array
+    {
+        return $this->select('id, race_id, race_date, pre_race')->where('source', 'ladbrokes')->where('settled_at IS NOT NULL')
+            ->like('outcome', '"status":"resulted"')->where('pre_race IS NOT NULL')->notLike('pre_race', '"measured":true')
+            ->orderBy('race_date', 'ASC')->findAll(); // oldest first: the feed drops old races
     }
 
     /** @return list<string> AI models the user has saved analyses from */
