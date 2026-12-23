@@ -5,7 +5,7 @@ namespace App\Models;
 use App\Shared\Traits\HasUlid;
 use CodeIgniter\Model;
 
-/** Checklist scorings of races (ChecklistService): one row per race and checklist version. */
+/** Checklist scorings of races (ChecklistService): one row per run, so a race scored again keeps its earlier scorings. */
 class ChecklistScoreModel extends Model
 {
     use HasUlid;
@@ -17,32 +17,37 @@ class ChecklistScoreModel extends Model
         'applied', 'scores', 'totals', 'market', 'positions', 'after_start', 'model', 'tokens', 'cost', 'created_by'];
     protected $useTimestamps = true;
 
-    /** The race's scoring under exactly this version, or null. */
-    public function findOne(string $source, string $raceId, string $versionId): ?array
+    /** Every scoring of a race, oldest first (run 1, run 2 …), with who ran it. */
+    public function runs(string $source, string $raceId): array
     {
-        return $this->where(['source' => $source, 'race_id' => $raceId, 'version_id' => $versionId])->first();
+        return $this->select('checklist_scores.*, users.name AS created_by_name, users.username AS created_by_username')
+            ->join('users', 'users.id = checklist_scores.created_by', 'left')
+            ->where(['source' => $source, 'race_id' => $raceId])
+            ->orderBy('checklist_scores.id', 'ASC')
+            ->findAll();
     }
 
-    /** The race's scoring under this version, or else its newest scoring under any version. */
-    public function forRace(string $source, string $raceId, ?string $versionId): ?array
+    /** Races scored, however many times each. */
+    public function countRaces(): int
     {
-        if ($versionId !== null) {
-            $row = $this->where(['source' => $source, 'race_id' => $raceId, 'version_id' => $versionId])->first();
-            if ($row !== null) {
-                return $row;
-            }
-        }
-
-        return $this->where(['source' => $source, 'race_id' => $raceId])->orderBy('id', 'DESC')->first();
+        return (int) ($this->select('COUNT(DISTINCT race_id) AS n')->first()['n'] ?? 0);
     }
 
-    /** Scorings whose result is not known yet, of races that started at least $minutes ago (oldest first). */
+    /** Scored races whose result is not known yet and that started at least $minutes ago, each once (oldest first). */
     public function awaitingResult(int $minutes, int $limit): array
     {
-        return $this->where('positions', null)
+        return $this->select('race_id, MIN(race_start) AS race_start')
+            ->where('positions', null)
             ->where('race_start <', gmdate('Y-m-d H:i:s', time() - $minutes * 60))
+            ->groupBy('race_id')
             ->orderBy('race_start', 'ASC')
             ->findAll($limit);
+    }
+
+    /** Stores the finishing positions (JSON) with every scoring of the race that has none yet. */
+    public function saveResult(string $raceId, string $positions): void
+    {
+        $this->where('race_id', $raceId)->where('positions', null)->set(['positions' => $positions])->update();
     }
 
     /** Scorings with a known result, newest first. */

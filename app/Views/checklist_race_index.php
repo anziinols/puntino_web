@@ -90,14 +90,15 @@ $topPoints = $saved && $saved['totals'] ? max(array_column($saved['totals'], 'po
                         <?= csrf_field() ?>
                         <input type="hidden" name="race" value="<?= esc($raceId, 'attr') ?>">
                         <input type="hidden" name="type" value="<?= esc($type, 'attr') ?>">
-                        <button type="submit" class="btn-gold btn-inline"><?= $saved && $saved['version']['current'] ? 'Score again' : 'Score checklist' ?></button>
+                        <button type="submit" class="btn-gold btn-inline"><?= $saved ? 'Score again' : 'Score checklist' ?></button>
                     </form>
                 <?php endif; ?>
                 <?php if ($saved): ?>
                     <span class="muted-cell">
-                        Scored <time data-utc="<?= esc($utc($saved['scoredAt']), 'attr') ?>"><?= esc($saved['scoredAt']) ?></time> · <?= esc($saved['model']) ?>
+                        <b>Run <?= (int) $saved['run'] ?> of <?= count($saved['runs']) ?></b> · saved <time data-utc="<?= esc($utc($saved['scoredAt']), 'attr') ?>"><?= esc($saved['scoredAt']) ?></time> · <?= esc($saved['model']) ?>
                         <?= $saved['cost'] !== null ? ' · $' . esc(number_format($saved['cost'], 4)) : '' ?>
-                        <?= $saved['version']['current'] ? '' : ' · <span class="badge badge-pending">older checklist version</span>' ?>
+                        · checklist v<?= (int) $saved['checklist'] ?>
+                        <?= $saved['version']['current'] ? '' : '<span class="badge badge-pending">older checklist version</span>' ?>
                         <?= $saved['afterStart'] ? ' · scored after the start' : '' ?>
                     </span>
                 <?php endif; ?>
@@ -156,7 +157,32 @@ $topPoints = $saved && $saved['totals'] ? max(array_column($saved['totals'], 'po
 
         <?php if ($saved): ?>
             <section class="an-card">
-                <h2 class="an-h">Checklist used for this race</h2>
+                <h2 class="an-h">Saved scorings of this race</h2>
+                <div class="table-wrap"><table class="table">
+                    <thead><tr><th>Run</th><th>Saved</th><th>By</th><th>Checklist</th><th>Model</th><th>Top runner</th><th>Result</th><th class="num">Cost</th><th></th></tr></thead>
+                    <tbody>
+                    <?php $names = array_column($race['runners'] ?? [], 'name', 'number'); ?>
+                    <?php foreach ($saved['runs'] as $run): ?>
+                        <?php $shown = $run['number'] === $saved['run']; ?>
+                        <tr>
+                            <td><b><?= (int) $run['number'] ?></b></td>
+                            <td><time data-utc="<?= esc($utc($run['scoredAt']), 'attr') ?>"><?= esc($run['scoredAt']) ?></time><?= $run['afterStart'] ? ' <span class="muted-cell">after the start</span>' : '' ?></td>
+                            <td><?= esc($run['by'] ?: '—') ?></td>
+                            <td>v<?= (int) $run['checklist'] ?></td>
+                            <td class="mono"><?= esc($run['model']) ?></td>
+                            <td><?= $run['top'] ? esc(implode(', ', array_map(static fn ($n) => trim("#{$n} " . ($names[$n] ?? '')), $run['top']))) . ' <span class="muted-cell">(' . (int) $run['points'] . ' pts)</span>' : '—' ?></td>
+                            <td><?= $run['won'] === null ? '—' : ($run['won'] ? '<span class="badge badge-success">won</span>' : '<span class="badge badge-error">lost</span>') ?></td>
+                            <td class="num"><?= $run['cost'] !== null ? '$' . esc(number_format($run['cost'], 4)) : '—' ?></td>
+                            <td><?php if ($shown): ?><span class="muted-cell">shown</span><?php else: ?><a class="link" href="<?= esc($url(['type' => $type, 'race' => $raceId, 'run' => $run['id']]), 'attr') ?>">View</a><?php endif; ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table></div>
+                <p class="an-sub">Every scoring is saved as a new run and none is replaced. In the overall figures a race counts once: its newest run made before the start.</p>
+            </section>
+
+            <section class="an-card">
+                <h2 class="an-h">Checklist used for this run</h2>
                 <ol class="cl-key">
                     <?php foreach ($saved['items'] as $item): ?>
                         <li>

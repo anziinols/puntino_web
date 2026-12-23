@@ -11,8 +11,9 @@ use Throwable;
 
 /**
  * Racing → Checklist: the conditional checklist experiment, on a page of its own so it can be assessed apart from
- * the form guide and the AI analysis. GET checklist?type=&race= lists the coming races and shows one race's
- * scoring; POST checklist/score scores a race against the current checklist.
+ * the form guide and the AI analysis. GET checklist?type=&race=&run= lists the coming races and shows one race's
+ * scoring (run = one of its saved runs, default the newest); POST checklist/score scores a race against the current
+ * checklist and saves it as a new run.
  */
 class Checklist extends BaseController
 {
@@ -50,7 +51,7 @@ class Checklist extends BaseController
                 $error = 'The race could not be loaded: ' . $e->getMessage();
             }
             try {
-                $saved = $service->saved($raceId);
+                $saved = $service->saved($raceId, (string) $this->request->getGet('run'));
             } catch (Throwable $e) {
                 log_message('error', 'Checklist scoring could not be read: {msg}', ['msg' => $e->getMessage()]);
             }
@@ -99,10 +100,10 @@ class Checklist extends BaseController
             return redirect()->to($back)->with('error', $message);
         }
 
-        $audit->record('ai_checklist', true, 'Checklist scoring: ' . count($saved['items']) . " items · {$saved['model']}, {$saved['tokens']} tokens"
+        $audit->record('ai_checklist', true, "Checklist scoring saved as run {$saved['run']}: " . count($saved['items']) . " items · {$saved['model']}, {$saved['tokens']} tokens"
             . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.', $raceId);
 
-        return redirect()->to($back)->with('success', 'Runners scored against ' . count($saved['items']) . ' checklist items.');
+        return redirect()->to($back)->with('success', 'Runners scored against ' . count($saved['items']) . ' checklist items. Saved as run ' . $saved['run'] . '.');
     }
 
     private function type(string $type): string

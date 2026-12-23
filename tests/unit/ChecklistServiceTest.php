@@ -157,13 +157,15 @@ final class ChecklistServiceTest extends CIUnitTestCase
 
         $saved  = null;
         $scores = $this->createMock(ChecklistScoreModel::class);
-        $scores->method('findOne')->willReturn(null);
         $scores->expects($this->once())->method('insert')->willReturnCallback(static function ($row) use (&$saved) {
             $saved = $row + ['id' => 'S1', 'created_at' => '2026-12-22 01:00:00', 'updated_at' => null];
 
             return 'S1';
         });
-        $scores->method('forRace')->willReturnCallback(static function () use (&$saved) { return $saved; });
+        $scores->expects($this->never())->method('update'); // earlier runs are never touched
+        $earlier = ['id' => 'S0', 'version_id' => 'V1', 'applied' => '["CL1"]', 'facts' => '{}', 'scores' => '[]', 'market' => null, 'model' => 'old', 'tokens' => 1, 'cost' => null,
+            'totals' => '{"1":{"points":1,"max":2,"rank":2},"2":{"points":2,"max":2,"rank":1}}', 'positions' => '{"2":1,"1":2}', 'after_start' => 0, 'created_at' => '2026-12-21 01:00:00'];
+        $scores->method('runs')->willReturnCallback(static function () use (&$saved, $earlier) { return array_values(array_filter([$earlier, $saved])); });
 
         $service = new class ($ai, $this->features(), $versions, $scores, $feeds) extends ChecklistService {
             public function unavailableReason(): ?string
@@ -183,6 +185,13 @@ final class ChecklistServiceTest extends CIUnitTestCase
         $this->assertArrayNotHasKey('3', $out['totals']);
         $this->assertSame(20, $out['tokens']);
         $this->assertNull(json_decode($saved['positions'] ?? 'null'));
+
+        // Saved as run 2; run 1 is still there and can be opened. An unknown run shows the newest
+        $this->assertSame([2, [2, 1]], [$out['run'], array_column($out['runs'], 'number')]);
+        $this->assertSame([['2'], 2, true], [$out['runs'][1]['top'], $out['runs'][1]['points'], $out['runs'][1]['won']]);
+        $this->assertNull($out['runs'][0]['won']);
+        $this->assertSame([1, 'old'], [$service->saved('race-1', 'S0')['run'], $service->saved('race-1', 'S0')['model']]);
+        $this->assertSame(2, $service->saved('race-1', 'another-race')['run']);
     }
 
     public function testMeasureComparesLevelsWithWhatTheMarketExpected(): void
@@ -192,7 +201,8 @@ final class ChecklistServiceTest extends CIUnitTestCase
         $service = new ChecklistService($this->createStub(OpenRouterService::class), $this->features(), $versions,
             $this->createStub(ChecklistScoreModel::class), $this->createStub(RacingFeeds::class));
 
-        $row = static fn (string $winner, array $points, array $market) => [
+        $row = static fn (string $race, string $id, int $after, string $winner, array $points, array $market) => [
+            'race_id'    => $race, 'id' => $id, 'after_start' => $after,
             'version_id' => 'V1',
             'positions'  => json_encode([$winner => 1]),
             'market'     => json_encode($market),
@@ -201,8 +211,10 @@ final class ChecklistServiceTest extends CIUnitTestCase
         ];
 
         $m = $service->measure([
-            $row('1', [1 => 2, 2 => 0], [1 => 40.0, 2 => 60.0]), // top scorer won, favourite lost
-            $row('2', [1 => 2, 2 => 0], [1 => 50.0, 2 => 50.0]), // joint favourites: #2 counts as a favourite win
+            $row('A', '3', 1, '1', [1 => 0, 2 => 2], [1 => 90.0, 2 => 10.0]), // run after the start: not counted
+            $row('A', '1', 0, '1', [1 => 0, 2 => 2], [1 => 90.0, 2 => 10.0]), // earlier run: not counted
+            $row('A', '2', 0, '1', [1 => 2, 2 => 0], [1 => 40.0, 2 => 60.0]), // top scorer won, favourite lost
+            $row('B', '4', 0, '2', [1 => 2, 2 => 0], [1 => 50.0, 2 => 50.0]), // joint favourites: #2 counts as a favourite win
         ]);
 
         $this->assertSame(2, $m['races']);
@@ -294,5 +306,23 @@ final class ChecklistServiceTest extends CIUnitTestCase
         $this->assertStringContainsString('Based on: won 34 &lt;b&gt;vs&lt;/b&gt; 39', $html);
         $this->assertStringContainsString('if track is soft or heavy', $html);
         $this->assertStringContainsString('name="model" value="fake&#x2F;model"', $html);
+    }
+
+    public function testPageListsEveryRunOfTheRace(): void
+    {
+        helper(['form', 'url']);
+        $run  = ['scoredAt' => '2026-12-23 00:00:00', 'by' => 'Ann', 'checklist' => 1, 'model' => 'fake', 'cost' => 0.01, 'afterStart' => false, 'top' => ['1'], 'points' => 2, 'won' => null];
+        $html = view('checklist_race_index', [
+            'type' => 'T', 'races' => [], 'raceId' => 'race-1', 'reason' => null, 'measure' => null, 'feedError' => null, 'isAdmin' => false,
+            'race'  => ['title' => 'R1', 'meeting' => 'Randwick', 'runners' => [['number' => 1, 'name' => 'Alpha', 'odds' => 2.0]]],
+            'saved' => ['run' => 2, 'checklist' => 1, 'runs' => [['id' => 'S2', 'number' => 2] + $run, ['id' => 'S1', 'number' => 1, 'won' => true] + $run],
+                'items' => [], 'skipped' => [], 'facts' => [], 'scores' => [], 'totals' => ['1' => ['points' => 2, 'max' => 2, 'rank' => 1]], 'market' => [],
+                'model' => 'fake', 'cost' => 0.01, 'scoredAt' => '2026-12-23 00:00:00', 'afterStart' => false, 'version' => ['current' => true]],
+        ]);
+
+        $this->assertStringContainsString('Run 2 of 2', $html);
+        $this->assertStringContainsString('#1 Alpha', $html);
+        $this->assertMatchesRegularExpression('/run(=|&#x3D;)S1/', $html);          // the other run can be opened
+        $this->assertDoesNotMatchRegularExpression('/run(=|&#x3D;)S2/', $html);     // this one is shown already
     }
 }

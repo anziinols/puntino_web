@@ -344,18 +344,55 @@ class ChecklistService
 
     // ---------------- Scoring ----------------
 
-    /** The race's saved scoring for the page (current version first), or null. */
-    public function saved(string $raceId): ?array
+    /**
+     * One saved scoring of the race for the page: run $runId, or the newest when it is '' or not one of this race's.
+     * 'runs' lists every scoring of the race, newest first. Null when the race has not been scored.
+     */
+    public function saved(string $raceId, string $runId = ''): ?array
     {
-        $current = $this->current();
-        $row     = $this->scores->forRace(self::SOURCE, $raceId, $current['id'] ?? null);
+        $rows = $this->scores->runs(self::SOURCE, $raceId);
+        if ($rows === []) {
+            return null;
+        }
 
-        return $row === null ? null : $this->present($row, $current);
+        $current = $this->current();
+        $numbers = array_flip(array_column($this->versions->allItems(), 'id'));
+        $runs    = [];
+        foreach ($rows as $i => $row) {
+            $runs[] = self::runSummary($row, $i + 1, ($numbers[$row['version_id']] ?? 0) + 1);
+        }
+        $at = array_search($runId, array_column($rows, 'id'), true);
+        $at = $at === false ? count($rows) - 1 : $at;
+
+        return ['run' => $at + 1, 'runs' => array_reverse($runs), 'checklist' => $runs[$at]['checklist']] + $this->present($rows[$at], $current);
+    }
+
+    /** One line of the run list: when, by whom, with which checklist and model, the top runner(s) and whether one won. */
+    private static function runSummary(array $row, int $number, int $checklist): array
+    {
+        $totals    = json_decode((string) $row['totals'], true) ?: [];
+        $positions = json_decode((string) $row['positions'], true) ?: [];
+        $best      = $totals === [] ? 0 : max(array_column($totals, 'points'));
+        $top       = $best > 0 ? array_map('strval', array_keys(array_filter($totals, static fn ($t) => $t['points'] === $best))) : [];
+
+        return [
+            'id'         => $row['id'],
+            'number'     => $number,
+            'scoredAt'   => (string) $row['created_at'],
+            'by'         => (string) (($row['created_by_name'] ?? '') ?: ($row['created_by_username'] ?? '')),
+            'checklist'  => $checklist,
+            'model'      => (string) $row['model'],
+            'cost'       => $row['cost'] !== null ? (float) $row['cost'] : null,
+            'afterStart' => (bool) $row['after_start'],
+            'top'        => $top,
+            'points'     => $best,
+            'won'        => $positions === [] || $top === [] ? null : array_filter($top, static fn ($n) => (int) ($positions[$n] ?? 0) === 1) !== [],
+        ];
     }
 
     /**
-     * Scores every runner of a race against the current checklist and saves it, replacing an earlier scoring of the
-     * race under the same version. Returns the saved scoring as saved() does.
+     * Scores every runner of a race against the current checklist and saves it as a new run; earlier runs are kept.
+     * Returns the new run as saved() does.
      */
     public function score(string $raceId, ?string $userId): array
     {
@@ -428,12 +465,7 @@ class ChecklistService
             'created_by'  => $userId ?: null,
         ];
 
-        $old = $this->scores->findOne(self::SOURCE, $raceId, $checklist['id']);
-        if ($old !== null) {
-            $this->scores->update($old['id'], $row);
-        } else {
-            $this->scores->insert($row);
-        }
+        $this->scores->insert($row);
 
         return $this->saved($raceId);
     }
@@ -556,7 +588,7 @@ class ChecklistService
             'model'     => (string) $row['model'],
             'tokens'    => (int) $row['tokens'],
             'cost'      => $row['cost'] !== null ? (float) $row['cost'] : null,
-            'scoredAt'  => (string) ($row['updated_at'] ?? $row['created_at']),
+            'scoredAt'  => (string) $row['created_at'],
             'afterStart' => (bool) $row['after_start'],
             'version'   => ['id' => $row['version_id'], 'created_at' => $version['created_at'] ?? null, 'current' => $row['version_id'] === ($current['id'] ?? null)],
         ];
@@ -588,10 +620,10 @@ class ChecklistService
                 }
             }
             if ($positions !== [] && in_array(1, $positions, true)) {
-                $this->scores->update($row['id'], ['positions' => self::json($positions)]);
+                $this->scores->saveResult($row['race_id'], self::json($positions));
                 $done++;
             } elseif (strtotime($row['race_start'] . ' UTC') < time() - 3 * 86400) {
-                $this->scores->update($row['id'], ['positions' => '{}']); // no result to be had: stop asking
+                $this->scores->saveResult($row['race_id'], '{}'); // no result to be had: stop asking
             }
         }
 
@@ -602,13 +634,16 @@ class ChecklistService
      * How the checklist did over resulted races, worked out by the system. Per item (matched by question, so an item
      * keeps its record when its id changes): for each point level, runners scored, winners, and the winners the
      * market expected (the sum of their odds-implied chances). Overall: how often the top checklist runner won,
-     * against the favourite.
+     * against the favourite. A race scored several times counts once: its newest run made before the start, or else its
+     * newest run. Items only an earlier run asked about are counted from that run.
      *
      * @param list<array>|null $rows checklist_scores rows (default: the newest 500 resulted ones)
      */
     public function measure(?array $rows = null): array
     {
         $rows ??= $this->scores->resulted(500);
+        usort($rows, static fn ($a, $b) => [(int) $a['after_start'], $b['id']] <=> [(int) $b['after_start'], $a['id']]);
+        $seen = $asked = [];
         $items = [];
         $races = $topWon = $topRaces = $favWon = $favRaces = 0;
         $questions = [];
@@ -624,18 +659,21 @@ class ChecklistService
             if ($winners === []) {
                 continue;
             }
-            $races++;
+            $race   = $row['race_id'];
+            $first  = ! isset($seen[$race]); // the run that counts for the race as a whole
+            $seen[$race] = true;
+            $races += $first ? 1 : 0;
             $market = json_decode((string) $row['market'], true) ?: [];
             $totals = json_decode((string) $row['totals'], true) ?: [];
 
             // The checklist's top runner(s) and the favourite(s): a winner among joint tops counts as a win
-            if ($totals !== []) {
+            if ($first && $totals !== []) {
                 $best = max(array_column($totals, 'points'));
                 $top  = array_map('strval', array_keys(array_filter($totals, static fn ($t) => $t['points'] === $best)));
                 $topRaces++;
                 $topWon += array_intersect($top, $winners) !== [] ? 1 : 0;
             }
-            if ($market !== []) {
+            if ($first && $market !== []) {
                 $fav = array_map('strval', array_keys($market, max($market)));
                 $favRaces++;
                 $favWon += array_intersect($fav, $winners) !== [] ? 1 : 0;
@@ -644,6 +682,9 @@ class ChecklistService
             foreach (json_decode((string) $row['scores'], true) ?: [] as $s) {
                 $q   = $questions[$row['version_id']][$s['item']] ?? $s['item'];
                 $key = mb_strtolower($q);
+                if (($asked[$race][$key] ??= $row['id']) !== $row['id']) {
+                    continue; // a better run of this race already answered it
+                }
                 $items[$key] ??= ['question' => $q, 'ids' => [], 'levels' => []];
                 $items[$key]['ids'][$s['item']] = true;
                 $lv = &$items[$key]['levels'][$s['points']];
@@ -742,7 +783,7 @@ class ChecklistService
                 'current' => $this->current(),
                 'history' => $this->versions->history(10),
                 'measure' => $this->measure(),
-                'scored'  => $this->scores->countAllResults(),
+                'scored'  => $this->scores->countRaces(),
                 'evidence' => ($this->evidence ??= new ChecklistEvidence())->counts(),
             ];
         } catch (\Throwable $e) {

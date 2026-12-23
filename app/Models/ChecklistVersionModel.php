@@ -21,10 +21,10 @@ class ChecklistVersionModel extends Model
         return $this->orderBy('id', 'DESC')->first();
     }
 
-    /** Every version's id and items (for matching saved scores to their questions). */
+    /** Every version's id and items, oldest first (for matching saved scores to their questions, and numbering versions). */
     public function allItems(): array
     {
-        return $this->select('id, items')->findAll();
+        return $this->select('id, items')->orderBy('id', 'ASC')->findAll();
     }
 
     /** Newest first, with who saved each one. */
