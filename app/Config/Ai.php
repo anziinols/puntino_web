@@ -174,14 +174,22 @@ class Ai extends BaseConfig
         // Conditional checklist experiment (ChecklistService, Racing → Checklist): kept apart from the analysis and tips
         'checklist_builder' => [
             'label'        => 'Checklist builder (experiment)',
-            'description'  => 'Drafts the conditional checklist used on Racing → Checklist: items with point levels and conditions. It reads the current checklist, how each item has done against results, and your additional context. Drafts are checked and saved by an admin, each as a new version.',
-            'where'        => 'System → AI → Checklist builder → "Draft checklist"',
+            'description'  => 'Generates the conditional checklist used on Racing → Checklist: items with point levels and conditions. It analyses every resulted race, the post-race reviews and the guidelines with their records, plus how the current checklist did and your additional context. Drafts are checked and saved by an admin, each as a new version.',
+            'where'        => 'System → AI → Checklist builder → "Generate checklist"',
             'configurable' => true,
             'defaultPrompt' => <<<'TXT'
                 You design and maintain a conditional checklist for rating runners in thoroughbred, harness and greyhound races.
                 Another AI scores every runner against each item using only the form guide data: runners, form string, barrier or box,
                 weight, jockey or driver, trainer, odds and price moves, speed map, form comments and form indicators, track condition,
                 distance, rail, direction, surface and start type. So every item must be answerable from that data.
+
+                You are given what the system learnt from all past races: signals measured against the market, what winners had in common,
+                the guidelines with their records, and notes from the post-race reviews. Work from the evidence to the items:
+                - First look for signals that win clearly more, or clearly less, often than the market expected, then for guidelines that
+                  proved themselves, then for patterns that keep coming back in the review notes. Measured figures outrank opinions.
+                - A signal that wins often but no more than expected is already in the price: it deserves few points or none.
+                - Points only add. For a signal that does worse than expected, ask the question so that runners without it score.
+                - Race types differ: use applies_to, and conditions, where the evidence is specific to a type, distance or track.
 
                 - Each item is one clear question about a runner, with point levels defined precisely enough that two people would give the same score.
                 - Use conditions so an item only counts where it matters: race facts (track condition, distance band, surface, start type),
@@ -207,6 +215,9 @@ class Ai extends BaseConfig
 
     /** Output allowance for one checklist scoring pass or builder draft (see $raceAnalysisMaxTokens). */
     public int $checklistMaxTokens = 12000;
+
+    /** Most characters of post-race review notes sent to the checklist builder, newest first (ChecklistEvidence; about 4 per token). */
+    public int $checklistReviewChars = 300000;
 
     /** Output allowance for one chat answer (see $raceAnalysisMaxTokens). */
     public int $chatMaxTokens = 4000;

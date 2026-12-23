@@ -17,7 +17,8 @@ use RuntimeException;
  * The system adds the totals. Scorings are saved with the market and, once known, the result, so the builder
  * (feature checklist_builder) can see which items pick winners and draft the next version.
  *
- * Isolated on purpose: nothing here feeds the race analysis, tips, reviews or guidelines.
+ * Isolated on purpose: nothing here feeds the race analysis, tips, reviews or guidelines. The builder does read them
+ * (ChecklistEvidence), one way only.
  */
 class ChecklistService
 {
@@ -44,7 +45,8 @@ class ChecklistService
         Reply with ONE JSON object only — no prose, no code fences — in exactly this shape:
         {"items": [{"id": "CL1", "question": "one question about a runner", "applies_to": "all|T|H|G",
                     "levels": [{"points": 0, "label": "no evidence"}, {"points": 2, "label": "..."}],
-                    "when": {"track": ["soft", "heavy"]}}],
+                    "when": {"track": ["soft", "heavy"]},
+                    "basis": "the evidence for this item, with its figures"}],
          "summary": "1-3 sentences: what changed and why"}
         - id: CL1, CL2… Keep the id of an item you keep; give new items new ids. At most {max} items.
         - applies_to: all = every race, T = thoroughbred, H = harness, G = greyhound.
@@ -57,6 +59,8 @@ class ChecklistService
           "item" with "min": only for runners that scored at least "min" points on that item. It must be listed earlier
           and have no "item" condition of its own.
           An item whose race-fact condition cannot be checked (the race's fact is unknown) is skipped for that race.
+        - basis: at most 200 characters naming the measured signal, guideline or item result behind the item, quoting figures you
+          were given. Write "review notes only" when no figure supports it. Never make up a figure.
         - Every item must be answerable from the form guide data alone.
         TXT;
 
@@ -66,6 +70,7 @@ class ChecklistService
         private ?ChecklistVersionModel $versions = null,
         private ?ChecklistScoreModel $scores = null,
         private ?RacingFeeds $feeds = null,
+        private ?ChecklistEvidence $evidence = null, // made when a draft needs it
     ) {
         $this->ai       ??= service('openRouter');
         $this->features ??= new AiFeatureService();
@@ -195,8 +200,15 @@ class ChecklistService
                 continue;
             }
 
+            $basis = trim(is_scalar($item['basis'] ?? null) ? (string) $item['basis'] : '');
+            if (mb_strlen($basis) > 400) {
+                $fail("{$label}: the basis must be at most 400 characters.");
+                $basis = mb_substr($basis, 0, 399) . '…';
+            }
+
             $when = $this->normaliseWhen($item['when'] ?? null, $scope, $out, $label, $fail);
-            $out[$id] = ['id' => $id, 'question' => $question, 'applies_to' => $scope, 'levels' => array_values($levels)] + ($when !== [] ? ['when' => $when] : []);
+            $out[$id] = ['id' => $id, 'question' => $question, 'applies_to' => $scope, 'levels' => array_values($levels)]
+                + ($when !== [] ? ['when' => $when] : []) + ($basis !== '' ? ['basis' => $basis] : []);
 
             if (count($out) >= self::MAX_ITEMS) {
                 break;
@@ -672,14 +684,19 @@ class ChecklistService
     // ---------------- Builder ----------------
 
     /**
-     * A new checklist drafted by the builder AI from the current one, the measured results and the admin's additional
-     * context, for the admin to check and save. Saves nothing.
+     * A new checklist drafted by the builder AI from all race and guideline data (ChecklistEvidence), the current
+     * checklist with its measured results, and the admin's additional context, for the admin to check and save. Saves nothing.
      *
-     * @return array{text: string, summary: string, model: string}
+     * @return array{text: string, items: list<array>, summary: string, model: string, tokens: int, cost: ?float, used: array}
      */
     public function draft(): array
     {
+        if (! $this->features->settings(self::BUILDER)['enabled']) {
+            throw new RuntimeException('The Checklist builder is switched off. Turn it on in the settings below.');
+        }
+
         $this->collectResults(50);
+        $evidence = ($this->evidence ??= new ChecklistEvidence())->collect();
         $current  = $this->current();
         $settings = $this->features->settings(self::BUILDER);
         $format   = str_replace(['{max}', '{points}'], [(string) self::MAX_ITEMS, (string) self::MAX_POINTS], self::BUILDER_FORMAT);
@@ -688,8 +705,9 @@ class ChecklistService
         $data = $this->chat(self::BUILDER, [
             ['role' => 'system', 'content' => $settings['prompt'] . "\n\n" . $format],
             ['role' => 'user', 'content' => [
+                ...$evidence['parts'],
                 ['type' => 'text', 'text' => "Current checklist:\n" . ($current ? self::json($current['list']) : '(none yet: write a first one)')],
-                ['type' => 'text', 'text' => "Measured over resulted races (exact, worked out by the system). Per item and point level: runners scored, "
+                ['type' => 'text', 'text' => "How the current checklist's items did, over the races scored with it (exact, worked out by the system). Per item and point level: runners scored, "
                     . "how many won, and how many the market expected to win (the sum of their odds-implied chances). A level whose runners win clearly "
                     . "more often than expected picks winners the market misses; one that wins no more often adds nothing. Small samples move a lot.\n"
                     . self::json($this->measure())],
@@ -705,8 +723,12 @@ class ChecklistService
 
         return [
             'text'    => self::json($items),
+            'items'   => $items,
             'summary' => mb_substr(trim(is_scalar($data['summary'] ?? null) ? (string) $data['summary'] : ''), 0, 1000),
             'model'   => $usage['model'],
+            'tokens'  => $usage['tokens'],
+            'cost'    => $usage['cost'],
+            'used'    => $evidence['used'],
         ];
     }
 
@@ -721,6 +743,7 @@ class ChecklistService
                 'history' => $this->versions->history(10),
                 'measure' => $this->measure(),
                 'scored'  => $this->scores->countAllResults(),
+                'evidence' => ($this->evidence ??= new ChecklistEvidence())->counts(),
             ];
         } catch (\Throwable $e) {
             log_message('error', 'Checklist admin data failed: {msg}', ['msg' => $e->getMessage()]);

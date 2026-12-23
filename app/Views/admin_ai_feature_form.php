@@ -50,8 +50,9 @@
                 </p>
             <?php elseif ($key === \App\Libraries\ChecklistService::BUILDER): ?>
                 <p class="note">
-                    "Draft checklist" sends your prompt, the current checklist, how each item has done against race results (measured by the system)
-                    and your additional context to the model. It returns a complete checklist, which opens in the editor below: nothing changes until you save it.
+                    "Generate checklist" analyses all the race and guideline data. The system measures which signals won more or less often than the market
+                    expected over every resulted race, and how each guideline did; the model gets those figures, notes from the post-race reviews, the current
+                    checklist with its results, your prompt and your additional context. It returns a complete checklist to check below: nothing changes until you save it.
                     Each save is a new version. The checklist is scored on <a class="link" href="<?= site_url('checklist') ?>">Racing → Checklist</a> by
                     <a class="link" href="<?= site_url('admin/ai/features/' . \App\Libraries\ChecklistService::SCORING) ?>">Checklist scoring</a>.
                 </p>

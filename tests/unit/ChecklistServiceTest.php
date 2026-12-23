@@ -1,6 +1,7 @@
 <?php
 
 use App\Libraries\AiFeatureService;
+use App\Libraries\ChecklistEvidence;
 use App\Libraries\ChecklistService;
 use App\Libraries\OpenRouterService;
 use App\Libraries\RacingFeeds;
@@ -209,5 +210,89 @@ final class ChecklistServiceTest extends CIUnitTestCase
         $this->assertSame('Won or placed last start?', $m['items'][0]['question']);
         $this->assertSame(['runners' => 2, 'wins' => 1, 'expected' => 0.9, 'priced' => 2], $m['items'][0]['levels'][2]);
         $this->assertSame(['runners' => 2, 'wins' => 1, 'expected' => 1.1, 'priced' => 2], $m['items'][0]['levels'][0]);
+    }
+
+    public function testDraftSendsTheEvidenceAndKeepsTheBasis(): void
+    {
+        $evidence = $this->createStub(ChecklistEvidence::class);
+        $evidence->method('collect')->willReturn(['parts' => [['type' => 'text', 'text' => 'EVIDENCE']], 'used' => ['races' => 9, 'reviews' => 8, 'notes' => 8, 'guidelines' => 7]]);
+
+        $sent = null;
+        $ai   = $this->createStub(OpenRouterService::class);
+        $ai->method('chat')->willReturnCallback(static function ($feature, $messages) use (&$sent) {
+            $sent = $messages;
+
+            return ['content' => json_encode(['items' => [['basis' => 'won 34, expected 20'] + self::ITEMS[0]], 'summary' => 'First one']),
+                'finish' => 'stop', 'reasoning' => '', 'model' => 'fake', 'usage' => ['total_tokens' => 10, 'cost' => 0.01]];
+        });
+        $versions = $this->createStub(ChecklistVersionModel::class);
+        $versions->method('current')->willReturn(null);
+
+        $draft = (new ChecklistService($ai, $this->features(), $versions, $this->createStub(ChecklistScoreModel::class),
+            $this->createStub(RacingFeeds::class), $evidence))->draft();
+
+        $this->assertSame('EVIDENCE', $sent[1]['content'][0]['text']);
+        $this->assertSame('won 34, expected 20', $draft['items'][0]['basis']);
+        $this->assertSame($draft['items'], json_decode($draft['text'], true));
+        $this->assertSame(9, $draft['used']['races']);
+    }
+
+    public function testDraftRefusesWhenTheBuilderIsOff(): void
+    {
+        file_put_contents($this->path, json_encode([ChecklistService::BUILDER => ['enabled' => false]]));
+        $ai = $this->createMock(OpenRouterService::class);
+        $ai->expects($this->never())->method('chat');
+
+        $this->expectExceptionMessage('switched off');
+        (new ChecklistService($ai, $this->features(), $this->createStub(ChecklistVersionModel::class), $this->createStub(ChecklistScoreModel::class),
+            $this->createStub(RacingFeeds::class), $this->createStub(ChecklistEvidence::class)))->draft();
+    }
+
+    public function testEvidenceMeasuresSignalsAgainstTheMarket(): void
+    {
+        // Two runners at even odds; #1 won its last start and wins every race. #3 is scratched, so it leaves the market
+        $race = static fn (string $id) => ['race_id' => $id, 'discipline' => 'G',
+            'pre_race' => json_encode(['runners' => [['n' => '1', 'odd' => 2.0], ['n' => '2', 'odd' => 2.0], ['n' => '3', 'odd' => 2.0]]]),
+            'outcome'  => json_encode(['status' => 'resulted', 'distance' => 400, 'runners' => [
+                ['n' => '1', 'pos' => 1, 'frm' => '521'], ['n' => '2', 'pos' => 2, 'frm' => '888'], ['n' => '3', 'scr' => 1, 'frm' => '111'],
+            ]])];
+        $rows   = array_map($race, array_map(static fn ($i) => "r{$i}", range(1, 40)));
+        $rows[] = $race('r1');                                                                       // analysed twice: counts once
+        $rows[] = ['pre_race' => json_encode(['runners' => []])] + $race('r99');                       // no market: left out
+
+        $s = ChecklistEvidence::signals($rows, ['r1' => 'good']);
+
+        $this->assertSame(40, $s['races']);
+        $signals = array_column($s['types']['G']['signals'], null, 'signal');
+        $this->assertSame(['signal' => 'Won its last start', 'runners' => 40, 'wins' => 40, 'expected' => 20.0, 'z' => 6.3], $signals['Won its last start']);
+        $this->assertSame(0, $signals['No top-3 finish in its last 5 (3+ starts)']['wins']);
+        $this->assertStringStartsWith('distance: ', $s['types']['G']['splits'][0]['only']);           // one race on good is too few for a track split
+    }
+
+    public function testEvidenceNotesStopAtTheirBudget(): void
+    {
+        $row  = ['discipline' => 'T', 'review' => json_encode(['verdict' => 'miss', 'winner_missed' => 'Ignored  firming', 'lessons' => ['Trust firming'],
+            'profile' => ['race' => ['track' => 'good'], 'winner' => ['type_label' => 'Favourite', 'odds' => 2.5]]])];
+        $line = '- T good | winner: Favourite $2.5 | missed: Ignored firming | lessons: Trust firming';
+
+        $this->assertSame(['text' => "{$line}\n{$line}", 'count' => 2], ChecklistEvidence::notes([$row, $row, $row], mb_strlen($line) * 2 + 5));
+    }
+
+    public function testDraftIsShownReadablyBeforeSaving(): void
+    {
+        helper(['form', 'url']);
+        $items = [['basis' => 'won 34 <b>vs</b> 39'] + self::ITEMS[0], self::ITEMS[1]];
+        $html  = view('admin_ai_checklist_card', [
+            'checklist'      => ['current' => null, 'history' => [], 'measure' => null, 'scored' => 0, 'evidence' => ['races' => 1497, 'reviews' => 495, 'guidelines' => 14, 'versions' => 73]],
+            'checklistDraft' => ['text' => json_encode($items), 'items' => $items, 'summary' => 'First one', 'model' => 'fake/model'],
+            'settings'       => ['context' => ''],
+            'model'          => 'fake/model',
+        ]);
+
+        $this->assertStringContainsString('1,497 resulted races', $html);
+        $this->assertStringContainsString('Generated checklist: 2 items', $html);
+        $this->assertStringContainsString('Based on: won 34 &lt;b&gt;vs&lt;/b&gt; 39', $html);
+        $this->assertStringContainsString('if track is soft or heavy', $html);
+        $this->assertStringContainsString('name="model" value="fake&#x2F;model"', $html);
     }
 }

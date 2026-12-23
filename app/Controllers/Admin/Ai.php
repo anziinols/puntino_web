@@ -102,9 +102,11 @@ class Ai extends BaseController
             return $this->backTo($key, 'error', 'Context saved, but no draft was made. ' . $message);
         }
 
-        $this->audit->record('ai_checklist', true, "Checklist drafted by {$draft['model']} (not saved yet).");
+        $used = "{$draft['used']['races']} races, {$draft['used']['reviews']} reviews and {$draft['used']['guidelines']} guidelines";
+        $this->audit->record('ai_checklist', true, "Checklist drafted by {$draft['model']} from {$used} (not saved yet): {$draft['tokens']} tokens"
+            . ($draft['cost'] !== null ? ', $' . $draft['cost'] : '') . '.');
 
-        return $this->backTo($key, 'success', 'Draft checklist ready. Check it below and save it to use it.')->with('checklist_draft', $draft);
+        return $this->backTo($key, 'success', "Checklist generated from {$used}. Check it below and save it to use it.")->with('checklist_draft', $draft);
     }
 
     /** POST admin/ai/checklist — saves the edited checklist (JSON) as a new version. */
