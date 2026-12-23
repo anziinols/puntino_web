@@ -1836,12 +1836,14 @@ button.is-busy::before {
 .chat-msg p:last-child { margin-bottom: 0; }
 .chat-msg ul, .chat-msg ol { margin: 4px 0 6px; padding-left: 20px; }
 .chat-msg code { background: rgba(0, 0, 0, .25); padding: 0 4px; border-radius: 4px; }
-.chat-msg-bot  { align-self: flex-start; background: rgba(255, 255, 255, .07); color: var(--text); border-bottom-left-radius: 4px; }
+.chat-msg-bot  { align-self: flex-start; max-width: 100%; background: rgba(255, 255, 255, .07); color: var(--text); border-bottom-left-radius: 4px; }
 .chat-msg-user { align-self: flex-end; background: var(--gold); color: var(--ink); border-bottom-right-radius: 4px; white-space: pre-wrap; }
 .chat-msg-error { background: rgba(220, 70, 70, .18); color: #ffd0d0; }
 .chat-msg-table { overflow-x: auto; margin: 4px 0; }
-.chat-msg-table table { border-collapse: collapse; font-size: .85rem; }
-.chat-msg-table th, .chat-msg-table td { padding: 3px 8px; border-bottom: 1px solid rgba(255, 255, 255, .1); text-align: left; }
+/* Whole words only: a table that does not fit scrolls sideways instead of breaking words into pieces */
+.chat-msg-table table { border-collapse: collapse; font-size: .85rem; overflow-wrap: normal; }
+.chat-msg-table th { white-space: nowrap; }
+.chat-msg-table th, .chat-msg-table td { padding: 3px 8px; vertical-align: top; border-bottom: 1px solid rgba(255, 255, 255, .1); text-align: left; }
 
 .chat-md h1, .chat-md h2, .chat-md h3, .chat-md h4, .chat-md h5, .chat-md h6 {
     margin: 10px 0 4px; font-size: 1rem; line-height: 1.3; color: var(--gold-light);

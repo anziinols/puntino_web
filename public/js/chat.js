@@ -104,6 +104,12 @@
         return b;
     }
 
+    // Shows the newest message from its first line: a long answer is read from the top, a short one ends up at the bottom
+    function showNewest() {
+        const last = log.querySelector('.chat-msg:last-child');
+        if (last) log.scrollTop += last.getBoundingClientRect().top - log.getBoundingClientRect().top - 10;
+    }
+
     function add(role, text, extra = '', race = null) {
         const div = document.createElement('div');
         div.className = `chat-msg chat-msg-${role === 'user' ? 'user' : 'bot'} ${extra}`.trim();
@@ -121,7 +127,7 @@
             if (text) div.appendChild(copyButton(text, body));
         }
         log.appendChild(div);
-        log.scrollTop = log.scrollHeight;
+        showNewest();
         return div;
     }
 
@@ -135,7 +141,7 @@
         panel.hidden = !open;
         openBtn.setAttribute('aria-expanded', String(open));
         box.classList.toggle('is-open', open);
-        if (open) { log.scrollTop = log.scrollHeight; input?.focus(); }
+        if (open) { showNewest(); input?.focus(); }
     }
 
     openBtn.addEventListener('click', () => toggle(panel.hidden));
