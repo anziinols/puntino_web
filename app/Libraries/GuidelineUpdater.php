@@ -13,14 +13,14 @@ use Config\Ai;
  * against the usual rate for the same race types, and how often the reviewer said it helped or hurt.
  *  - proven:  cited in enough races, helped more than it hurt, and hits at least as often as usual
  *  - failing: cited in enough races, hurt more than it helped, and hits less often than usual
- *  - retiring: hurt so often, and so much more than it helped, that the next update takes it out by itself
+ *  - retiring: failing, and hurt so often and so much more than it helped that the next update takes it out by itself
  *  - no_effect: the reviewer mostly said it made no difference
  *  - mixed / new: none of these, or cited too few times to say
  * Its score is helped minus hurt (no effect counts 0).
  *
  * Each guideline has versions, one per wording (lineages()), each with its own record, so a change that made it worse
  * shows. A failing one gets a proven earlier version back, or may be refined; it is retired when it keeps hurting or
- * when too many of its versions have failed.
+ * when too many of its versions have failed. Only one version of a guideline is in use at a time: the best one.
  *
  * Proven guidelines from past versions come back by themselves (unless an admin removed them). A guideline in use is
  * changed only when it is failing (or retiring) and the AI names a review where it hurt: proven ones are locked, and ones that
@@ -46,7 +46,7 @@ class GuidelineUpdater
         'mixed'     => ['Mixed', 'badge-pending', 'No clear result yet. Left alone.'],
         'no_effect' => ['No effect', 'badge-user', 'Mostly made no difference. First to go when the list is full.'],
         'failing'   => ['Failing', 'badge-error', 'Hurts more than it helps and its tips hit less than usual. The next update may refine it.'],
-        'retiring'  => ['Retiring', 'badge-error', 'Keeps hurting. The next update retires it, unless it refines it or puts a proven earlier version back.'],
+        'retiring'  => ['Retiring', 'badge-error', 'Keeps hurting and its tips hit less than usual. The next update retires it, unless it refines it or puts a proven earlier version back.'],
         'new'       => ['On trial', 'badge-user', 'Used in too few reviewed races to judge.'],
     ];
 
@@ -150,7 +150,8 @@ class GuidelineUpdater
         return match (true) {
             $record === null || $record['cited'] < $config->insightsTrackMin                             => 'new',
             $record['helped'] > $record['hurt'] && $record['hit_pct'] >= $record['usual_pct']            => 'proven',
-            $record['hurt'] >= $config->insightsRetireHurt && $record['hurt'] >= 2 * $record['helped']   => 'retiring',
+            $record['hurt'] >= $config->insightsRetireHurt && $record['hurt'] >= 2 * $record['helped']
+                && $record['hit_pct'] < $record['usual_pct']                                             => 'retiring',
             $record['hurt'] > $record['helped'] && $record['hit_pct'] < $record['usual_pct']             => 'failing',
             $record['no_effect'] > $record['helped'] + $record['hurt']                                   => 'no_effect',
             default                                                                                      => 'mixed',
@@ -288,7 +289,7 @@ class GuidelineUpdater
      * @param list<array>         $current  the list in use
      * @param array<string,array> $versions every version, oldest first: ['list' => guidelines, 'manual' => edited by hand]
      *
-     * @return array{entries: array<string, array>, reverted: list<array>, past: list<array>, blocked: list<array>, lineages: list<array>}
+     * @return array{entries: array<string, array>, reverted: list<array>, merged: list<array>, past: list<array>, blocked: list<array>, lineages: list<array>}
      *         entries: id => ['g' => guideline, 'past' => bool, 'failed' => how many of its versions failed]; past: the other past wordings with their results, most
      *         cited first; blocked: those that failed or were removed by an admin, which must not be suggested again
      */
@@ -314,8 +315,30 @@ class GuidelineUpdater
         }
 
         $lineages = self::lineages($versions, $records, $config);
+        $family   = [];
+        foreach ($lineages as $id => $f) {
+            $family += array_fill_keys(array_column($f['versions'], 'key'), $id);
+        }
+
+        // Several versions of one guideline in use: the best one stays (proven first, then the higher score)
+        $rank = array_flip(['proven', 'mixed', 'new', 'no_effect', 'failing', 'retiring']);
+        $best = $merged = [];
+        foreach ($current as $g) {
+            $k  = self::key($g['text']);
+            $id = $family[$k] ?? $k;
+            if (! isset($best[$id]) || [$rank[$status($k)], -self::score($records[$k] ?? null)]
+                < [$rank[$status(self::key($best[$id]['text']))], -self::score($records[self::key($best[$id]['text'])] ?? null)]) {
+                $best[$id] = $g;
+            }
+        }
+
         $entries  = $reverted = $known = [];
         foreach (array_values($current) as $i => $g) {
+            $keep = $best[$family[self::key($g['text'])] ?? self::key($g['text'])];
+            if (self::key($keep['text']) !== self::key($g['text'])) {
+                $merged[] = ['from' => $g['text'], 'to' => $keep['text'], 'reason' => 'Two versions of the same guideline were in use: the better one stays.'];
+                continue;
+            }
             $own     = self::lineageOf($lineages, $g['text']);
             $earlier = array_values(array_unique([...array_map([self::class, 'key'], $g['was'] ?? []), ...array_column($own['versions'] ?? [], 'key')]));
             $known  += array_fill_keys([self::key($g['text']), ...$earlier], true);
@@ -336,12 +359,14 @@ class GuidelineUpdater
         uksort($proven, static fn ($a, $b) => [$records[$b]['helped'] - $records[$b]['hurt'], $records[$b]['hit_pct']]
             <=> [$records[$a]['helped'] - $records[$a]['hurt'], $records[$a]['hit_pct']]);
 
-        $n = 0;
-        foreach ($proven as $g) {
+        $n    = 0;
+        $back = []; // guidelines already brought back: one version of each, the best scored
+        foreach ($proven as $k => $g) {
             if ($n >= $config->insightsMaxRestored) {
                 break;
             }
-            if (! self::has($entries, $g)) {
+            if (! isset($back[$family[$k]]) && ! self::has($entries, $g)) {
+                $back[$family[$k]]   = true;
                 $entries['P' . ++$n] = ['g' => $g, 'past' => true];
             }
         }
@@ -358,7 +383,7 @@ class GuidelineUpdater
         }
         usort($past, static fn ($a, $b) => ($b['record']['cited'] ?? 0) <=> ($a['record']['cited'] ?? 0));
 
-        return ['entries' => $entries, 'reverted' => $reverted, 'past' => $past, 'blocked' => $blocked, 'lineages' => $lineages];
+        return ['entries' => $entries, 'reverted' => $reverted, 'merged' => $merged, 'past' => $past, 'blocked' => $blocked, 'lineages' => $lineages];
     }
 
     /**
@@ -377,7 +402,7 @@ class GuidelineUpdater
         $entries = $start['entries'];
         $status  = static fn (array $e): string => self::status($records[self::key($e['g']['text'])] ?? null, $config);
         $limit   = max($config->insightsMaxGuidelines, count(array_filter($entries, static fn ($e) => ! $e['past'])));
-        $log     = ['reverted' => $start['reverted'], 'refined' => [], 'merged' => [], 'restored' => [], 'added' => [], 'retired' => [], 'refused' => $refused];
+        $log     = ['reverted' => $start['reverted'], 'refined' => [], 'merged' => $start['merged'], 'restored' => [], 'added' => [], 'retired' => [], 'refused' => $refused];
         $str     = static fn ($v, int $max): string => mb_substr(trim(is_scalar($v) ? (string) $v : ''), 0, $max);
         $done    = [];
 

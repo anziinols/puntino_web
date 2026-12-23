@@ -99,6 +99,7 @@ final class GuidelineUpdaterTest extends CIUnitTestCase
         $this->assertSame([5, -5, 0], [GuidelineUpdater::score(self::PROVEN), GuidelineUpdater::score(self::HURTING), GuidelineUpdater::score(null)]);
         $this->assertSame('failing', GuidelineUpdater::status(self::FAILING, $config));
         $this->assertSame('retiring', GuidelineUpdater::status(self::HURTING, $config));
+        $this->assertSame('mixed', GuidelineUpdater::status(['hit_pct' => 60] + self::HURTING, $config)); // its tips hit more than usual
         $this->assertSame('mixed', GuidelineUpdater::status(['helped' => 4, 'hurt' => 6, 'hit_pct' => 60] + self::HURTING, $config)); // helps nearly as often
         $this->assertSame('no_effect', GuidelineUpdater::status(['helped' => 1, 'hurt' => 1, 'no_effect' => 6] + self::FAILING, $config));
         $this->assertSame('new', GuidelineUpdater::status(['cited' => 4] + self::HURTING, $config));
@@ -122,6 +123,23 @@ final class GuidelineUpdaterTest extends CIUnitTestCase
         $this->assertSame([], $out['list']);
         $this->assertStringContainsString('3 versions', $out['log']['retired'][0]['reason']);
         $this->assertCount(1, $this->update(array_slice($lists, 0, 2), $records)['list']); // two failed: still a chance
+    }
+
+    public function testOnlyTheBestVersionOfAGuidelineIsInUse(): void
+    {
+        $v1      = self::g('First wording');
+        $v2      = self::g('Second wording entirely', 'all', ['was' => ['First wording']]);
+        $better  = ['helped' => 7] + self::PROVEN;
+        $records = ['first wording' => $better, 'second wording entirely' => self::PROVEN];
+
+        // Both proven and out of use: only the better one comes back
+        $out = $this->update([[$v1], [$v2], [self::g('Current rule')]], $records);
+        $this->assertSame(['Current rule', 'First wording'], self::texts($out));
+
+        // Both in use: the better one stays, the other is logged
+        $out = $this->update([[$v1], [$v2], [$v2, self::g('Current rule'), $v1]], $records);
+        $this->assertSame(['Current rule', 'First wording'], self::texts($out));
+        $this->assertSame('Second wording entirely', $out['log']['merged'][0]['from']);
     }
 
     public function testVersionsAreWorkedOutFromTheSavedLists(): void

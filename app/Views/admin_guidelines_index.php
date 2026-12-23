@@ -68,7 +68,7 @@ $versionTable   = static fn (array $lineage) => view('admin_guidelines_versions'
                 <summary class="link">What the scores and statuses mean</summary>
                 <p class="note">Score = times the reviews said it helped, minus times it hurt; no effect counts 0. A guideline is judged once
                     <?= (int) $config->insightsTrackMin ?> reviewed races have cited it. It is retired by the next update after it hurt <?= (int) $config->insightsRetireHurt ?> or more times and
-                    at least twice as often as it helped, or once <?= (int) $config->insightsMaxFailed ?> of its versions have failed. Every new wording is a new version with its own score.</p>
+                    at least twice as often as it helped while its tips hit less than usual, or once <?= (int) $config->insightsMaxFailed ?> of its versions have failed. Every new wording is a new version with its own score; only the best version of a guideline stays in use.</p>
                 <ul class="insights-improve">
                     <?php foreach (Updater::STATUSES as $key => [, , $means]): ?><li><?= $statusBadge($key) ?> <?= esc($means) ?></li><?php endforeach; ?>
                 </ul>
