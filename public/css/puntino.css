@@ -838,8 +838,20 @@ h1 {
 .racing .rc-table tbody tr { transition: background .15s; }
 
 /* Results tab: hit or miss, and which pick won */
-.rc-c-verdict { white-space: nowrap; }
-.rc-pick { margin-left: 8px; font-size: .82rem; font-weight: 600; }
+/* Bets won go below hit / miss, so both score columns fit beside the AI column */
+.table .rc-c-verdict, .table .rc-c-own { white-space: normal; min-width: 138px; }
+.rc-c-verdict .badge, .rc-c-own .badge { margin: 2px 0; }
+.rc-table-results .rc-c-ai, .rc-table-results .rc-c-country { white-space: normal; }
+.rc-table-results .rc-ai { white-space: nowrap; margin: 2px 0; }
+.rc-table-results th, .rc-table-results td { padding-left: 8px; padding-right: 8px; }
+@media (min-width: 701px) { .rc-table-results .rc-go-text { display: none; } } /* the arrow says enough here */
+/* Mid-size screens: the country goes under the course, to make room for the two score columns */
+@media (min-width: 701px) and (max-width: 1400px) {
+    .rc-table-results th:nth-child(2), .rc-table-results .rc-c-country { display: none; }
+    .rc-table-results .rc-course::after { content: attr(data-country); display: block; font-size: .78rem; font-weight: 400; color: var(--text-muted); }
+    .rc-table-results th, .rc-table-results td { padding-left: 6px; padding-right: 6px; }
+}
+.rc-pick { margin: 0 4px 0 6px; white-space: nowrap; font-size: .82rem; font-weight: 600; }
 
 /* Saved-AI-analysis marker */
 .rc-c-ai { white-space: nowrap; }
@@ -923,9 +935,14 @@ h1 {
             "course  course  time"
             "type    country race"
             "verdict verdict go"
+            "own     own     own"
             "status  ai      ai";
     }
     .racing .rc-table .rc-c-verdict { grid-area: verdict; }
+    .racing .rc-table .rc-c-own { grid-area: own; }
+    .racing .rc-table .rc-c-verdict, .racing .rc-table .rc-c-own { min-width: 0; }
+    .racing .rc-c-verdict::before, .racing .rc-c-own::before { content: 'Our tips '; font-size: .78rem; color: var(--text-muted); }
+    .racing .rc-c-own::before { content: 'Own view '; }
     .racing .rc-table tbody tr:last-child { border-bottom: 0; }
     .racing .rc-table tbody tr:hover { background: transparent; }
     .racing .rc-table .rc-row-link:active { background: rgba(233, 185, 73, .08); }

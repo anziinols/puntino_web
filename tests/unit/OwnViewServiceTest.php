@@ -111,6 +111,24 @@ final class OwnViewServiceTest extends CIUnitTestCase
         $this->service(self::race(-60), $ai)->make('race-1', null);
     }
 
+    public function testDashboardScoresUseTheAnalysisResultUntilTheirOwnIsStored(): void
+    {
+        $row   = static fn (string $id, ?string $positions) => ['race_id' => $id, 'positions' => $positions, 'picks' => '[{"number":"3"},{"number":"1"},{"number":"2"}]'];
+        $views = $this->getMockBuilder(OwnViewModel::class)->disableOriginalConstructor()->onlyMethods(['findAll', '__call'])->getMock();
+        $views->method('__call')->willReturnSelf();
+        $views->method('findAll')->willReturn([$row('a', '{"1":1,"3":2,"2":3}'), $row('b', null), $row('c', null), $row('d', '{}')]);
+        $analyses = $this->getMockBuilder(RaceAnalysisModel::class)->disableOriginalConstructor()->onlyMethods(['findAll', '__call'])->getMock();
+        $analyses->method('__call')->willReturnSelf();
+        $analyses->method('findAll')->willReturn([['race_id' => 'b', 'outcome' => '{"status":"resulted","runners":[{"n":"2","pos":1},{"n":"1"},{"n":"3"}]}']]);
+
+        $s = $this->service([], null, $views, $analyses)->scores(['a', 'b', 'c', 'd', 'e']);
+
+        $this->assertSame([true, 2, true], [$s['a']['hit'], $s['a']['winnerPick'], $s['a']['exotics']['quinella']]);
+        $this->assertSame([false, 3, null], [$s['b']['hit'], $s['b']['winnerPick'], $s['b']['exotics']['quinella']]); // only the winner is known yet
+        $this->assertSame([null, null], [$s['c'], $s['d']]);
+        $this->assertArrayNotHasKey('e', $s);
+    }
+
     public function testComparesAllSidesOnTheSameRaces(): void
     {
         $row = static fn (string $id, array $chances, ?string $positions) => ['race_id' => $id, 'race_title' => 'R', 'meeting' => 'M', 'race_start' => '2026-12-23 01:00:00', 'model' => 'm', 'cost' => 0.01,

@@ -308,6 +308,32 @@ class OwnViewService
         return $done;
     }
 
+    /**
+     * Hit or miss of the own view for these races, as the dashboard shows it beside "Our tips"; null = made, but the
+     * race has no result yet. Races without an own view are left out.
+     *
+     * @param list<string> $raceIds
+     *
+     * @return array<string, array{hit: bool, winnerPick: int, top: int, exotics: array}|null>
+     */
+    public function scores(array $raceIds): array
+    {
+        $rows  = $raceIds === [] ? [] : $this->views->select('race_id, picks, positions')->whereIn('race_id', $raceIds)->findAll();
+        $open  = array_column(array_filter($rows, static fn ($r) => $r['positions'] === null), 'race_id');
+        $known = $open === [] ? [] : $this->settledPlaces($open); // the winner may be known before all placings are
+
+        $out = [];
+        foreach ($rows as $row) {
+            $positions = $row['positions'] === null ? ($known[$row['race_id']] ?? []) : (json_decode($row['positions'], true) ?: []);
+            $picks     = HitRule::picks(['picks' => json_decode((string) $row['picks'], true) ?: []]);
+
+            $out[(string) $row['race_id']] = in_array(1, $positions, true)
+                ? HitRule::score($picks, $positions) + ['exotics' => HitRule::exotics($picks, $positions)] : null;
+        }
+
+        return $out;
+    }
+
     /** Finishing positions from the settled analyses of these races, the fullest result of each. @return array<string, array<string, int>> */
     private function settledPlaces(array $raceIds): array
     {
