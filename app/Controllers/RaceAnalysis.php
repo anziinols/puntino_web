@@ -97,7 +97,8 @@ class RaceAnalysis extends BaseController
             'saved'       => true,
             'review'      => $row['reviewed_at'] === null ? null : [
                 // reviews written before the picks-in-the-top-N rule are shown re-scored by it
-                'review'     => \App\Libraries\HitRule::rescore(json_decode((string) $row['review'], true) ?: [], json_decode($row['analysis'], true) ?: []),
+                'review'     => \App\Libraries\HitRule::rescore(json_decode((string) $row['review'], true) ?: [], json_decode($row['analysis'], true) ?: [],
+                    json_decode((string) $row['outcome'], true) ?: null),
                 'model'      => (string) $row['review_model'],
                 'reviewedAt' => date('c', strtotime($row['reviewed_at'])),
             ],

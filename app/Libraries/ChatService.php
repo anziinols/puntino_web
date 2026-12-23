@@ -239,7 +239,7 @@ class ChatService
         }
 
         if (is_array($review)) {
-            $out['post_race_review'] = HitRule::rescore($review, $analysis);
+            $out['post_race_review'] = HitRule::rescore($review, $analysis, $outcome);
         }
 
         return $out;

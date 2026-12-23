@@ -622,7 +622,7 @@ class ReviewInsightsService
             $byType[$type]['pick1_won'] += $won ? 1 : 0;
 
             // Would picks 1 and 2 have won the quinella, and picks 1, 2, 3 the trifecta (HitRule::exotics)
-            if ($ex = HitRule::rescore($review, $analysis)['exotics'] ?? null) {
+            if ($ex = HitRule::rescore($review, $analysis, json_decode((string) ($row['outcome'] ?? ''), true) ?: null)['exotics'] ?? null) {
                 HitRule::addExotics($exotics, $ex);
                 $byType[$type]['quinella_hits']           += $ex['quinella'] ? 1 : 0;
                 $byType[$type]['trifecta_hits']           += $ex['trifecta'] ? 1 : 0;

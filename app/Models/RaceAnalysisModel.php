@@ -26,6 +26,13 @@ class RaceAnalysisModel extends Model
     /** How long to wait before asking the feed again about a race that had no result yet. */
     public const RECHECK_MINUTES = 10;
 
+    /** A stored result with fewer than three placed runners (the feed had only the winner at the time), and its opposite. */
+    private const PLACES_MISSING = "outcome NOT LIKE '%\"pos\":%\"pos\":%\"pos\":%'";
+    private const PLACES_KNOWN   = "outcome LIKE '%\"pos\":%\"pos\":%\"pos\":%'";
+
+    /** Missing placings are looked for until this many days after the race. */
+    private const PLACES_DAYS = 14;
+
     /**
      * The user's saved analyses still waiting for a result that are due a check: race day has
      * come (in the meeting's time zone), and the race was not checked in the last few minutes. Oldest race first.
@@ -66,7 +73,14 @@ class RaceAnalysisModel extends Model
 
         // race_date is the meeting's local date (Australia/NZ run up to 13 hours ahead of the server's UTC),
         // so allow one day ahead: a race that has not run yet is just checked again later
-        return $this->where('settled_at', null)
+        return $this->groupStart()
+                ->where('settled_at', null)
+                ->orGroupStart() // stored when only the winner was known: the other places are fetched later
+                    ->like('outcome', '"status":"resulted"')
+                    ->where(self::PLACES_MISSING, null, false)
+                    ->where('race_date >=', date('Y-m-d', strtotime('-' . self::PLACES_DAYS . ' days')))
+                ->groupEnd()
+            ->groupEnd()
             ->where('race_date <=', date('Y-m-d', strtotime('+1 day')))
             ->groupStart()
                 ->where('checked_at', null)
@@ -283,7 +297,7 @@ class RaceAnalysisModel extends Model
     public function reviewed(int $limit, ?string $from = null, bool $marketOnly = false): array
     {
         return $this->reviewedQuery($from, $marketOnly)
-            ->select('id, race_title, discipline, race_date, model, guideline_id, case_ids, analysis, review, pre_race, reviewed_at')
+            ->select('id, race_title, discipline, race_date, model, guideline_id, case_ids, analysis, review, pre_race, outcome, reviewed_at')
             ->orderBy('reviewed_at', 'DESC')
             ->findAll($limit);
     }
@@ -323,6 +337,10 @@ class RaceAnalysisModel extends Model
             ->where('source', 'ladbrokes')
             ->like('outcome', '"status":"resulted"')
             ->where('review_attempts <', $maxAttempts)
+            ->groupStart() // wait for the full placings, but not for ever
+                ->where(self::PLACES_KNOWN, null, false)
+                ->orWhere('race_date <', date('Y-m-d', strtotime('-1 day')))
+            ->groupEnd()
             ->where('race_date >=', date('Y-m-d', strtotime('-' . max(0, $days) . ' days')))
             ->orderBy('race_date', 'ASC')
             ->orderBy('generated_at', 'ASC')

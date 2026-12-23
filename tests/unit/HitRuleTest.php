@@ -68,7 +68,14 @@ final class HitRuleTest extends CIUnitTestCase
         // a review saved before exotics existed: worked out from the tipped runners' positions
         $old = ['verdict' => 'hit', 'score' => ['hit' => true, 'winnerPick' => 2, 'top' => 2], 'positions' => ['4' => 2, '7' => 1, '2' => null]];
         $new = HitRule::rescore($old, $analysis);
-        $this->assertSame(['quinella' => true, 'trifecta' => false, 'trifectaBox' => false], $new['exotics']);
+        $this->assertSame(['quinella' => true, 'trifecta' => null, 'trifectaBox' => null], $new['exotics']); // third place not known
+
+        // The stored result fills in the places the review did not have yet
+        $early = ['verdict' => 'hit', 'score' => $old['score'], 'positions' => ['4' => null, '7' => 1, '2' => null], 'exotics' => ['quinella' => null, 'trifecta' => null, 'trifectaBox' => null]];
+        $full  = HitRule::rescore($early, $analysis, $outcome);
+        $this->assertSame([['quinella' => true, 'trifecta' => false, 'trifectaBox' => true], [2, 1, 3]], [$full['exotics'], array_values($full['positions'])]);
+        $winnerOnly = ['status' => 'resulted', 'runners' => [['n' => '7', 'pos' => 1], ['n' => '4'], ['n' => '2']]];
+        $this->assertNull(HitRule::rescore($early, $analysis, $winnerOnly)['exotics']['quinella']);
         $this->assertSame($old['score'], $new['score']);
 
         $this->assertSame(['Trifecta'], HitRule::bets(['quinella' => null, 'trifecta' => true, 'trifectaBox' => true]));

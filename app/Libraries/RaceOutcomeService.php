@@ -8,7 +8,8 @@ use Throwable;
 /**
  * Settles saved AI analyses for the Analysis page: once a race has run, its result and a
  * snapshot of the field (odds, barrier, form, jockey, ...) are stored on the saved row, so
- * the hit / miss stats are worked out from the database and never need the feed again.
+ * the hit / miss stats are worked out from the database and never need the feed again. A result stored with only the
+ * winner is checked again until the other places are in (RaceAnalysisModel::pendingQuery()).
  */
 class RaceOutcomeService
 {
@@ -76,7 +77,7 @@ class RaceOutcomeService
         return ['checked' => $checked, 'settled' => $settled];
     }
 
-    /** True when the row now has a final outcome. */
+    /** True when the row now has a final outcome, or a fuller one than before. */
     private function settle(array $row): bool
     {
         $now    = date('Y-m-d H:i:s');
@@ -88,6 +89,17 @@ class RaceOutcomeService
         } catch (Throwable $e) {
             log_message('warning', 'Analysis: could not check race {src} {race}: {msg}', ['src' => $row['source'], 'race' => $row['race_id'], 'msg' => $e->getMessage()]);
             $race = null;
+        }
+
+        // Stored before all places were in: only a fuller result replaces it
+        if (! empty($row['settled_at'])) {
+            $new    = $this->snapshot('resulted', $race ?? []);
+            $places = static fn (array $outcome): int => count(array_filter(array_column($outcome['runners'] ?? [], 'pos')));
+            $fuller = ! empty($race['resulted']) && $places($new) > $places(json_decode((string) $row['outcome'], true) ?: []);
+            $this->analyses->update($row['id'], ['checked_at' => $now]
+                + ($fuller ? ['outcome' => json_encode($new, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)] : []));
+
+            return $fuller;
         }
 
         $abandoned = is_array($race) && preg_match('/abandon|annul/i', (string) ($race['status'] ?? ''));

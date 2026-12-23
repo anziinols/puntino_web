@@ -147,8 +147,9 @@ final class HitRule
     /**
      * A saved review scored under an older rule re-scored by this one from its saved pick positions: replaces
      * 'score' and sets 'verdict'. Reviews written before 'exotics' was saved get it too. Reviews lacking positions are unchanged.
+     * With the settled $outcome, places that were missing when the review was written are filled in.
      */
-    public static function rescore(array $review, array $analysis): array
+    public static function rescore(array $review, array $analysis, ?array $outcome = null): array
     {
         $picks = self::picks($analysis);
         if ($picks === [] || ! is_array($review['positions'] ?? null)) {
@@ -160,8 +161,18 @@ final class HitRule
             $review['verdict'] = $review['score']['hit'] ? 'hit' : 'miss';
         }
 
-        // A review holds only the tipped runners' positions; the others' places are known to exist, so fill in three of them
-        $review['exotics'] ??= self::exotics($picks, $review['positions'] + ['other1' => 1, 'other2' => 2, 'other3' => 3]);
+        // The stored result knows every place, and may have been completed since the review was written
+        $settled = $outcome === null ? null : self::fromOutcome($analysis, $outcome);
+        if (($settled['exotics']['quinella'] ?? null) !== null) {
+            $places = array_column($outcome['runners'], 'pos', 'n');
+            foreach (array_keys($review['positions']) as $n) {
+                $review['positions'][$n] = $places[$n] ?? null;
+            }
+            $review['exotics'] = $settled['exotics'];
+        }
+
+        // Without it only the tipped runners' places are known: what they can't tell stays "not known"
+        $review['exotics'] ??= self::exotics($picks, $review['positions']);
 
         return $review;
     }
