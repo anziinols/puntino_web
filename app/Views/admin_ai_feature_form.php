@@ -62,6 +62,14 @@
                     that apply to the race. The model only picks a point level and a short reason per runner and item; the system checks the conditions,
                     asks a second time for items that depend on another item's score, and adds up the totals. Results never reach the race analysis or tips.
                 </p>
+            <?php elseif ($key === \App\Libraries\OwnViewService::FEATURE): ?>
+                <p class="note">
+                    After each AI analysis of a race that has not started, the form guide asks for this view in a second request, so it adds about the cost of
+                    another analysis; switch it off here to stop that. It sends your prompt and the race data with all odds, price moves, tipster tips and the
+                    race preview removed. Its picks are ranked from its own win chances. The results are compared on
+                    <a class="link" href="<?= site_url('own-view') ?>">Racing → Own view</a> and never reach the race analysis or tips.
+                    For a fair comparison, use the same model as Race analysis &amp; tips.
+                </p>
             <?php else: ?>
                 <p class="note">
                     Each request sends your prompt as the model's instructions, then the race data from the page,

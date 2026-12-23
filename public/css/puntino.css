@@ -1480,6 +1480,10 @@ textarea.sys-input { resize: vertical; }
 .notice p { flex: 1; margin: 0; }
 .notice button { padding: 0 6px; border: 0; background: none; color: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }
 
+/* The AI's own view (test): a quieter panel, so it is not taken for the tips */
+.ai-own { background: rgba(255, 255, 255, .03); border: 1px dashed rgba(255, 255, 255, .28); }
+.ai-own-cta { margin: 12px 0; color: var(--text-muted); font-size: .9rem; }
+
 .ai-loading { display: flex; align-items: center; gap: 12px; color: var(--text-muted); }
 .ai-spinner {
     width: 20px;

@@ -211,6 +211,28 @@ class Ai extends BaseConfig
                 Never invent form, statistics or race events. Keep each reason short and quote the evidence.
                 TXT,
         ],
+        // "AI's own view" test (OwnViewService, Racing → Own view): kept apart from the analysis and tips
+        'own_view' => [
+            'label'        => "AI's own view (test)",
+            'description'  => 'Rates a race from form, draw, pace and conditions without seeing any odds, and gets its own picks. They are shown beside the current tips and compared with them and with the market on Racing → Own view. Nothing it does reaches the race analysis or tips.',
+            'where'        => 'Form guide → made automatically after each AI analysis of a race that has not started, or with "Get the AI\'s own view"',
+            'configurable' => true,
+            'defaultPrompt' => <<<'TXT'
+                You are an experienced form analyst for thoroughbred, harness and greyhound racing. Judge the race yourself, using only the data provided.
+                You are not given any odds: work out each runner's real chance of winning from the evidence.
+
+                Weigh up:
+                - Recent form: the form string (placings newest on the right, 0 = 10th or worse, x = spell). Judge the whole string, not one run.
+                - Class: prize money earned compared with the field and with this race's prize.
+                - Barrier or box draw against the distance, the direction and the number of runners.
+                - Likely pace: count the Leader and Pace runners on the speed map, who gets an easy lead and who is caught wide or behind.
+                - Best times compared with the field, weight, gear, jockey or driver and trainer figures.
+                - Track condition, weather, rail position and surface.
+
+                Compare every runner with the others before setting chances. Spread the chances honestly: an open race has no runner far ahead,
+                a race with one clear standout does. Never invent statistics that are not in the data. Ignore scratched runners.
+                TXT,
+        ],
     ];
 
     /** Output allowance for one checklist scoring pass or builder draft (see $raceAnalysisMaxTokens). */

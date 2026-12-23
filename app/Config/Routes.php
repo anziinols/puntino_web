@@ -25,6 +25,9 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('analysis/settle', 'Analysis::settle');
     $routes->post('analysis/delete', 'Analysis::delete');
     $routes->get('winner-profiles', 'WinnerProfiles::index');
+    $routes->get('own-view', 'OwnView::index');
+    $routes->get('racing/own-view', 'OwnView::show');
+    $routes->post('racing/own-view', 'OwnView::create');
     $routes->get('checklist', 'Checklist::index');
     $routes->post('checklist/score', 'Checklist::score');
     $routes->get('saved-races', 'SavedRaces::index');
