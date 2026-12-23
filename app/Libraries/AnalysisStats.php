@@ -29,7 +29,14 @@ class AnalysisStats
             'profiles' => ['all' => ['hit' => [], 'miss' => []]],
             'recent' => [],
             // The market alone under the same hit rule: its market order as the picks, so a hit when the winner was one of its top 2
-            'market' => ['races' => 0, 'hits' => 0, 'favWon' => 0, 'aiHits' => 0, 'aiTopWon' => 0, 'preRace' => 0],
+            'market' => ['races' => 0, 'hits' => 0, 'favWon' => 0, 'aiHits' => 0, 'aiTopWon' => 0, 'preRace' => 0,
+                // Races with other top 2 picks than the market: hits only one side had
+                'differ' => 0, 'aiOnly' => 0, 'mktOnly' => 0,
+                'aiExotics' => HitRule::NO_EXOTICS, 'mktExotics' => HitRule::NO_EXOTICS,
+                // Runners the AI moved up / down from their market chance: how many won, and how many the market expected
+                'up' => ['runners' => 0, 'won' => 0, 'expected' => 0.0], 'down' => ['runners' => 0, 'won' => 0, 'expected' => 0.0],
+                // Return on one unit on the win of each, at the odds the AI saw
+                'bets' => ['ai' => ['bets' => 0, 'back' => 0.0], 'fav' => ['bets' => 0, 'back' => 0.0], 'value' => ['bets' => 0, 'back' => 0.0]]],
             // Exotic bets the picks would have won (HitRule::exotics); races = those that could be judged
             'exotics' => HitRule::NO_EXOTICS,
         ];
@@ -89,6 +96,16 @@ class AnalysisStats
             }
 
             $exotics = HitRule::exotics(HitRule::picks($analysis), $positions);
+            if ($market !== null) {
+                HitRule::addExotics($out['market']['aiExotics'], $exotics);
+                HitRule::addExotics($out['market']['mktExotics'], HitRule::exotics($market['picks'], $positions));
+                if (array_diff(array_slice(HitRule::picks($analysis), 0, HitRule::TOP), array_slice($market['picks'], 0, HitRule::TOP)) !== []) {
+                    $out['market']['differ']++;
+                    $out['market']['aiOnly']  += $hit && ! $mHit ? 1 : 0;
+                    $out['market']['mktOnly'] += $mHit && ! $hit ? 1 : 0;
+                }
+                $this->addPrices($out['market'], json_decode((string) ($row['pre_race'] ?? ''), true) ?: [], $field, $analysis, $market['picks'][0]);
+            }
             HitRule::addExotics($out['exotics'], $exotics);
 
             foreach (['byModel' => $row['model'], 'byDiscipline' => $disc] as $group => $key) {
@@ -139,6 +156,40 @@ class AnalysisStats
     }
 
     // ---------------- per race ----------------
+
+    /**
+     * Adds one race to the market comparison's 'up', 'down' and 'bets', from the prices the AI saw (none without a
+     * pre-race snapshot). Runners scratched since are left out: their bets are refunded.
+     */
+    private function addPrices(array &$m, array $preRace, array $field, array $analysis, string $favourite): void
+    {
+        $odds = $seen = [];
+        foreach ((array) ($preRace['runners'] ?? []) as $r) {
+            $n = (string) ($r['n'] ?? '');
+            if (isset($field[$n]) && empty($field[$n]['scr']) && is_numeric($r['odd'] ?? null) && $r['odd'] > 0) {
+                $odds[$n] = (float) $r['odd'];
+                $seen[$n] = $r;
+            }
+        }
+        $won   = static fn (string $n): bool => (int) ($field[$n]['pos'] ?? 0) === 1;
+        $total = array_sum(array_column($seen, 'mkt'));
+
+        foreach ($total > 0 ? $seen : [] as $n => $r) {
+            if (! empty($r['adj']) && isset($r['mkt'])) {
+                $side = $r['adj'] > 0 ? 'up' : 'down';
+                $m[$side]['runners']++;
+                $m[$side]['won']      += $won((string) $n) ? 1 : 0;
+                $m[$side]['expected'] += $r['mkt'] / $total;
+            }
+        }
+
+        foreach (['ai' => HitRule::picks($analysis)[0] ?? '', 'fav' => $favourite, 'value' => (string) ($analysis['value']['number'] ?? '')] as $bet => $n) {
+            if (isset($odds[$n])) {
+                $m['bets'][$bet]['bets']++;
+                $m['bets'][$bet]['back'] += $won($n) ? $odds[$n] : 0;
+            }
+        }
+    }
 
     /**
      * The market's top $n runners, shortest price first (ties by runner number), and its favourite(s). Uses the odds

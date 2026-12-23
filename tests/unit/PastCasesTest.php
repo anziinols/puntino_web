@@ -99,7 +99,10 @@ final class PastCasesTest extends CIUnitTestCase
             $row([3, 4, 5], [1 => 1, 2 => 2, 3 => 4, 4 => 5, 5 => 6], null),    // AI miss; market hit, favourite won
         ]);
 
-        $this->assertSame(['races' => 2, 'hits' => 1, 'favWon' => 1, 'aiHits' => 1, 'aiTopWon' => 1, 'preRace' => 0], $stats['market']);
+        $this->assertSame(['races' => 2, 'hits' => 1, 'favWon' => 1, 'aiHits' => 1, 'aiTopWon' => 1, 'preRace' => 0], array_slice($stats['market'], 0, 6));
+        $this->assertSame([2, 1, 1], [$stats['market']['differ'], $stats['market']['aiOnly'], $stats['market']['mktOnly']]);
+        $this->assertSame([0, 1], [$stats['market']['aiExotics']['quinella'], $stats['market']['mktExotics']['quinella']]);
+        $this->assertSame(0, $stats['market']['bets']['ai']['bets']); // no prices from before the race: no returns
         $this->assertSame(['quinellaRaces' => 2, 'quinella' => 0, 'trifectaRaces' => 2, 'trifecta' => 0, 'trifectaBox' => 1], $stats['exotics']);
 
         // Guidelines and past races are reported on the Guidelines page, from the reviews
@@ -113,5 +116,22 @@ final class PastCasesTest extends CIUnitTestCase
         $this->assertTrue(AnalysisStats::hadCases('["A"]'));
         $this->assertFalse(AnalysisStats::hadCases('[]'));
         $this->assertFalse(AnalysisStats::hadCases(null));
+    }
+
+    public function testReturnsAndMovesUseThePricesTheAiSaw(): void
+    {
+        $runner = static fn ($n, $odd, $mkt, $adj) => ['n' => (string) $n, 'odd' => $odd, 'mkt' => $mkt, 'adj' => $adj];
+        $m      = (new AnalysisStats())->build([[
+            'id' => 'A', 'race_date' => '2026-12-20', 'race_title' => 'R1', 'meeting' => 'M', 'discipline' => 'T', 'model' => 'm', 'source' => 'ladbrokes', 'case_ids' => null,
+            'analysis' => json_encode(['picks' => [['number' => '2', 'name' => 'B'], ['number' => '1', 'name' => 'A']], 'value' => ['number' => '4', 'name' => 'D']]),
+            'pre_race' => json_encode(['runners' => [$runner(1, 2.0, 40, -2), $runner(2, 4.0, 20, 5), $runner(3, 5.0, 20, 0), $runner(4, 6.0, 20, 3)]]),
+            'outcome'  => json_encode(['status' => 'resulted', 'runners' => [['n' => '1', 'pos' => 2], ['n' => '2', 'pos' => 1, 'odd' => 9.0], ['n' => '3', 'pos' => 3], ['n' => '4', 'scr' => 1]]]),
+        ]])['market'];
+
+        $this->assertSame(['bets' => 1, 'back' => 4.0], $m['bets']['ai']);    // at $4 when analysed, not the final $9
+        $this->assertEquals(['bets' => 1, 'back' => 0], $m['bets']['fav']);
+        $this->assertEquals(['bets' => 0, 'back' => 0], $m['bets']['value']); // scratched: refunded
+        $this->assertEquals(['runners' => 1, 'won' => 1, 'expected' => 0.25], $m['up']); // 20 of the 80% still running
+        $this->assertEquals(['runners' => 1, 'won' => 0, 'expected' => 0.5], $m['down']);
     }
 }

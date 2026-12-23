@@ -152,29 +152,53 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         <?php if (! $mk['races']): ?>
             <p class="muted-cell">No race in this view has odds to compare with.</p>
         <?php else: ?>
-        <div class="table-wrap"><table class="table an-group an-fit">
-            <thead><tr><th></th><th class="num">Races</th><th>Hit rate</th><th>Winner picked first</th></tr></thead>
+        <?php
+        $return = static fn (array $b) => $b['bets'] ? ($b['back'] >= $b['bets'] ? '+' : '−') . number_format(abs(100 * ($b['back'] / $b['bets'] - 1)), 0) . '%' : '—';
+        $sides  = [
+            ['AI analysis', '', $mk['aiHits'], $mk['aiTopWon'], $mk['aiExotics'], $mk['bets']['ai'], 'hit'],
+            ['Market only', '(shortest prices)', $mk['hits'], $mk['favWon'], $mk['mktExotics'], $mk['bets']['fav'], 'miss'],
+        ];
+        ?>
+        <div class="table-wrap"><table class="table an-group an-stack">
+            <thead><tr><th></th><th class="num">Races</th><th>Hit rate</th><th>Winner picked first</th><th class="num">Quinella</th><th class="num">Trifecta</th><th class="num">Boxed trifecta</th>
+                <th class="num" title="Profit or loss on the same win bet on the first pick in every race, at the odds the AI saw">Return on first pick</th></tr></thead>
             <tbody>
+            <?php foreach ($sides as [$name, $note, $hits, $first, $x, $bet, $kind]): ?>
                 <tr>
-                    <th scope="row" class="an-name">AI analysis</th>
-                    <td class="num"><?= $mk['races'] ?></td>
-                    <td><?= $bar($rate($mk['aiHits'], $mk['races'])) ?></td>
-                    <td><?= $bar($rate($mk['aiTopWon'], $mk['races'])) ?></td>
+                    <th scope="row" class="an-name"><?= $name ?> <small class="muted-cell"><?= $note ?></small></th>
+                    <td class="num" data-label="Races"><?= $mk['races'] ?></td>
+                    <td data-label="Hit rate"><?= $bar($rate($hits, $mk['races']), $kind) ?></td>
+                    <td data-label="Winner picked first"><?= $bar($rate($first, $mk['races']), $kind) ?></td>
+                    <td class="num" data-label="Quinella"><?= $x['quinella'] ?> <small class="muted-cell"><?= $pct($rate($x['quinella'], $x['quinellaRaces'])) ?></small></td>
+                    <td class="num" data-label="Trifecta"><?= $x['trifecta'] ?> <small class="muted-cell"><?= $pct($rate($x['trifecta'], $x['trifectaRaces'])) ?></small></td>
+                    <td class="num" data-label="Boxed trifecta"><?= $x['trifectaBox'] ?> <small class="muted-cell"><?= $pct($rate($x['trifectaBox'], $x['trifectaRaces'])) ?></small></td>
+                    <td class="num" data-label="Return on first pick"><?= $return($bet) ?></td>
                 </tr>
-                <tr>
-                    <th scope="row" class="an-name">Market only <small class="muted-cell">(shortest prices)</small></th>
-                    <td class="num"><?= $mk['races'] ?></td>
-                    <td><?= $bar($rate($mk['hits'], $mk['races']), 'miss') ?></td>
-                    <td><?= $bar($rate($mk['favWon'], $mk['races']), 'miss') ?></td>
-                </tr>
+            <?php endforeach; ?>
             </tbody>
         </table></div>
         <p class="an-sub"><?php
             $diff = $mk['aiHits'] - $mk['hits'];
-            echo $diff === 0 ? 'Same hit rate as the market alone: the AI picks have not added anything yet.'
+            echo $diff === 0 ? 'Same number of hits as the market alone: the AI picks have not added anything yet.'
                 : ($diff > 0 ? "The AI had {$diff} more hit" . ($diff === 1 ? '' : 's') . ' than the market alone.'
                     : 'The market alone had ' . -$diff . ' more hit' . ($diff === -1 ? '' : 's') . ' than the AI.');
-            echo $mk['races'] < 30 ? ' Fewer than 30 races: treat the difference as noise for now.' : ''; ?></p>
+            // Only races where one side hit and the other did not can tell them apart
+            echo $diff !== 0 && $diff ** 2 < 4 * ($mk['aiOnly'] + $mk['mktOnly']) ? ' A difference this small can easily be chance.' : ''; ?></p>
+
+        <h3 class="insights-sub">Where the AI went its own way</h3>
+        <ul class="insights-improve">
+            <li><b>Different top 2 picks</b> in <?= $mk['differ'] ?> of <?= $mk['races'] ?> races: the AI had <?= $mk['aiOnly'] ?> hit<?= $mk['aiOnly'] === 1 ? '' : 's' ?> the market missed, and missed <?= $mk['mktOnly'] ?> the market had.
+                In the rest both picked the same two runners.</li>
+            <?php foreach (['up' => ['Moved up', 'more'], 'down' => ['Moved down', 'less']] as $side => [$label, $good]): ?>
+                <?php if ($m = $mk[$side]['runners'] ? $mk[$side] : null): ?>
+                    <li><b><?= $label ?> from the market chance:</b> <?= $m['runners'] ?> runners, <?= $pct(100 * $m['won'] / $m['runners'], 1) ?> won; the market expected <?= $pct(100 * $m['expected'] / $m['runners'], 1) ?>.
+                        <span class="muted-cell">Good adjustments win <?= $good ?> often than expected.</span></li>
+                <?php endif; ?>
+            <?php endforeach; ?>
+            <?php if ($mk['bets']['value']['bets']): ?>
+                <li><b>Value bets:</b> <?= $mk['bets']['value']['bets'] ?>, return <?= $return($mk['bets']['value']) ?>.</li>
+            <?php endif; ?>
+        </ul>
         <?php endif; ?>
     </section>
 
