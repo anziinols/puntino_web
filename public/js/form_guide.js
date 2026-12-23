@@ -483,9 +483,11 @@
         const refKind = { guideline: 'House guideline', case: 'Past race review', profiles: 'Winner profiles' };
         const refChips = list => (list || []).length ? `<span class="ai-refs">${list.map(id => `<span class="ai-ref ai-ref-${esc(refs[id]?.kind || 'other')}"
             title="${esc((refKind[refs[id]?.kind] || 'Reference') + (refs[id] ? ': ' + refs[id].text : ''))}">${esc(id)}</span>`).join('')}</span>` : '';
+        // a.measured: every point has a figure from the race data, so an empty side means that none was found
+        const none = '<p class="muted-cell">Nothing measurable in the race data.</p>';
         const points = x => (x.advantages?.length || x.risks?.length) ? `<div class="ai-points">
-                ${x.advantages?.length ? `<div class="ai-pros"><h5>Advantages</h5><ul>${x.advantages.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
-                ${x.risks?.length ? `<div class="ai-cons"><h5>Risks</h5><ul>${x.risks.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
+                ${x.advantages?.length ? `<div class="ai-pros"><h5>Advantages</h5><ul>${x.advantages.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : a.measured ? `<div class="ai-pros"><h5>Advantages</h5>${none}</div>` : ''}
+                ${x.risks?.length ? `<div class="ai-cons"><h5>Risks</h5><ul>${x.risks.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : a.measured ? `<div class="ai-cons"><h5>Risks</h5>${none}</div>` : ''}
             </div>` : '';
         const picks = a.picks.map((p, i) => `
             <li class="ai-pick ai-pick-${i + 1}">

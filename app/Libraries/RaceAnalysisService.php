@@ -44,7 +44,7 @@ class RaceAnalysisService
           "summary": "2-4 sentences: race shape, likely pace, key factors",
           "ratings": [
             {"number": 0, "name": "", "adjust": 0, "confidence": "high|medium|low", "reason": "1-2 sentences: the evidence in the data for this rating",
-             "advantages": ["short point in its favour"], "risks": ["short point against it"], "refs": ["G1", "C2", "P"]}
+             "advantages": ["short point in its favour, with a figure"], "risks": ["short point against it, with a figure"], "refs": ["G1", "C2", "P"]}
           ],
           "roughie": {"number": 0, "name": "", "reason": "", "advantages": [], "risks": [], "refs": []},
           "references": [{"ref": "G1", "how": "one sentence: what it made you do in this race"}],
@@ -68,8 +68,12 @@ class RaceAnalysisService
           weight, jockey or driver, trainer, pace).
         The system turns the ratings into final win chances, ranks the picks from them and names a value bet only where the
         price beats the final chance: do not rank picks or name a value runner yourself.
-        Every rated runner (and the roughie) gets 1-3 "advantages" and 1-3 "risks": short, specific points from the data (form,
-        barrier, pace, market move, track, distance, weight, jockey or driver, class), so a reviewer can check them after the race.
+        Every rated runner (and the roughie) gets 1-3 "advantages" and 1-3 "risks": short points that can be measured. Each one must have
+        a figure in digits, copied from the data, and say what it is compared with: a time or speed, wins or placings out of a number of
+        starts, a win rate, a weight, a price move, a rank in the field. "Best time 24.39s, 2nd fastest of 8" is right; "good form",
+        "drifted in market" and "top-three standing" are not. A point without a figure, or with one that is not in the data, is thrown away.
+        Each runner's "measured" lists such points, already worked out for you: use the ones that matter most, and add others from the
+        data (e.g. a time or margin in the comment). They are facts, not reasons to adjust: the market knows them too.
         "draw_space" (greyhounds only) marks a runner with an empty box beside it after a scratching. An empty box on its inside is
         the bigger help: it can move towards the rail and take a shorter turn. An empty box on its outside only means less crowding.
         Weigh it with early speed (a slow beginner may not use the room) and the odds, which may already allow for it, and name it in
@@ -182,6 +186,15 @@ class RaceAnalysisService
             }
         }
 
+        // Advantages and risks with figures, worked out here: the AI builds on them and they fill the gaps it leaves
+        $measured = MeasuredPoints::forField($race);
+        foreach ($context['runners'] ?? [] as $i => $r) {
+            $points = array_filter(array_map('array_values', $measured[(string) ($r['number'] ?? '')] ?? []));
+            if ($points !== []) {
+                $context['runners'][$i]['measured'] = $points;
+            }
+        }
+
         $userParts = [
             ['type' => 'text', 'text' => "Race data (Ladbrokes), as shown on the form guide:\n"
                 . json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)],
@@ -237,7 +250,8 @@ class RaceAnalysisService
 
         $result = [
             // with the profile match scores shown on the form guide, so later reviews can see how the best match ran
-            'analysis'    => $this->clean($data, $race['runners'], $rating, $sources) + ($scores !== null ? ['profile_match' => $scores] : []),
+            'analysis'    => MeasuredPoints::apply($this->clean($data, $race['runners'], $rating, $sources), $measured,
+                json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . $profiles) + ($scores !== null ? ['profile_match' => $scores] : []),
             'model'       => $reply['model'],
             'tokens'      => (int) ($reply['usage']['total_tokens'] ?? 0),
             'cost'        => isset($reply['usage']['cost']) ? (float) $reply['usage']['cost'] : null,
