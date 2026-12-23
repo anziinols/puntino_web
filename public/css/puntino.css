@@ -838,20 +838,8 @@ h1 {
 .racing .rc-table tbody tr { transition: background .15s; }
 
 /* Results tab: hit or miss, and which pick won */
-/* Bets won go below hit / miss, so both score columns fit beside the AI column */
-.table .rc-c-verdict, .table .rc-c-own { white-space: normal; min-width: 138px; }
-.rc-c-verdict .badge, .rc-c-own .badge { margin: 2px 0; }
-.rc-table-results .rc-c-ai, .rc-table-results .rc-c-country { white-space: normal; }
-.rc-table-results .rc-ai { white-space: nowrap; margin: 2px 0; }
-.rc-table-results th, .rc-table-results td { padding-left: 8px; padding-right: 8px; }
-@media (min-width: 701px) { .rc-table-results .rc-go-text { display: none; } } /* the arrow says enough here */
-/* Mid-size screens: the country goes under the course, to make room for the two score columns */
-@media (min-width: 701px) and (max-width: 1400px) {
-    .rc-table-results th:nth-child(2), .rc-table-results .rc-c-country { display: none; }
-    .rc-table-results .rc-course::after { content: attr(data-country); display: block; font-size: .78rem; font-weight: 400; color: var(--text-muted); }
-    .rc-table-results th, .rc-table-results td { padding-left: 6px; padding-right: 6px; }
-}
-.rc-pick { margin: 0 4px 0 6px; white-space: nowrap; font-size: .82rem; font-weight: 600; }
+.rc-c-verdict { white-space: nowrap; }
+.rc-pick { margin-left: 8px; font-size: .82rem; font-weight: 600; }
 
 /* Saved-AI-analysis marker */
 .rc-c-ai { white-space: nowrap; }
@@ -935,14 +923,9 @@ h1 {
             "course  course  time"
             "type    country race"
             "verdict verdict go"
-            "own     own     own"
             "status  ai      ai";
     }
     .racing .rc-table .rc-c-verdict { grid-area: verdict; }
-    .racing .rc-table .rc-c-own { grid-area: own; }
-    .racing .rc-table .rc-c-verdict, .racing .rc-table .rc-c-own { min-width: 0; }
-    .racing .rc-c-verdict::before, .racing .rc-c-own::before { content: 'Our tips '; font-size: .78rem; color: var(--text-muted); }
-    .racing .rc-c-own::before { content: 'Own view '; }
     .racing .rc-table tbody tr:last-child { border-bottom: 0; }
     .racing .rc-table tbody tr:hover { background: transparent; }
     .racing .rc-table .rc-row-link:active { background: rgba(233, 185, 73, .08); }
@@ -1496,10 +1479,6 @@ textarea.sys-input { resize: vertical; }
 .notice { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--gold); background: #1B1F1D; color: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .5); }
 .notice p { flex: 1; margin: 0; }
 .notice button { padding: 0 6px; border: 0; background: none; color: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }
-
-/* The AI's own view (test): a quieter panel, so it is not taken for the tips */
-.ai-own { background: rgba(255, 255, 255, .03); border: 1px dashed rgba(255, 255, 255, .28); }
-.ai-own-cta { margin: 12px 0; color: var(--text-muted); font-size: .9rem; }
 
 .ai-loading { display: flex; align-items: center; gap: 12px; color: var(--text-muted); }
 .ai-spinner {

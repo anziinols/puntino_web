@@ -6,7 +6,6 @@
 <section class="panel racing fg" id="formGuide"
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
          data-ai-url="<?= esc(site_url('racing/ai-analysis'), 'attr') ?>"
-         data-own-view-url="<?= esc(site_url('racing/own-view'), 'attr') ?>"
          data-ai-save-url="<?= esc(site_url('racing/ai-analysis/save'), 'attr') ?>"
          data-ai-saved-url="<?= esc(site_url('racing/ai-analysis/saved'), 'attr') ?>"
          data-ai-reason="<?= esc($aiReason ?? '', 'attr') ?>"

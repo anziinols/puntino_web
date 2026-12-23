@@ -251,7 +251,6 @@
             ai.reviewed = new Set((payload.reviewed || []).map(String));
             ai.settled = new Set((payload.settled || []).map(String));
             ai.scores = payload.scores || {};
-            ai.own = payload.own || {}; // the AI's own view: score, or null while there is no result
         } catch (err) {
             console.warn('[Saved AI analyses]', err);
             if (ai !== mine) return;
@@ -295,17 +294,8 @@
 
     // Results tab: did our tips hit (the winner was pick 1 or pick 2), and which pick won
     function verdictCell(r) {
-        return scoreCell(String(r.aiId), ai.scores?.[String(r.aiId)]);
-    }
-
-    // The same for the AI's own view (a test: picks made without the odds), when one was made for the race
-    function ownCell(r) {
         const id = String(r.aiId);
-        return id in (ai.own || {}) ? scoreCell(id, ai.own[id])
-            : '<span class="muted-cell" title="No own view was made for this race">—</span>';
-    }
-
-    function scoreCell(id, s) {
+        const s  = ai.scores?.[id];
         if (s) {
             return `<span class="badge an-b-${s.hit ? 'hit' : 'miss'}" title="${esc(s.detail)}">${s.hit ? 'Hit' : 'Miss'}</span>`
                 + `<span class="rc-pick">${s.pick > 0 ? `Pick ${esc(s.pick)} won` : 'No pick won'}</span>`
@@ -316,14 +306,14 @@
     }
 
     // Results tab: totals over every scored race listed
-    function tipsSummary(rows, scores, label) {
-        const scored = rows.map(r => scores?.[String(r.aiId)]).filter(Boolean);
+    function tipsSummary(rows) {
+        const scored = rows.map(r => ai.scores?.[String(r.aiId)]).filter(Boolean);
         if (!scored.length) return '';
         const hits = scored.filter(s => s.hit).length;
         const won  = b => scored.filter(s => (s.bets || []).includes(b)).length;
         const n    = (count, one, many) => `<b>${count}</b> ${count === 1 ? one : many}`;
         return `<p class="an-rule" title="Quinella: picks 1 and 2 ran first and second, any order. Trifecta: picks 1, 2, 3 ran 1st, 2nd, 3rd in that order. Boxed trifecta: the same three in any order.">
-            ${label} over ${scored.length} scored race${scored.length === 1 ? '' : 's'}: ${n(hits, 'hit', 'hits')}, ${n(scored.length - hits, 'miss', 'misses')}
+            Our tips over ${scored.length} scored race${scored.length === 1 ? '' : 's'}: ${n(hits, 'hit', 'hits')}, ${n(scored.length - hits, 'miss', 'misses')}
             · ${n(won('Quinella'), 'quinella', 'quinellas')} · ${n(won('Trifecta'), 'trifecta', 'trifectas')} · ${n(won('Trifecta') + won('Boxed trifecta'), 'boxed trifecta', 'boxed trifectas')}</p>`;
     }
 
@@ -419,13 +409,13 @@
         const body = rows.map(r => `<tr data-disc="${esc(r.disc)}" data-search="${esc((r.country + ' ' + r.course).toLowerCase())}"${r.href ? ` data-href="${esc(r.href)}" class="rc-row-link" tabindex="0" title="Open the ${isResults ? 'result' : 'form guide'} for ${esc(r.course)}"` : ''}>
                 <td class="rc-c-type"><span class="rc-type rc-type-${esc(r.disc)}">${esc(TYPE_LABEL[r.disc] || r.disc)}</span></td>
                 <td class="rc-c-country">${esc(r.country)}</td>
-                <td class="rc-course" data-country="${esc(r.country)}">${esc(r.course)}</td>
+                <td class="rc-course">${esc(r.course)}</td>
                 <td class="rc-c-race${isResults ? '' : ' num'}">${r.race}</td>
                 <td class="rc-c-time num">${isResults ? timeCell(r) : countdownCell(r.startMs)}</td>
                 <td class="rc-c-status"${!isResults && r.oddsId ? ` data-odds-id="${esc(r.oddsId)}"` : ''}>${r.badge}</td>
-                ${isResults ? `<td class="rc-c-verdict">${verdictCell(r)}</td><td class="rc-c-own">${ownCell(r)}</td>` : ''}
+                ${isResults ? `<td class="rc-c-verdict">${verdictCell(r)}</td>` : ''}
                 ${aiCell(r)}
-                <td class="rc-go">${r.href ? `<span class="rc-go-text">${go}</span> <span aria-hidden="true">→</span>` : ''}</td>
+                <td class="rc-go">${r.href ? `${go} <span aria-hidden="true">→</span>` : ''}</td>
             </tr>`).join('');
 
         results.innerHTML = rows.length === 0
@@ -434,9 +424,9 @@
                 : `No meetings racing within ${WINDOW_HOURS} hours of now.`}</p>`
             : `
             <h2 class="rc-title">${isResults ? 'Finished races with a saved AI analysis' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
-            ${isResults ? tipsSummary(rows, ai.scores, 'Our tips') + tipsSummary(rows, ai.own, "AI's own view (test)") : ''}
+            ${isResults ? tipsSummary(rows) : ''}
             <div class="table-wrap"><table class="table rc-table${isResults ? ' rc-table-results' : ''}">
-                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${isResults ? '<th>Our tips</th><th title="Test: the picks the AI made without seeing the odds">Own view</th>' : ''}<th>AI</th><th><span class="sr-only">${go}</span></th></tr></thead>
+                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${isResults ? '<th>Our tips</th>' : ''}<th>AI</th><th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
             </table></div>
             <p id="noTypes" class="rc-empty" hidden>Nothing to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;

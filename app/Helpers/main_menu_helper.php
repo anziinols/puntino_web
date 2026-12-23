@@ -18,8 +18,6 @@ function getMainMenu(): array
                 ['label' => 'Analysis',   'url' => 'analysis',   'icon' => '<path d="M3 21h18"/><rect x="5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="16" y="3" width="3" height="15" rx="1"/>'],
                 ['label' => 'Winner profiles', 'url' => 'winner-profiles', 'icon' => '<circle cx="12" cy="8" r="4.5"/><path d="M9 12.5 7.5 21l4.5-2.5 4.5 2.5-1.5-8.5"/>'],
                 ['label' => 'Guidelines', 'url' => 'admin/guidelines', 'roles' => ['admin'], 'icon' => '<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5V20"/>'],
-                // "AI's own view" test: picks made without the odds (OwnViewService)
-                ['label' => 'Own view', 'url' => 'own-view', 'icon' => '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'],
                 // Conditional checklist experiment (ChecklistService)
                 ['label' => 'Checklist', 'url' => 'checklist', 'icon' => '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 8 1.5 1.5L12 7M8 14l1.5 1.5L12 13M14.5 8.5H17M14.5 14.5H17"/>'],
             ],

@@ -10,7 +10,6 @@
 
     const FEED_URL  = root.dataset.feedUrl;
     const AI_URL    = root.dataset.aiUrl;
-    const OWN_URL   = root.dataset.ownViewUrl;     // the AI's own view, made without the odds (test)
     const SAVE_URL  = root.dataset.aiSaveUrl;
     const SAVED_URL = root.dataset.aiSavedUrl;
     const AI_REASON = root.dataset.aiReason || ''; // empty = AI analysis available
@@ -282,7 +281,6 @@
             </div>
             ${resultBlock(r, runners)}
             <div id="aiArea" aria-live="polite"></div>
-            <div id="ownArea" aria-live="polite"></div>
             ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
             <p class="fg-hint">${isResulted ? 'Runners in finishing order. ' : ''}Select a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
             <div class="table-wrap"><table class="table fg-runners">
@@ -304,7 +302,6 @@
         const aiBtn = area.querySelector('#aiBtn');
         if (aiBtn && !AI_REASON) aiBtn.addEventListener('click', () => runAnalysis(area, r, isResulted, false));
         showSavedAnalysis(area, r, isResulted);
-        showOwnView(area, r, isResulted);
 
         area.querySelectorAll('tr.fg-runner.has-detail').forEach(tr => {
             tr.addEventListener('click', () => toggle(tr));
@@ -354,89 +351,10 @@
         wirePanel(box, area, r, isResulted);
         btn?.remove();
         area.querySelector('#aiReason')?.remove();
-        if (!isResulted) runOwnView(area, r, true); // the test runs beside the analysis and never holds it up
 
         // Every analysis is saved as soon as it is made (a re-run replaces the earlier save). If saving fails,
         // the panel's Save button stays for a manual retry
         if (await saveAnalysis(box.querySelector('[data-ai-save]'), race)) showSavedAnalysis(area, r, isResulted);
-    }
-
-    // ================= The AI's own view (feature: own_view, a test) =================
-    // Picks the AI makes without seeing the odds, in a panel of their own. They never change the tips above.
-    let ownAvailable = false;
-
-    async function showOwnView(area, r, isResulted) {
-        const box = area.querySelector('#ownArea');
-        try {
-            const res = await fetch(`${OWN_URL}?${new URLSearchParams({ race: r.id })}`, {
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-            });
-            const data = await res.json();
-            if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-            if (!document.body.contains(box) || box.innerHTML !== '') return; // one is being made already
-            ownAvailable = data.available;
-            if (data.view) box.innerHTML = ownHtml(data.view);
-            else if (data.available && !isResulted && r.start && new Date(r.start) > new Date()) ownButton(box, area, r);
-        } catch (err) {
-            console.error('[Form guide AI Error]', err);
-        }
-    }
-
-    function ownButton(box, area, r, message = '') {
-        box.innerHTML = `<p class="ai-own-cta">${message ? `<span>${esc(message)}</span> ` : ''}<button type="button" class="btn-ghost btn-inline">Get the AI's own view (without odds)</button></p>`;
-        box.querySelector('button').addEventListener('click', () => runOwnView(area, r, false));
-    }
-
-    // auto = started by an analysis: quiet when the feature is off or the race has just started
-    async function runOwnView(area, r, auto) {
-        const box = area.querySelector('#ownArea');
-        if (!box || (auto && !ownAvailable)) return;
-        const before = box.innerHTML;
-        box.innerHTML = `<div class="ai-panel ai-own ai-loading"><span class="ai-spinner" aria-hidden="true"></span>
-            The AI is forming its own view of ${esc(r.title)} without the odds…</div>`;
-        try {
-            const data = await postJson(OWN_URL, { race: r.id });
-            if (document.body.contains(box)) box.innerHTML = ownHtml(data.view);
-        } catch (err) {
-            console.error('[Form guide AI Error]', err);
-            if (!document.body.contains(box)) return;
-            if (before.includes('ai-picks')) box.innerHTML = before;
-            else ownButton(box, area, r, `The own view was not made: ${err.message}`);
-        }
-    }
-
-    function ownHtml(v) {
-        const top = v.picks.slice(0, 2).map(p => p.number);
-        const same = top.every(n => v.marketTop.includes(n));
-        const place = p => p.position === null || !v.settled ? '' : p.position
-            ? ` <span class="badge ${p.position === 1 ? 'badge-success' : 'badge-pending'}">finished ${esc(p.position)}</span>` : ' <span class="badge badge-error">unplaced</span>';
-        const pts = p => (p.advantages.length || p.risks.length) ? `<div class="ai-points">
-                ${p.advantages.length ? `<div class="ai-pros"><h5>Advantages</h5><ul>${p.advantages.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
-                ${p.risks.length ? `<div class="ai-cons"><h5>Risks</h5><ul>${p.risks.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
-            </div>` : '';
-        return `
-            <div class="ai-panel ai-own">
-                <div class="ai-head">
-                    <h3>${AI_ICON} AI's own view</h3>
-                    <span class="badge badge-pending">Test</span>
-                    <span class="badge ${same ? 'badge-user' : 'badge-admin'}">${same ? 'Same top 2 as the market' : 'Different top 2 from the market'}</span>
-                    <span class="muted-cell">${esc(v.model)} · ${new Date(v.madeAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-                </div>
-                <p class="ai-note">Made without seeing any odds, to test the AI's own judgement. These are separate picks: they do not change the tips above.</p>
-                ${v.summary ? `<p class="ai-summary">${esc(v.summary)}</p>` : ''}
-                <ol class="ai-picks">${v.picks.map((p, i) => `
-                    <li class="ai-pick ai-pick-${i + 1}">
-                        <span class="ai-rank">${i + 1}</span>
-                        <div>
-                            <div class="ai-pick-head"><b>#${esc(p.number)} ${esc(p.name)}</b>
-                                ${p.confidence ? `<span class="badge ai-conf ai-conf-${esc(p.confidence)}">${esc(p.confidence)} confidence</span>` : ''}
-                                <span class="ai-chance">${esc(Math.round(p.chance))}% to win${p.market_pct !== null ? ` <span class="muted-cell">(market ${esc(Math.round(p.market_pct))}%, not shown to the AI)</span>` : ''}</span>${place(p)}
-                            </div>
-                            <p>${esc(p.reason)}</p>
-                            ${pts(p)}
-                        </div>
-                    </li>`).join('')}</ol>
-            </div>`;
     }
 
     // Re-run and Save buttons of a rendered analysis panel
