@@ -570,6 +570,7 @@
             <li><span class="badge ai-rv-${esc(t.verdict || 'none')}">${esc(t.verdict || '—')}</span>
                 <b>#${esc(t.number)} ${esc(t.name)}</b> <span class="muted-cell">finished ${place(rv.positions?.[t.number])}</span>
                 <p>${esc(t.comment)}</p></li>`).join('');
+        const hitPct = rv.missed == null ? null : +(100 - rv.missed).toFixed(1); // server: HitRule::hitPct
         const winner = rv.winner ? `#${esc(rv.winner.number)} ${esc(rv.winner.name)}` : 'the winner';
         const when = new Date(d.reviewedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -581,10 +582,10 @@
                     ${REVIEW_REASON ? '' : '<span class="ai-actions"><button type="button" class="btn-ghost" data-ai-review>Review again</button></span>'}
                 </div>
                 <p class="ai-verdict ${hit ? 'ai-verdict-hit' : 'ai-verdict-miss'}">
-                    <b>${hit ? 'HIT' : rv.missed == null ? 'MISS' : `MISSED ${esc(rv.missed)}%`}</b> — ${rv.score
+                    <b>${hit ? 'HIT' : rv.missed == null ? 'MISS' : 'MISSED'}${rv.missed == null ? '' : ` ${esc(hit ? hitPct : rv.missed)}%`}</b> — ${rv.score
                         ? `${rv.score.winnerPick > 0 ? `pick ${esc(rv.score.winnerPick)} won` : 'no pick won'} (a hit needs pick 1 or pick 2 to win). `
                         : ''}${winner} won${rv.caughtBy ? ` (tipped as ${esc(rv.caughtBy)})` : ', not tipped'}.
-                    ${rv.missed == null ? '' : `${esc(rv.missed)}% missed: all tips, value and roughie included, against the first four places (first three with 3 tips), any order.`}
+                    ${rv.missed == null ? '' : `${esc(hitPct)}% hit, ${esc(rv.missed)}% missed: all tips, value and roughie included, against the first four places (first three with 3 tips), any order.`}
                 </p>
                 ${exoticsHtml(rv.exotics)}
                 ${rv.summary ? `<p class="ai-summary">${esc(rv.summary)}</p>` : ''}
