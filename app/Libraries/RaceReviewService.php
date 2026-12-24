@@ -154,7 +154,7 @@ class RaceReviewService
                 ['type' => 'text', 'text' => "Official result:\n" . $this->json($result)
                     . "\n\nScored as: " . strtoupper($verdict['verdict']) . ' — ' . HitRule::describe($verdict['score'])
                     . '. A HIT needs the winner to be pick 1 or pick 2; lower picks, value and roughie do not count. '
-                    . HitRule::describeExotics($verdict['exotics']) . ' (Quinella: picks 1 and 2 first and second in any order; trifecta: picks 1, 2, 3 in that order.) '
+                    . HitRule::describeMissed($verdict['missed']) . ' ' . HitRule::describeExotics($verdict['exotics']) . ' (Quinella: picks 1 and 2 first and second in any order; trifecta: picks 1, 2, 3 in that order.) '
                     . ($verdict['caughtBy'] ? "The winner was tipped as {$verdict['caughtBy']}." : 'The winner was not tipped.')
                     . "\n\nThe odds in this result are final prices. A price move after the analysis was made is not a mistake of the analysis: "
                     . 'check what it says about firming or drifting only against the prices at analysis time.'],
@@ -349,6 +349,7 @@ class RaceReviewService
         return [
             'verdict'   => $score['hit'] ? 'hit' : 'miss',
             'score'     => $score,    // which pick won (0 = none) and how many top picks count
+            'missed'    => HitRule::missed(HitRule::tips($analysis), $places), // % of the first places the tips did not fill
             'exotics'   => $exotics,  // would the picks have won the quinella and trifecta
             'caughtBy'  => $caughtBy, // the call that named the winner, if any (not what decides a hit)
             'topWon'    => $caughtBy === 'pick 1',

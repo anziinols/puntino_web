@@ -581,9 +581,10 @@
                     ${REVIEW_REASON ? '' : '<span class="ai-actions"><button type="button" class="btn-ghost" data-ai-review>Review again</button></span>'}
                 </div>
                 <p class="ai-verdict ${hit ? 'ai-verdict-hit' : 'ai-verdict-miss'}">
-                    <b>${hit ? 'HIT' : 'MISS'}</b> — ${rv.score
+                    <b>${hit ? 'HIT' : rv.missed == null ? 'MISS' : `MISSED ${esc(rv.missed)}%`}</b> — ${rv.score
                         ? `${rv.score.winnerPick > 0 ? `pick ${esc(rv.score.winnerPick)} won` : 'no pick won'} (a hit needs pick 1 or pick 2 to win). `
                         : ''}${winner} won${rv.caughtBy ? ` (tipped as ${esc(rv.caughtBy)})` : ', not tipped'}.
+                    ${rv.missed == null ? '' : `${esc(rv.missed)}% missed: all tips, value and roughie included, against the first four places (first three with 3 tips), any order.`}
                 </p>
                 ${exoticsHtml(rv.exotics)}
                 ${rv.summary ? `<p class="ai-summary">${esc(rv.summary)}</p>` : ''}
