@@ -341,6 +341,7 @@ class ChatTools
             $item['result'] = $score['hit'] ? 'hit' : 'miss';
             $item['score']  = HitRule::short($score);
             $item['missed_pct'] = HitRule::missed(HitRule::tips($analysis), $positions);
+            $item['hit_pct']    = HitRule::hitPct($item['missed_pct']);
             $item['bets_won'] = HitRule::bets(HitRule::exotics(HitRule::picks($analysis), $positions)) ?: null;
             $item['winner'] = $winner;
         } elseif (! empty($row['settled_at'])) {
@@ -359,7 +360,7 @@ class ChatTools
             $out = [];
             foreach ($rows as $key => $g) {
                 $out[$key] = ['races' => $g['races'], 'hits' => $g['hits'], 'hit_rate' => $rate($g['hits'], $g['races']), 'pick1_won' => $g['topWon'],
-                    'average_missed_pct' => $missed($g['missed']),
+                    'average_hit_pct' => HitRule::hitPct($missed($g['missed'])), 'average_missed_pct' => $missed($g['missed']),
                     'quinella_hits' => $g['exotics']['quinella'], 'trifecta_hits' => $g['exotics']['trifecta'], 'trifecta_hits_any_order' => $g['exotics']['trifectaBox']];
             }
 
@@ -371,7 +372,7 @@ class ChatTools
         $out = [
             'filters'  => array_filter($filters),
             'hit_rule' => 'HIT = the winner was pick 1 or pick 2; otherwise a MISS. Lower picks, value and roughie do not count. '
-                . 'Missed % = how far all the tips (picks, value and roughie) failed to fill the first four places (first three with 3 tips), any order; 100% when none finished there; the average covers hits and misses. '
+                . 'Missed % = how far all the tips (picks, value and roughie) failed to fill the first four places (first three with 3 tips), any order; 100% when none finished there; hit % = the rest of the 100%, not the same as hit_rate (share of races that were a HIT); the average covers hits and misses. '
                 . 'Quinella hit = picks 1 and 2 ran first and second in any order; trifecta hit = picks 1, 2 and 3 ran 1st, 2nd and 3rd in that order.',
             'summary'  => [
                 'races'            => $stats['races'],
@@ -379,6 +380,7 @@ class ChatTools
                 'misses'           => $stats['misses'],
                 'hit_rate'         => $rate($stats['hits'], $stats['races']),
                 'hits_to_misses'   => HitRule::ratio($stats['hits'], $stats['misses']),
+                'average_hit_pct'    => HitRule::hitPct($missed($stats['missed'])),
                 'average_missed_pct' => $missed($stats['missed']),
                 'pick1_won'        => $stats['topWon'],
                 'quinella_hits'    => $stats['exotics']['quinella'],    // picks 1 and 2 ran first and second, any order
