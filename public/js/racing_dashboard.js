@@ -314,8 +314,8 @@
         const missed = judged.length ? Math.round(10 * judged.reduce((sum, s) => sum + s.missed, 0) / judged.length) / 10 : null;
         const won  = b => scored.filter(s => (s.bets || []).includes(b)).length;
         const n    = (count, one, many) => `<b>${count}</b> ${count === 1 ? one : many}`;
-        return `<p class="an-rule" title="Missed: how far all the tips, value and roughie included, missed the first four places (first three with 3 tips), any order; 100% = all missed. Quinella: picks 1 and 2 ran first and second, any order. Trifecta: picks 1, 2, 3 ran 1st, 2nd, 3rd in that order. Boxed trifecta: the same three in any order.">
-            Our tips over ${scored.length} scored race${scored.length === 1 ? '' : 's'}: ${n(hits, 'hit', 'hits')}, ${n(scored.length - hits, 'miss', 'misses')}${missed === null ? '' : ` · <b>${missed}%</b> missed on average`}
+        return `<p class="an-rule" title="Missed: how far all the tips, value and roughie included, missed the first four places (first three with 3 tips), any order; 100% = all missed. Hit: the rest of the 100%. Quinella: picks 1 and 2 ran first and second, any order. Trifecta: picks 1, 2, 3 ran 1st, 2nd, 3rd in that order. Boxed trifecta: the same three in any order.">
+            Our tips over ${scored.length} scored race${scored.length === 1 ? '' : 's'}: ${n(hits, 'hit', 'hits')}, ${n(scored.length - hits, 'miss', 'misses')}${missed === null ? '' : ` · on average <b>${+(100 - missed).toFixed(1)}%</b> hit, <b>${missed}%</b> missed`}
             · ${n(won('Quinella'), 'quinella', 'quinellas')} · ${n(won('Trifecta'), 'trifecta', 'trifectas')} · ${n(won('Trifecta') + won('Boxed trifecta'), 'boxed trifecta', 'boxed trifectas')}</p>`;
     }
 
