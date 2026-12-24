@@ -10,7 +10,7 @@ namespace App\Libraries;
  * Picks below that, the value tip and the roughie do not count. A dead heat for first counts if any winner is
  * one of the top picks.
  * Beside that, missed() says how much of the analysis missed: how far its tips, value and
- * roughie included, failed to fill the first places.
+ * roughie included, failed to fill the first places. The rest of the 100% is the hit % (hitPct()).
  */
 final class HitRule
 {
@@ -63,16 +63,26 @@ final class HitRule
         return round(100 * ($places - $in) / $places, 1);
     }
 
-    /** The result label: "Hit", "Missed 75%", "Missed 33.3%", or "Miss" when the % is not known. */
+    /** The hit %: how far the tips did fill the first places, i.e. what missed() leaves of 100. */
+    public static function hitPct(?float $missed): ?float
+    {
+        return $missed === null ? null : round(100 - $missed, 1);
+    }
+
+    /** The result label: "Hit 75%" or "Missed 75%"; just "Hit" or "Miss" when the % is not known. */
     public static function label(bool $hit, ?float $missed): string
     {
-        return $hit ? 'Hit' : ($missed === null ? 'Miss' : "Missed {$missed}%");
+        if ($missed === null) {
+            return $hit ? 'Hit' : 'Miss';
+        }
+
+        return $hit ? 'Hit ' . self::hitPct($missed) . '%' : "Missed {$missed}%";
     }
 
     /** missed() as one line for people and the AI. */
     public static function describeMissed(?float $missed): string
     {
-        return $missed === null ? 'Missed %: not known.' : "{$missed}% missed (all tips, value and roughie included, against the first " . self::PLACES . ' places, or the first 3 with 3 tips; any order).';
+        return $missed === null ? 'Hit % and missed %: not known.' : self::hitPct($missed) . "% hit, {$missed}% missed (all tips, value and roughie included, against the first " . self::PLACES . ' places, or the first 3 with 3 tips; any order).';
     }
 
     /**

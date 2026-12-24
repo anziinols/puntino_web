@@ -72,7 +72,7 @@ final class HitRuleTest extends CIUnitTestCase
             $this->assertSame($expected, HitRule::missed($picks, array_combine(['a', 'b', 'c', 'd', 'e'], $pos)), $case);
         }
 
-        $this->assertSame(['Hit', 'Missed 75%', 'Missed 33.3%', 'Miss'], [HitRule::label(true, 75), HitRule::label(false, 75), HitRule::label(false, 33.3), HitRule::label(false, null)]);
+        $this->assertSame(['Hit 25%', 'Hit 66.7%', 'Hit', 'Missed 75%', 'Missed 33.3%', 'Miss'], [HitRule::label(true, 75), HitRule::label(true, 33.3), HitRule::label(true, null), HitRule::label(false, 75), HitRule::label(false, 33.3), HitRule::label(false, null)]);
     }
 
     public function testMissedReachesSettledRacesAndOldReviews(): void
