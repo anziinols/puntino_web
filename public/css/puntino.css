@@ -2013,3 +2013,13 @@ button.is-busy::before {
 .cl-key { margin: 6px 0 12px; padding-left: 0; list-style: none; }
 .cl-key li { padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
 .cl-key li .muted-cell { margin-top: 3px; font-size: .84rem; }
+
+/* Form guide: floating buttons to the review and to the top, stacked above the chat button */
+.fg-jump { position: fixed; right: 22px; bottom: 92px; z-index: 59; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.fg-jump-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 46px; height: 46px; padding: 0 12px; border: 1px solid var(--gold); border-radius: 999px; background: var(--green-deep); color: var(--gold-light); font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
+.fg-jump-btn:hover { background: var(--green-night); }
+.fg-jump-btn:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 3px; }
+.fg-jump-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fg-jump-review { padding: 0 18px 0 14px; }
+body:has(.chat.is-open) .fg-jump { display: none; }
+.ai-review-slot { scroll-margin-top: 84px; }

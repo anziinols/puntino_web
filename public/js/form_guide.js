@@ -741,6 +741,20 @@ ${profilesHtml(rv)}
         }
     }
 
+    // --- Floating buttons: to the review (only when the race has run and its saved analysis is shown) and to the top ---
+    const toReview = document.getElementById('toReview');
+    const toTop    = document.getElementById('toTop');
+    const glide    = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+    const reviewSlotEl = () => content.querySelector('.ai-review-slot');
+    new MutationObserver(() => { toReview.hidden = !reviewSlotEl(); }).observe(content, { childList: true, subtree: true });
+    toReview.addEventListener('click', () => {
+        const slot = reviewSlotEl();
+        slot?.scrollIntoView({ behavior: glide(), block: 'start' });
+        slot?.querySelector('[data-ai-review]')?.focus({ preventScroll: true });
+    });
+    toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: glide() }));
+    new IntersectionObserver(([e]) => { toTop.hidden = e.isIntersecting; }).observe(root.querySelector('.fg-head'));
+
     // --- Events / init ---
     meetingSel.addEventListener('change', () => {
         loadToken++;

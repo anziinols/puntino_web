@@ -43,6 +43,16 @@
 
     <p id="sourceNote" class="fg-note"></p>
     <div id="content"><p class="rc-empty">Select a meeting to view its form guide.</p></div>
+
+    <?php /* Floating buttons, shown by form_guide.js when they have somewhere to go */ ?>
+    <div class="fg-jump">
+        <button type="button" id="toReview" class="fg-jump-btn fg-jump-review" title="Go to the analysis review" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span>Review</span>
+        </button>
+        <button type="button" id="toTop" class="fg-jump-btn" title="Back to the top" aria-label="Back to the top" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+        </button>
+    </div>
 </section>
 
 <script src="<?= asset_url('public/js/form_guide.js') ?>"></script>
