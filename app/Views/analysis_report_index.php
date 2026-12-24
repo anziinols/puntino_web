@@ -75,7 +75,8 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     </form>
 
     <p class="an-rule"><strong>Hit</strong> = the winner was the AI's pick 1 or pick 2.
-        <strong>Miss</strong> = the winner was any other runner. Lower picks, value and roughie tips don't count.</p>
+        <strong>Miss</strong> = the winner was any other runner. Lower picks, value and roughie tips don't count.
+        <strong>Missed %</strong> = how far all the tips, value and roughie included, missed the first four places (the first three when there are only 3 tips), in any order. 3 in the first four = 25% missed; 2 in the first three = 33.3%; none = 100%.</p>
 
     <div id="settleBox" class="an-settle" role="status" <?= $pending ? '' : 'hidden' ?>>
         <span class="ai-spinner" aria-hidden="true"></span>
@@ -108,6 +109,11 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             <span class="an-tile-label"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</span>
             <span class="an-tile-value"><?= number_format($stats['misses']) ?></span>
             <span class="an-tile-note">the winner was any other runner</span>
+        </div>
+        <div class="an-tile">
+            <span class="an-tile-label">Average missed</span>
+            <span class="an-tile-value"><?= $pct(AnalysisStats::averageMissed($stats['missed']), 1) ?></span>
+            <span class="an-tile-note">all tips against the first four places · <?= $stats['missed']['races'] ?> races, hits included</span>
         </div>
         <div class="an-tile an-tile-rate">
             <span class="an-tile-label">Hit rate</span>
@@ -333,6 +339,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <th><?= $col ?></th><th class="num">Analyses</th>
                 <th class="num"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</th>
                 <th class="num"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</th>
+                <th class="num" title="How far all the tips, value and roughie included, missed the first four places, hits included; 100% = all missed">Average missed</th>
                 <th>Hit rate</th><th class="num" title="Hit rate of the market alone: the winner was one of its two shortest-priced runners">Market hit rate</th><th class="num">Top pick won</th>
                 <th class="num" title="Picks 1 and 2 ran first and second, in any order">Quinella</th>
                 <th class="num" title="Picks 1, 2 and 3 ran 1st, 2nd and 3rd in that order">Trifecta</th>
@@ -346,6 +353,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                     <td class="num" data-label="Analyses"><?= $g['races'] ?></td>
                     <td class="num" data-label="Hits"><?= $g['hits'] ?></td>
                     <td class="num" data-label="Misses"><?= $g['misses'] ?></td>
+                    <td class="num" data-label="Average missed"><?= $pct(AnalysisStats::averageMissed($g['missed']), 1) ?></td>
                     <td data-label="Hit rate"><?= $bar($rate($g['hits'], $g['races'])) ?></td>
                     <td class="num" data-label="Market hit rate"><?= $pct($rate($g['mktHits'], $g['mktRaces'])) ?></td>
                     <td class="num" data-label="Top pick won"><?= $pct($rate($g['topWon'], $g['races'])) ?></td>
@@ -447,7 +455,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <?php $label = \App\Libraries\ChatService::raceLabel(['race_date' => $r['date'], 'meeting' => $r['meeting'], 'race_title' => $r['race']]); ?>
                 <tr data-race-row="<?= esc($r['id'], 'attr') ?>">
                     <td class="an-sel"><input type="checkbox" class="an-sel-box" value="<?= esc($r['id'], 'attr') ?>" aria-label="Select <?= esc($label, 'attr') ?>"></td>
-                    <td class="an-c-result"><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(HitRule::describe($r['score']), 'attr') ?>"><?= $r['hit'] ? 'Hit' : 'Miss' ?></span>
+                    <td class="an-c-result"><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(HitRule::describe($r['score']) . '. ' . HitRule::describeMissed($r['missed']), 'attr') ?>"><?= esc(HitRule::label($r['hit'], $r['missed'])) ?></span>
                         <small class="muted-cell"><?= esc(HitRule::short($r['score'])) ?></small>
                         <?php foreach (HitRule::bets($r['exotics']) as $bet): ?><small class="badge an-b-hit"><?= esc($bet) ?></small> <?php endforeach; ?></td>
                     <td class="muted-cell an-c-date"><?= esc(date('j M', strtotime($r['date']))) ?></td>

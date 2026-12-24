@@ -8,6 +8,7 @@ namespace App\Libraries;
  *
  * One verdict per analysis (HitRule): a HIT when the winner is pick 1 or pick 2; lower picks, value and
  * roughie do not count. Otherwise a MISS.
+ * Beside it, 'missed' averages how far all the tips, value and roughie included, missed the first places (HitRule::missed), hits included.
  * Separately, caughtBy says which call (if any) named the winner, and the profiles compare the winners the AI
  * named with the ones it did not (profile keys 'hit' = named, 'miss' = not named).
  */
@@ -23,6 +24,7 @@ class AnalysisStats
             'races' => 0, 'hits' => 0, 'misses' => 0, 'abandoned' => 0, 'unavailable' => 0,
             'named' => 0, 'notNamed' => 0,                                           // the winner was / was not one of the calls
             'topWon' => 0,
+            'missed' => ['sum' => 0.0, 'races' => 0],                                // sum of missed %; races = those that could be judged
             'caughtBy' => array_fill_keys(array_keys(self::ROLES), 0),               // which call named the winner
             'tally'    => array_fill_keys(array_keys(self::ROLES), array_fill_keys(array_keys(self::BUCKETS), 0)),
             'byModel' => [], 'byDiscipline' => [],
@@ -95,6 +97,7 @@ class AnalysisStats
                 $out['market']['preRace']  += $market['preRace'] ? 1 : 0;
             }
 
+            $missed  = HitRule::missed(HitRule::tips($analysis), $positions);
             $exotics = HitRule::exotics(HitRule::picks($analysis), $positions);
             if ($market !== null) {
                 HitRule::addExotics($out['market']['aiExotics'], $exotics);
@@ -107,10 +110,14 @@ class AnalysisStats
                 $this->addPrices($out['market'], json_decode((string) ($row['pre_race'] ?? ''), true) ?: [], $field, $analysis, $market['picks'][0]);
             }
             HitRule::addExotics($out['exotics'], $exotics);
+            if ($missed !== null) {
+                $out['missed']['sum'] += $missed;
+                $out['missed']['races']++;
+            }
 
             foreach (['byModel' => $row['model'], 'byDiscipline' => $disc] as $group => $key) {
                 $g = &$out[$group][$key];
-                $g ??= ['races' => 0, 'hits' => 0, 'misses' => 0, 'topWon' => 0, 'odds' => [], 'mktRaces' => 0, 'mktHits' => 0, 'exotics' => HitRule::NO_EXOTICS];
+                $g ??= ['races' => 0, 'hits' => 0, 'misses' => 0, 'topWon' => 0, 'missed' => ['sum' => 0.0, 'races' => 0], 'odds' => [], 'mktRaces' => 0, 'mktHits' => 0, 'exotics' => HitRule::NO_EXOTICS];
                 $g['races']++;
                 HitRule::addExotics($g['exotics'], $exotics);
                 $g[$hit ? 'hits' : 'misses']++;
@@ -118,6 +125,10 @@ class AnalysisStats
                 if ($market !== null) {
                     $g['mktRaces']++;
                     $g['mktHits'] += $mHit ? 1 : 0;
+                }
+                if ($missed !== null) {
+                    $g['missed']['sum'] += $missed;
+                    $g['missed']['races']++;
                 }
                 if (isset($winner['odd'])) {
                     $g['odds'][] = $winner['odd'];
@@ -134,7 +145,7 @@ class AnalysisStats
             $top = $roles['p1'] ?? null;
             $out['recent'][] = [
                 'id' => $row['id'], 'date' => $row['race_date'], 'race' => $row['race_title'], 'meeting' => $row['meeting'], 'discipline' => $disc,
-                'model' => $row['model'], 'hit' => $hit, 'score' => $score, 'exotics' => $exotics, 'caughtBy' => $caughtBy,
+                'model' => $row['model'], 'hit' => $hit, 'score' => $score, 'missed' => $missed, 'exotics' => $exotics, 'caughtBy' => $caughtBy,
                 'winner' => ['number' => $winner['n'], 'name' => $winner['nm'] ?? '', 'odds' => $winner['odd'] ?? null],
                 'top' => $top, 'topPos' => $top ? $this->bucket($field[(string) $top['number']] ?? null) : null,
             ];
@@ -153,6 +164,12 @@ class AnalysisStats
         }
 
         return $out;
+    }
+
+    /** Average missed % of a 'missed' total; null when no race could be judged. */
+    public static function averageMissed(array $missed): ?float
+    {
+        return $missed['races'] > 0 ? $missed['sum'] / $missed['races'] : null;
     }
 
     // ---------------- per race ----------------
