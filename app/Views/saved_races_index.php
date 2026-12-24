@@ -104,7 +104,7 @@ $statusOf = static fn (array $r) => match (true) {
                         <td><span class="rc-type rc-type-<?= esc($r['discipline']) ?>"><?= esc($r['type']) ?></span></td>
                         <td><?= esc($r['pick1'] ?? '—') ?></td>
                         <td><?php if (isset($r['result'])): ?>
-                                <span class="badge an-b-<?= $r['result'] ?>"><?= $r['result'] === 'hit' ? 'Hit' : 'Miss' ?></span>
+                                <span class="badge an-b-<?= $r['result'] ?>" title="<?= esc(\App\Libraries\HitRule::describeMissed($r['missed_pct'] ?? null), 'attr') ?>"><?= esc(\App\Libraries\HitRule::label($r['result'] === 'hit', $r['missed_pct'] ?? null)) ?></span>
                                 <small class="muted-cell"><?= esc($r['score']) ?><?= isset($r['winner']) ? ' · won ' . esc($r['winner']) : '' ?></small>
                                 <?php foreach ($r['bets_won'] ?? [] as $bet): ?><small class="badge an-b-hit"><?= esc($bet) ?></small> <?php endforeach; ?>
                             <?php else: ?><span class="muted-cell">—</span><?php endif; ?></td>
