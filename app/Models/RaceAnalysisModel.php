@@ -259,8 +259,8 @@ class RaceAnalysisModel extends Model
     }
 
     /**
-     * Race ids the user has a saved analysis for, from one source, with a race date within a day
-     * of $date (the dashboard's local date can differ from the date the form guide saved under).
+     * Race ids the user has a saved analysis for, from one source, with a race date from two days before
+     * $date (UTC) to a day after. The dashboard goes back 24 hours, and a meeting's own date can be a day behind UTC (Americas).
      *
      * @return list<string>
      */
@@ -280,7 +280,7 @@ class RaceAnalysisModel extends Model
         $day  = strtotime($date);
         $rows = $this->select('race_id, reviewed_at, settled_at, analysis, outcome')
             ->where(['user_id' => $userId, 'source' => $source])
-            ->where('race_date >=', date('Y-m-d', strtotime('-1 day', $day)))
+            ->where('race_date >=', date('Y-m-d', strtotime('-2 days', $day)))
             ->where('race_date <=', date('Y-m-d', strtotime('+1 day', $day)))
             ->findAll();
 

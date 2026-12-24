@@ -23,8 +23,13 @@
     const typeBoxes  = [...typeFilter.querySelectorAll('input[type=checkbox]')];
     const viewTabs   = document.getElementById('viewTabs');
 
+    // The dashboard shows races around now, not one calendar date, so it does not empty out when the date changes at
+    // midnight: Results goes back PAST_HOURS, Upcoming lists meetings racing within NEXT_HOURS of now
+    const PAST_HOURS = 24;
+    const NEXT_HOURS = 12;
+
     const todayLabel = document.getElementById('todayLabel');
-    if (todayLabel) todayLabel.textContent = '· last 12 h and next 12 h';
+    if (todayLabel) todayLabel.textContent = `· last ${PAST_HOURS} h and next ${NEXT_HOURS} h`;
 
     // Restore the user's race-type choice (per browser)
     try {
@@ -42,11 +47,7 @@
         status.textContent = 'Failed';
     }
 
-    // The dashboard shows races within WINDOW_HOURS either side of now, not one calendar date,
-    // so it does not empty out when the date changes at midnight
-    const WINDOW_HOURS = 12;
-
-    // Today's UTC date: the saved-analyses lookup reads a day either side of it, which covers the window
+    // Today's UTC date: the saved-analyses lookup reads from two days before it to a day after, which covers the window
     function utcDate() {
         return new Date().toISOString().slice(0, 10);
     }
@@ -126,13 +127,13 @@
         return payload;
     }
 
-    // Ladbrokes (the only racing feed): one call per race type (T/H/G), for the races within WINDOW_HOURS of now
+    // Ladbrokes (the only racing feed): one call per race type (T/H/G), for the races within the wider of the two windows
     async function fetchFeed(source) {
         const date = utcDate();
         const meetings = [];
         const notes = [];
         const cats = ['T', 'H', 'G'];
-        const res  = await Promise.allSettled(cats.map(c => getFeed({ source: 'lad_meetings', hours: WINDOW_HOURS, category: c })));
+        const res  = await Promise.allSettled(cats.map(c => getFeed({ source: 'lad_meetings', hours: Math.max(PAST_HOURS, NEXT_HOURS), category: c })));
         const raws = {};
         res.forEach((r, i) => {
             if (r.status === 'fulfilled') {
@@ -194,7 +195,7 @@
 
             // Every race that has finished (or was abandoned) within the window becomes a "Results" row.
             // Meetings come whole, so drop finished races that started before the window
-            const windowStart = Date.now() - WINDOW_HOURS * 3600000;
+            const windowStart = Date.now() - PAST_HOURS * 3600000;
             races.filter(r => DONE_STATUS.test(r.status || '') && !(r.start && Date.parse(r.start) < windowStart)).forEach(r => done.push({
                 disc: m.disc,
                 country,
@@ -207,6 +208,9 @@
                 aiId: r.id,
                 final: /final|resulted/i.test(r.status || ''),
             }));
+
+            // The feed was read as far back as Results needs: leave meetings outside the Upcoming window out of that tab
+            if (!races.some(r => r.start && Math.abs(Date.parse(r.start) - Date.now()) <= NEXT_HOURS * 3600000)) return null;
 
             return {
                 href: formHref(next?.id),
@@ -221,7 +225,7 @@
                 oddsId: next?.id ?? '',                     // checked for odds when it is close to the start
                 aiMeeting: races.map(r => r.id).filter(Boolean), // every race at the meeting
             };
-        });
+        }).filter(Boolean);
         setData(rows, done);
     }
 
@@ -422,8 +426,8 @@
 
         results.innerHTML = rows.length === 0
             ? `<p class="rc-empty">${isResults
-                ? (lists.results.length ? `None of the races finished in the last ${WINDOW_HOURS} hours has a saved AI analysis yet. Save an analysis on the form guide and its result shows here.` : `No races have finished in the last ${WINDOW_HOURS} hours.`)
-                : `No meetings racing within ${WINDOW_HOURS} hours of now.`}</p>`
+                ? (lists.results.length ? `None of the races finished in the last ${PAST_HOURS} hours has a saved AI analysis yet. Save an analysis on the form guide and its result shows here.` : `No races have finished in the last ${PAST_HOURS} hours.`)
+                : `No meetings racing within ${NEXT_HOURS} hours of now.`}</p>`
             : `
             <h2 class="rc-title">${isResults ? 'Finished races with a saved AI analysis' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
             ${isResults ? tipsSummary(rows) : ''}
