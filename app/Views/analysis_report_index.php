@@ -76,7 +76,8 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
 
     <p class="an-rule"><strong>Hit</strong> = the winner was the AI's pick 1 or pick 2.
         <strong>Miss</strong> = the winner was any other runner. Lower picks, value and roughie tips don't count.
-        <strong>Missed %</strong> = how far all the tips, value and roughie included, missed the first four places (the first three when there are only 3 tips), in any order. 3 in the first four = 25% missed; 2 in the first three = 33.3%; none = 100%.</p>
+        <strong>Missed %</strong> = how far all the tips, value and roughie included, missed the first four places (the first three when there are only 3 tips), in any order. 3 in the first four = 25% missed; 2 in the first three = 33.3%; none = 100%.
+        <strong>Hit %</strong> = the rest: 3 in the first four = 75% hit.</p>
 
     <div id="settleBox" class="an-settle" role="status" <?= $pending ? '' : 'hidden' ?>>
         <span class="ai-spinner" aria-hidden="true"></span>
@@ -109,6 +110,11 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             <span class="an-tile-label"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</span>
             <span class="an-tile-value"><?= number_format($stats['misses']) ?></span>
             <span class="an-tile-note">the winner was any other runner</span>
+        </div>
+        <div class="an-tile">
+            <span class="an-tile-label">Average hit</span>
+            <span class="an-tile-value"><?= $pct(HitRule::hitPct(AnalysisStats::averageMissed($stats['missed'])), 1) ?></span>
+            <span class="an-tile-note">of the first four places filled by our tips · <?= $stats['missed']['races'] ?> races</span>
         </div>
         <div class="an-tile">
             <span class="an-tile-label">Average missed</span>
@@ -339,6 +345,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <th><?= $col ?></th><th class="num">Analyses</th>
                 <th class="num"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</th>
                 <th class="num"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</th>
+                <th class="num" title="How much of the first four places all the tips, value and roughie included, filled, in any order; the rest of the average missed">Average hit</th>
                 <th class="num" title="How far all the tips, value and roughie included, missed the first four places, hits included; 100% = all missed">Average missed</th>
                 <th>Hit rate</th><th class="num" title="Hit rate of the market alone: the winner was one of its two shortest-priced runners">Market hit rate</th><th class="num">Top pick won</th>
                 <th class="num" title="Picks 1 and 2 ran first and second, in any order">Quinella</th>
@@ -353,6 +360,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                     <td class="num" data-label="Analyses"><?= $g['races'] ?></td>
                     <td class="num" data-label="Hits"><?= $g['hits'] ?></td>
                     <td class="num" data-label="Misses"><?= $g['misses'] ?></td>
+                    <td class="num" data-label="Average hit"><?= $pct(HitRule::hitPct(AnalysisStats::averageMissed($g['missed'])), 1) ?></td>
                     <td class="num" data-label="Average missed"><?= $pct(AnalysisStats::averageMissed($g['missed']), 1) ?></td>
                     <td data-label="Hit rate"><?= $bar($rate($g['hits'], $g['races'])) ?></td>
                     <td class="num" data-label="Market hit rate"><?= $pct($rate($g['mktHits'], $g['mktRaces'])) ?></td>
