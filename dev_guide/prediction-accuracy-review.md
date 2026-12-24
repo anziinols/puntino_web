@@ -2,7 +2,8 @@
 
 ## Update 2026-12-15: acting on the Learnings from reviews report
 
-- Races with no odds are refused before the AI is called (no fallback to the AI's own chances).
+- Races with no odds were refused before the AI is called (no fallback to the AI's own chances). *Reversed 2026-12-25: they are
+  analysed again on the AI's own chances and marked "No odds", to measure them against analyses with odds (Analysis page).*
 - The post-race reviewer gets the odds saved at analysis time. It used to get post-race prices labelled
   "before the race", which made it call genuine "no odds yet" notes hallucinations.
 - New stat: Brier error score of the final chances against the market's. Market-baseline reviews so far:

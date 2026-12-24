@@ -29,7 +29,8 @@ class ReviewAnalysisService
         improvements: up to 8, only ones the reviews show are needed; an empty list is fine. One race is not a pattern.
         Do not write or change guidelines: another feature does that. They are given only so you know what is already covered.
         Already in place, so do not suggest them:
-        - Races with no odds are not analysed at all.
+        - Races with no odds are analysed on purpose, on the AI's own win chances, to measure how those tips do against the ones made
+          with odds. Report how they compare (without_odds_… in the stats); do not suggest refusing them.
         - Each runner's price move is worked out by the system and labelled firmed, drifted or steady, where the feed has a price
           history. A price that moved after the analysis was made is not a mistake of the analysis.
         - The system ranks the picks, picks the value tip, caps the adjustments and keeps the avoid list clear of picks.

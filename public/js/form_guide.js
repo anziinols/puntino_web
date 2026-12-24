@@ -475,6 +475,7 @@
         const actions = !(savedView && isResulted);
         const a = d.analysis;
         const runner = x => `<b>#${esc(x.number)} ${esc(x.name)}</b>`;
+        const noOdds = a.baseline === 'ai'; // server: RaceAnalysisService::madeWithoutOdds
         // Market baseline: the odds-implied chance and the AI's adjustment to it (analyses made before it have neither)
         const marketNote = x => x.market_pct != null
             ? ` <span class="muted-cell">(market ${esc(x.market_pct)}%${x.adjust ? `, AI ${x.adjust > 0 ? '+' : ''}${esc(x.adjust)}` : ''})</span>` : '';
@@ -533,7 +534,7 @@
             <div class="ai-panel">
                 <div class="ai-head">
                     <h3>${AI_ICON} AI analysis &amp; tips</h3>
-                    <span class="muted-cell">${savedView ? '<span class="badge ai-saved-badge">Saved</span> ' : ''}${d.review ? '<span class="badge ai-reviewed-badge" title="A post-race review of this analysis is available below">✓ Reviewed</span> ' : ''}${esc(d.model)} · ${when}${d.cached ? ' · cached result' : ''}</span>
+                    <span class="muted-cell">${savedView ? '<span class="badge ai-saved-badge">Saved</span> ' : ''}${noOdds ? '<span class="badge rc-b-noodds" title="This race had no odds when it was analysed">No odds</span> ' : ''}${d.review ? '<span class="badge ai-reviewed-badge" title="A post-race review of this analysis is available below">✓ Reviewed</span> ' : ''}${esc(d.model)} · ${when}${d.cached ? ' · cached result' : ''}</span>
                     ${actions ? `<span class="ai-actions">
                         <button type="button" class="btn-gold btn-inline ai-save" data-ai-save
                             ${d.saved ? 'disabled title="This analysis is saved">✓ Saved' : 'title="Keep this analysis">Save'}</button>
@@ -541,11 +542,12 @@
                     </span>` : ''}
                 </div>
                 ${isResulted ? `<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result above.${savedView ? '' : ' Save the analysis to get an AI review of it against the result.'}</p>` : ''}
+                ${noOdds ? `<p class="ai-note"><b>Analysed with no odds.</b> These tips are the AI's own estimate from the form, without the market to start from, and are usually less reliable.${actions && !AI_REASON ? ' Re-running it once prices are up replaces this analysis.' : ''}</p>` : ''}
                 ${scratchingsHtml(a, isResulted)}
                 ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
                 <ol class="ai-picks">${picks}</ol>
                 <div class="ai-specials">
-                    ${a.baseline && !a.value ? `<div class="ai-special ai-value"><span class="fg-label">Value</span><p>No value bet: no runner's price beats its rated chance by enough.</p></div>` : special('Value', a.value, 'ai-value')}
+                    ${a.baseline && !a.value ? `<div class="ai-special ai-value"><span class="fg-label">Value</span><p>${noOdds ? 'No value bet: there were no odds to compare with.' : "No value bet: no runner's price beats its rated chance by enough."}</p></div>` : special('Value', a.value, 'ai-value')}
                     ${special('Roughie', a.roughie, 'ai-roughie')}
                 </div>
                 <div class="ai-lists">

@@ -74,12 +74,28 @@ final class RaceAnalysisServiceTest extends CIUnitTestCase
         $this->assertCount(4, $out['picks']);
     }
 
-    public function testRaceWithoutOddsIsRefused(): void
+    public function testRaceWithoutOddsUsesTheModelsOwnChances(): void
     {
-        // 1 of 4 runners priced: under the 75% a market needs
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('no odds yet');
-        $this->rate(['ratings' => [['number' => 3, 'adjust' => 5]]], [1 => null, 3 => 2.5, 6 => 0, 7 => 'SP']);
+        // 1 of 4 runners priced: under the 75% a market needs, so its price makes no value tip either
+        $out = $this->rate(['ratings' => [
+            ['number' => 3, 'chance' => '40%', 'reason' => 'Best form'],
+            ['number' => 1, 'chance' => 10],
+        ]], [1 => null, 3 => 21.0, 6 => 0, 7 => 'SP']);
+
+        $this->assertSame('ai', $out['baseline']);
+        $this->assertTrue(RaceAnalysisService::madeWithoutOdds($out));
+        $this->assertSame(['3', '1', '6'], array_column($out['picks'], 'number')); // unrated runners never outrank a rated one
+        $this->assertNull($out['picks'][0]['market_pct']);
+        $this->assertNull($out['picks'][0]['adjust']);
+        $this->assertStringContainsString('no odds', $out['picks'][0]['rank_reason']);
+        $this->assertNull($out['value']);
+        $this->assertEqualsWithDelta(1.0, array_sum($out['chances']), 1e-9);
+    }
+
+    public function testRaceWithoutOddsNeedsChances(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->rate(['ratings' => [['number' => 3, 'adjust' => 5]]], [1 => null, 3 => null, 6 => null]);
     }
 
     public function testAvoidNeverNamesAPick(): void

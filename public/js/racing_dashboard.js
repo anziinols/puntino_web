@@ -450,7 +450,7 @@
         checkOdds();
     }
 
-    // --- Odds: is the next race priced? Races without odds can't be analysed (RaceAnalysisService::NO_ODDS).
+    // --- Odds: is the next race priced? Races without odds are analysed on the AI's own estimate.
     // Every upcoming race is checked. Prices often go up late, so races starting within ODDS_SOON are rechecked
     // every ODDS_RECHECK_SOON, later ones every ODDS_RECHECK_LATER.
     const ODDS_SOON          = 60 * 60000;
@@ -492,7 +492,7 @@
             td.querySelector('.rc-b-noodds')?.remove();
             if (!o || o.failed || o.has_odds) return;
             td.insertAdjacentHTML('beforeend', `<span class="badge rc-b-noodds" title="${esc(`${o.priced} of ${o.field} runners have a price. `
-                + 'The AI analysis needs prices for at least 75% of the runners, so it can\'t analyse this race yet.')}">No odds</span>`);
+                + 'With prices for fewer than 75% of the runners, an AI analysis is made without the market and marked "No odds".')}">No odds</span>`);
         });
     }
     setInterval(checkOdds, 30000);

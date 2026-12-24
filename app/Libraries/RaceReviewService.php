@@ -66,6 +66,11 @@ class RaceReviewService
         {tags}
         TXT;
 
+    /** Given to the reviewer when the analysis was made without odds, where the usual market rules do not apply. */
+    private const NO_ODDS_NOTE = 'This analysis was made on purpose before the race had usable odds. Its win chances are the AI\'s own estimate, '
+        . 'not an adjustment of the market, so there is no market_pct or value tip and that is not a mistake. Judge how well it read the form, '
+        . 'draw and pace without prices, and do not blame it for missing what only the odds showed.';
+
     public function __construct(
         private ?OpenRouterService $ai = null,
         private ?AiFeatureService $features = null,
@@ -150,6 +155,7 @@ class RaceReviewService
             ['role' => 'user', 'content' => [
                 ['type' => 'text', 'text' => $label . ":\n" . $this->json((new RaceAnalysisService())->raceContext($before))],
                 ['type' => 'text', 'text' => "The pre-race analysis ({$row['model']}):\n" . $this->json($analysis)],
+                ...(RaceAnalysisService::madeWithoutOdds($analysis) ? [['type' => 'text', 'text' => self::NO_ODDS_NOTE]] : []),
                 ...($changes !== '' ? [['type' => 'text', 'text' => $changes]] : []),
                 ['type' => 'text', 'text' => "Official result:\n" . $this->json($result)
                     . "\n\nScored as: " . strtoupper($verdict['verdict']) . ' — ' . HitRule::describe($verdict['score'])
