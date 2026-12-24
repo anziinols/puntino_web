@@ -100,7 +100,8 @@ $statusOf = static fn (array $r) => match (true) {
                         <td class="an-sel"><input type="checkbox" class="sr-box" value="<?= esc($r['id'], 'attr') ?>" aria-label="Select <?= esc($r['race'], 'attr') ?>"></td>
                         <td><span class="badge sr-st sr-st-<?= $cls ?>"><?= esc($label) ?></span></td>
                         <td class="muted-cell"><?= esc(date('j M Y', strtotime($r['race_date']))) ?></td>
-                        <td class="an-race"><?= esc($r['name']) ?></td>
+                        <td class="an-race"><?= esc($r['name']) ?><?php if (isset($r['odds_when_analysed'])): ?>
+                            <span class="badge rc-b-noodds" title="Analysed without odds: the tips are the AI's own estimate">No odds</span><?php endif; ?></td>
                         <td><span class="rc-type rc-type-<?= esc($r['discipline']) ?>"><?= esc($r['type']) ?></span></td>
                         <td><?= esc($r['pick1'] ?? '—') ?></td>
                         <td><?php if (isset($r['result'])): ?>

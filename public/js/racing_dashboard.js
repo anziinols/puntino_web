@@ -254,6 +254,7 @@
             ai.ids = new Set((payload.ids || []).map(String));
             ai.reviewed = new Set((payload.reviewed || []).map(String));
             ai.settled = new Set((payload.settled || []).map(String));
+            ai.noOdds = new Set((payload.no_odds || []).map(String));
             ai.scores = payload.scores || {};
         } catch (err) {
             console.warn('[Saved AI analyses]', err);
@@ -339,7 +340,10 @@
             const more = others
                 ? `<span class="rc-ai-more" title="${others} other race${others > 1 ? 's' : ''} at this meeting ${others > 1 ? 'have' : 'has'} a saved AI analysis">+${others}</span>`
                 : '';
-            td.innerHTML = main + reviewed + more;
+            const noOdds = id && ai.noOdds?.has(id)
+                ? '<span class="badge rc-b-noodds" title="Your analysis of this race was made without odds">No odds</span>'
+                : '';
+            td.innerHTML = main + noOdds + reviewed + more;
         });
     }
 

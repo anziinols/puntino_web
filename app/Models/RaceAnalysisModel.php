@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Libraries\FieldChanges;
 use App\Libraries\HitRule;
+use App\Libraries\RaceAnalysisService;
 use App\Shared\Traits\HasUlid;
 use CodeIgniter\Model;
 
@@ -271,9 +272,9 @@ class RaceAnalysisModel extends Model
 
     /**
      * Same races as savedRaceIds(), by race id: whether the saved analysis has a post-race review, whether its race is
-     * settled, and its hit / miss score (null until settled, or when the race has no winner to score).
+     * settled, whether it was analysed without odds, and its hit / miss score (null until settled, or when the race has no winner to score).
      *
-     * @return array<string, array{reviewed: bool, settled: bool, score: ?array{hit: bool, winnerPick: int, top: int, missed: ?float, exotics: array}}>
+     * @return array<string, array{reviewed: bool, settled: bool, noOdds: bool, score: ?array{hit: bool, winnerPick: int, top: int, missed: ?float, exotics: array}}>
      */
     public function savedRaces(string $userId, string $source, string $date): array
     {
@@ -286,11 +287,13 @@ class RaceAnalysisModel extends Model
 
         $races = [];
         foreach ($rows as $row) {
-            $settled = $row['settled_at'] !== null;
+            $settled  = $row['settled_at'] !== null;
+            $analysis = json_decode((string) $row['analysis'], true) ?: [];
             $races[(string) $row['race_id']] = [
                 'reviewed' => $row['reviewed_at'] !== null,
                 'settled'  => $settled,
-                'score'    => $settled ? HitRule::fromOutcome(json_decode((string) $row['analysis'], true) ?: [], json_decode((string) $row['outcome'], true) ?: []) : null,
+                'noOdds'   => RaceAnalysisService::madeWithoutOdds($analysis),
+                'score'    => $settled ? HitRule::fromOutcome($analysis, json_decode((string) $row['outcome'], true) ?: []) : null,
             ];
         }
 
