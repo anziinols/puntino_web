@@ -52,6 +52,50 @@ final class HitRuleTest extends CIUnitTestCase
         $this->assertSame([true, null, null], array_values(HitRule::exotics(['a', 'b'], ['a' => 1, 'b' => 2, 'c' => 3]))); // two picks only
     }
 
+    public function testMissedIsTheShareOfPicksOutsideAsManyPlaces(): void
+    {
+        foreach ([
+            'four in the first four'  => [['a', 'b', 'c', 'd'], [3, 1, 4, 2, 5], 0.0],
+            'three in the first four' => [['a', 'b', 'c', 'e'], [4, 1, 2, 3, 5], 25.0],
+            'one in the first four'   => [['a', 'x', 'y', 'z'], [4, 1, 2, 3, 5], 75.0],
+            'two in the first three'  => [['a', 'b', 'd'], [3, 1, 2, 4, 5], 33.3],
+            'one in the first three'  => [['a', 'd', 'e'], [1, 2, 3, 4, 5], 66.7],
+            'five, four in top four'  => [['a', 'b', 'c', 'd', 'e'], [3, 1, 4, 2, 5], 0.0],
+            'five, three in top four' => [['a', 'b', 'c', 'e', 'x'], [3, 1, 4, 2, 5], 25.0],
+            'none'                    => [['d', 'e'], [1, 2, 3, 4, null], 100.0],
+            'scratched pick missed'   => [['a', 'e'], [1, 2, 3, 4, null], 50.0],
+            'dead heat for second'    => [['b', 'c'], [1, 2, 2, 4, 5], 0.0],
+            'fourth place not known'  => [['a', 'b', 'c', 'd'], [1, 2, 3, null, null], null],
+            'places not known'      => [['a', 'b'], [1, null, null, 0, null], null],
+            'no picks'              => [[], [1, 2, 3, 4, 5], null],
+        ] as $case => [$picks, $pos, $expected]) {
+            $this->assertSame($expected, HitRule::missed($picks, array_combine(['a', 'b', 'c', 'd', 'e'], $pos)), $case);
+        }
+
+        $this->assertSame(['Hit', 'Missed 75%', 'Missed 33.3%', 'Miss'], [HitRule::label(true, 75), HitRule::label(false, 75), HitRule::label(false, 33.3), HitRule::label(false, null)]);
+    }
+
+    public function testMissedReachesSettledRacesAndOldReviews(): void
+    {
+        $analysis = ['picks' => [['number' => '4'], ['number' => '7']]];
+        $outcome  = ['status' => 'resulted', 'runners' => [['n' => '1', 'pos' => 1], ['n' => '4', 'pos' => 2], ['n' => '2', 'pos' => 3], ['n' => '7', 'pos' => 4]]];
+        $review   = ['positions' => ['4' => 2, '7' => 4]];
+
+        $this->assertSame(50.0, HitRule::fromOutcome($analysis, $outcome)['missed']);
+        $this->assertSame(50.0, HitRule::rescore($review, $analysis, $outcome)['missed']);
+        $this->assertNull(HitRule::rescore($review, $analysis)['missed']); // the other places are not in the review
+    }
+
+    public function testMissedCountsTheValueAndRoughieTips(): void
+    {
+        // Picks 6, 1, 2 and roughie 3 ran 2nd, 3rd, 4th and 1st; the value tip is one of the picks and counts once
+        $analysis = ['picks' => [['number' => '6'], ['number' => '1'], ['number' => '2']], 'value' => ['number' => 1], 'roughie' => ['number' => '3']];
+        $outcome  = ['status' => 'resulted', 'runners' => [['n' => '1', 'pos' => 3], ['n' => '2', 'pos' => 4], ['n' => '3', 'pos' => 1], ['n' => '4'], ['n' => '6', 'pos' => 2]]];
+
+        $this->assertSame(['6', '1', '2', '3'], HitRule::tips($analysis));
+        $this->assertSame([false, 0.0], [HitRule::fromOutcome($analysis, $outcome)['hit'], HitRule::fromOutcome($analysis, $outcome)['missed']]);
+    }
+
     public function testRatioOfHitsToMisses(): void
     {
         foreach ([[15, 10, '1.5 : 1'], [10, 25, '1 : 2.5'], [7, 7, '1 : 1'], [20, 10, '2 : 1'], [3, 0, '3 : 0'], [0, 0, '0 : 0']] as [$h, $m, $text]) {

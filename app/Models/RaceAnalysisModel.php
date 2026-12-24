@@ -273,7 +273,7 @@ class RaceAnalysisModel extends Model
      * Same races as savedRaceIds(), by race id: whether the saved analysis has a post-race review, whether its race is
      * settled, and its hit / miss score (null until settled, or when the race has no winner to score).
      *
-     * @return array<string, array{reviewed: bool, settled: bool, score: ?array{hit: bool, winnerPick: int, top: int, exotics: array}}>
+     * @return array<string, array{reviewed: bool, settled: bool, score: ?array{hit: bool, winnerPick: int, top: int, missed: ?float, exotics: array}}>
      */
     public function savedRaces(string $userId, string $source, string $date): array
     {

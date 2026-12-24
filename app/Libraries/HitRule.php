@@ -9,11 +9,16 @@ namespace App\Libraries;
  * The analysis is a HIT when the race winner is one of its top TOP picks (pick 1 or pick 2); otherwise a MISS.
  * Picks below that, the value tip and the roughie do not count. A dead heat for first counts if any winner is
  * one of the top picks.
+ * Beside that, missed() says how much of the analysis missed: how far its tips, value and
+ * roughie included, failed to fill the first places.
  */
 final class HitRule
 {
     /** How many of the top picks count: the winner must be one of them. */
     public const TOP = 2;
+
+    /** missed() looks at no more places than this: many results stop at fourth. */
+    public const PLACES = 4;
 
     /** Empty totals for addExotics(). */
     public const NO_EXOTICS = ['quinellaRaces' => 0, 'quinella' => 0, 'trifectaRaces' => 0, 'trifecta' => 0, 'trifectaBox' => 0];
@@ -36,6 +41,38 @@ final class HitRule
         }
 
         return ['hit' => $winnerPick >= 1 && $winnerPick <= self::TOP, 'winnerPick' => $winnerPick, 'top' => self::TOP];
+    }
+
+    /**
+     * How much missed, in %. The tips (tips(): picks, value and roughie) should fill the first places, in any order: as many
+     * places as there are tips, at most PLACES. 3 tips in the first four of 4 = 25, 2 in the first three of 3 = 33.3, none = 100.
+     * A scratched tip counts as missed. Null = cannot be judged: no tips, or the places are not all in the result.
+     *
+     * @param list<string>                   $tips      tipped runner numbers, each once
+     * @param array<string, int|string|null> $positions every runner's finishing position (null or 0 = unplaced / scratched)
+     */
+    public static function missed(array $tips, array $positions): ?float
+    {
+        $places = min(count($tips), self::PLACES);
+        $placed = array_filter($positions, static fn ($p) => (int) $p >= 1 && (int) $p <= $places);
+        if ($places === 0 || count($placed) < $places) {
+            return null;
+        }
+        $in = min($places, count(array_filter($tips, static fn ($n) => isset($placed[(string) $n])))); // a dead heat can put in one more
+
+        return round(100 * ($places - $in) / $places, 1);
+    }
+
+    /** The result label: "Hit", "Missed 75%", "Missed 33.3%", or "Miss" when the % is not known. */
+    public static function label(bool $hit, ?float $missed): string
+    {
+        return $hit ? 'Hit' : ($missed === null ? 'Miss' : "Missed {$missed}%");
+    }
+
+    /** missed() as one line for people and the AI. */
+    public static function describeMissed(?float $missed): string
+    {
+        return $missed === null ? 'Missed %: not known.' : "{$missed}% missed (all tips, value and roughie included, against the first " . self::PLACES . ' places, or the first 3 with 3 tips; any order).';
     }
 
     /**
@@ -119,7 +156,7 @@ final class HitRule
      * The score of a saved analysis from its settled outcome (RaceOutcomeService), scratched runners unplaced.
      * Null when there is nothing to score: not settled, abandoned, or no winner known.
      *
-     * @return array{hit: bool, winnerPick: int, top: int, exotics: array}|null exotics as exotics() gives them
+     * @return array{hit: bool, winnerPick: int, top: int, missed: ?float, exotics: array}|null missed and exotics as missed() and exotics() give them
      */
     public static function fromOutcome(array $analysis, array $outcome): ?array
     {
@@ -131,7 +168,7 @@ final class HitRule
         }
 
         return ($outcome['status'] ?? '') === 'resulted' && in_array(1, $positions, true)
-            ? self::score(self::picks($analysis), $positions) + ['exotics' => self::exotics(self::picks($analysis), $positions)]
+            ? self::score(self::picks($analysis), $positions) + ['missed' => self::missed(self::tips($analysis), $positions), 'exotics' => self::exotics(self::picks($analysis), $positions)]
             : null;
     }
 
@@ -142,6 +179,17 @@ final class HitRule
             static fn ($p) => is_array($p) ? (string) ($p['number'] ?? '') : '',
             array_slice(array_values((array) ($analysis['picks'] ?? [])), 0, 4),
         ), static fn ($n) => $n !== ''));
+    }
+
+    /** Every runner the analysis tipped, each once: the picks, then the value and roughie tips. */
+    public static function tips(array $analysis): array
+    {
+        $tips = self::picks($analysis);
+        foreach (['value', 'roughie'] as $role) {
+            $tips[] = (string) ($analysis[$role]['number'] ?? '');
+        }
+
+        return array_values(array_unique(array_filter($tips, static fn ($n) => $n !== '')));
     }
 
     /**
@@ -170,6 +218,8 @@ final class HitRule
             }
             $review['exotics'] = $settled['exotics'];
         }
+
+        $review['missed'] = $settled['missed'] ?? $review['missed'] ?? self::missed(self::tips($analysis), $review['positions']);
 
         // Without it only the tipped runners' places are known: what they can't tell stays "not known"
         $review['exotics'] ??= self::exotics($picks, $review['positions']);
