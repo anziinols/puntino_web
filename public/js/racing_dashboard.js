@@ -297,7 +297,7 @@
         const id = String(r.aiId);
         const s  = ai.scores?.[id];
         if (s) {
-            return `<span class="badge an-b-${s.hit ? 'hit' : 'miss'}" title="${esc(s.detail)}">${s.hit ? 'Hit' : 'Miss'}</span>`
+            return `<span class="badge an-b-${s.hit ? 'hit' : 'miss'}" title="${esc(s.detail)}">${esc(s.label)}</span>`
                 + `<span class="rc-pick">${s.pick > 0 ? `Pick ${esc(s.pick)} won` : 'No pick won'}</span>`
                 + (s.bets || []).map(b => ` <span class="badge an-b-hit">${esc(b)}</span>`).join('');
         }
@@ -310,10 +310,12 @@
         const scored = rows.map(r => ai.scores?.[String(r.aiId)]).filter(Boolean);
         if (!scored.length) return '';
         const hits = scored.filter(s => s.hit).length;
+        const judged = scored.filter(s => s.missed !== null);
+        const missed = judged.length ? Math.round(10 * judged.reduce((sum, s) => sum + s.missed, 0) / judged.length) / 10 : null;
         const won  = b => scored.filter(s => (s.bets || []).includes(b)).length;
         const n    = (count, one, many) => `<b>${count}</b> ${count === 1 ? one : many}`;
-        return `<p class="an-rule" title="Quinella: picks 1 and 2 ran first and second, any order. Trifecta: picks 1, 2, 3 ran 1st, 2nd, 3rd in that order. Boxed trifecta: the same three in any order.">
-            Our tips over ${scored.length} scored race${scored.length === 1 ? '' : 's'}: ${n(hits, 'hit', 'hits')}, ${n(scored.length - hits, 'miss', 'misses')}
+        return `<p class="an-rule" title="Missed: how far all the tips, value and roughie included, missed the first four places (first three with 3 tips), any order; 100% = all missed. Quinella: picks 1 and 2 ran first and second, any order. Trifecta: picks 1, 2, 3 ran 1st, 2nd, 3rd in that order. Boxed trifecta: the same three in any order.">
+            Our tips over ${scored.length} scored race${scored.length === 1 ? '' : 's'}: ${n(hits, 'hit', 'hits')}, ${n(scored.length - hits, 'miss', 'misses')}${missed === null ? '' : ` · <b>${missed}%</b> missed on average`}
             · ${n(won('Quinella'), 'quinella', 'quinellas')} · ${n(won('Trifecta'), 'trifecta', 'trifectas')} · ${n(won('Trifecta') + won('Boxed trifecta'), 'boxed trifecta', 'boxed trifectas')}</p>`;
     }
 

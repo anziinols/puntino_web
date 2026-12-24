@@ -180,7 +180,9 @@ class RaceAnalysis extends BaseController
             'settled'  => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['settled']))),  // races whose result is stored
             // race id => did the analysis hit, which of its picks won (0 = none), and the exotic bets the picks would have won
             'scores'   => (object) array_map(
-                static fn ($r) => ['hit' => $r['score']['hit'], 'pick' => $r['score']['winnerPick'], 'detail' => HitRule::describe($r['score']),
+                static fn ($r) => ['hit' => $r['score']['hit'], 'pick' => $r['score']['winnerPick'], 'missed' => $r['score']['missed'],
+                    'label' => HitRule::label($r['score']['hit'], $r['score']['missed']),
+                    'detail' => HitRule::describe($r['score']) . '. ' . HitRule::describeMissed($r['score']['missed']),
                     'bets' => HitRule::bets($r['score']['exotics'])],
                 array_filter($races, static fn ($r) => $r['score'] !== null),
             ),
