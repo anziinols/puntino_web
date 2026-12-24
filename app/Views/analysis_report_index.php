@@ -159,7 +159,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     <section class="an-card" id="vsMarket">
         <h2 class="an-h">AI against the market</h2>
         <p class="an-sub">The same hit rule applied to the market alone: a hit when the winner was one of the two shortest-priced runners.
-            The AI adds value only when it beats these. <?= $mk['races'] && $mk['preRace'] < $mk['races']
+            The AI adds value only when it beats these. Races analysed without odds are left out. <?= $mk['races'] && $mk['preRace'] < $mk['races']
                 ? ($mk['races'] - $mk['preRace']) . ' race' . ($mk['races'] - $mk['preRace'] === 1 ? '' : 's') . ' had no saved pre-race odds and use the final odds instead.'
                 : 'Prices are the ones the AI saw when it made the analysis.' ?></p>
         <?php if (! $mk['races']): ?>
@@ -337,9 +337,13 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     </section>
 
     <?php /* ---------- By type and by model ---------- */ ?>
-    <?php foreach (['byDiscipline' => ['By race type', 'Type'], 'byModel' => ['By AI model', 'Model']] as $group => [$title, $col]): ?>
+    <?php foreach (['byOdds' => ['With odds or without', 'Odds when analysed'], 'byDiscipline' => ['By race type', 'Type'], 'byModel' => ['By AI model', 'Model']] as $group => [$title, $col]): ?>
     <section class="an-card">
         <h2 class="an-h"><?= $title ?></h2>
+        <?php if ($group === 'byOdds'): ?>
+            <p class="an-sub">Without odds the tips are the AI's own estimate from the form. With odds they start from the market.
+                Re-running an analysis once odds are up replaces the one made without. The market hit rate of the races without odds uses the final odds, which the AI did not see.</p>
+        <?php endif; ?>
         <div class="table-wrap"><table class="table an-group an-stack">
             <thead><tr>
                 <th><?= $col ?></th><th class="num">Analyses</th>
@@ -356,7 +360,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             <tbody>
             <?php foreach ($stats[$group] as $key => $g): ?>
                 <tr>
-                    <th scope="row" class="an-name"><?= esc($group === 'byDiscipline' ? $disc((string) $key) : (string) $key) ?></th>
+                    <th scope="row" class="an-name"><?= esc(match ($group) { 'byDiscipline' => $disc((string) $key), 'byOdds' => AnalysisStats::ODDS[$key], default => (string) $key }) ?></th>
                     <td class="num" data-label="Analyses"><?= $g['races'] ?></td>
                     <td class="num" data-label="Hits"><?= $g['hits'] ?></td>
                     <td class="num" data-label="Misses"><?= $g['misses'] ?></td>
@@ -468,6 +472,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                         <?php foreach (HitRule::bets($r['exotics']) as $bet): ?><small class="badge an-b-hit"><?= esc($bet) ?></small> <?php endforeach; ?></td>
                     <td class="muted-cell an-c-date"><?= esc(date('j M', strtotime($r['date']))) ?></td>
                     <td class="an-race"><?= esc($r['meeting'] ? $r['meeting'] . ' · ' : '') ?><?= esc($r['race']) ?>
+                        <?php if ($r['noOdds']): ?><span class="badge rc-b-noodds" title="Analysed without odds: the tips are the AI's own estimate">No odds</span><?php endif; ?>
                         <button type="button" class="an-ask" data-chat-race="<?= esc($r['id'], 'attr') ?>"
                             data-chat-label="<?= esc($label, 'attr') ?>"
                             title="Ask the chat about this race">Ask</button></td>

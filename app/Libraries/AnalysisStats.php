@@ -18,6 +18,9 @@ class AnalysisStats
     public const ROLES       = ['p1' => 'Pick 1', 'p2' => 'Pick 2', 'p3' => 'Pick 3', 'p4' => 'Pick 4', 'value' => 'Value', 'roughie' => 'Roughie'];
     public const BUCKETS     = ['1' => '1st', '2' => '2nd', '3' => '3rd', '4' => '4th', 'out' => 'Unplaced', 'scr' => 'Scratched'];
 
+    /** Whether the race had odds when it was analysed (analysis 'baseline'); older analyses did not record it. */
+    public const ODDS = ['with' => 'With odds', 'none' => 'No odds', 'unknown' => 'Not recorded (older)'];
+
     public function build(array $rows): array
     {
         $out = [
@@ -27,10 +30,10 @@ class AnalysisStats
             'missed' => ['sum' => 0.0, 'races' => 0],                                // sum of missed %; races = those that could be judged
             'caughtBy' => array_fill_keys(array_keys(self::ROLES), 0),               // which call named the winner
             'tally'    => array_fill_keys(array_keys(self::ROLES), array_fill_keys(array_keys(self::BUCKETS), 0)),
-            'byModel' => [], 'byDiscipline' => [],
+            'byModel' => [], 'byDiscipline' => [], 'byOdds' => [],
             'profiles' => ['all' => ['hit' => [], 'miss' => []]],
             'recent' => [],
-            // The market alone under the same hit rule: its market order as the picks, so a hit when the winner was one of its top 2
+            // Only analyses that had odds. The market alone under the same hit rule: its market order as the picks, so a hit when the winner was one of its top 2
             'market' => ['races' => 0, 'hits' => 0, 'favWon' => 0, 'aiHits' => 0, 'aiTopWon' => 0, 'preRace' => 0,
                 // Races with other top 2 picks than the market: hits only one side had
                 'differ' => 0, 'aiOnly' => 0, 'mktOnly' => 0,
@@ -84,11 +87,15 @@ class AnalysisStats
                 $out['caughtBy'][$caughtBy]++;
             }
 
-            // The market's own picks, from the odds the AI saw (pre-race snapshot) or else the final odds
+            // The market's own picks, from the odds the AI saw (pre-race snapshot) or else the final odds. An analysis made
+            // without odds is compared with the final odds in its groups only, and kept out of "AI against the market"
+            $noOdds    = RaceAnalysisService::madeWithoutOdds($analysis);
             $positions = array_map(static fn ($r) => empty($r['scr']) ? ($r['pos'] ?? null) : null, $field);
-            $market    = self::marketPicks(json_decode((string) ($row['pre_race'] ?? ''), true) ?: [], $field, count(HitRule::picks($analysis)));
+            $market    = self::marketPicks($noOdds ? [] : (json_decode((string) ($row['pre_race'] ?? ''), true) ?: []), $field, count(HitRule::picks($analysis)));
             if ($market !== null) {
                 $mHit = HitRule::score($market['picks'], $positions)['hit'];
+            }
+            if ($market !== null && ! $noOdds) {
                 $out['market']['races']++;
                 $out['market']['hits']     += $mHit ? 1 : 0;
                 $out['market']['favWon']   += in_array((string) $winner['n'], $market['favourites'], true) ? 1 : 0;
@@ -99,7 +106,7 @@ class AnalysisStats
 
             $missed  = HitRule::missed(HitRule::tips($analysis), $positions);
             $exotics = HitRule::exotics(HitRule::picks($analysis), $positions);
-            if ($market !== null) {
+            if ($market !== null && ! $noOdds) {
                 HitRule::addExotics($out['market']['aiExotics'], $exotics);
                 HitRule::addExotics($out['market']['mktExotics'], HitRule::exotics($market['picks'], $positions));
                 if (array_diff(array_slice(HitRule::picks($analysis), 0, HitRule::TOP), array_slice($market['picks'], 0, HitRule::TOP)) !== []) {
@@ -115,7 +122,8 @@ class AnalysisStats
                 $out['missed']['races']++;
             }
 
-            foreach (['byModel' => $row['model'], 'byDiscipline' => $disc] as $group => $key) {
+            foreach (['byModel' => $row['model'], 'byDiscipline' => $disc,
+                'byOdds' => $noOdds ? 'none' : (isset($analysis['baseline']) ? 'with' : 'unknown')] as $group => $key) {
                 $g = &$out[$group][$key];
                 $g ??= ['races' => 0, 'hits' => 0, 'misses' => 0, 'topWon' => 0, 'missed' => ['sum' => 0.0, 'races' => 0], 'odds' => [], 'mktRaces' => 0, 'mktHits' => 0, 'exotics' => HitRule::NO_EXOTICS];
                 $g['races']++;
@@ -145,13 +153,13 @@ class AnalysisStats
             $top = $roles['p1'] ?? null;
             $out['recent'][] = [
                 'id' => $row['id'], 'date' => $row['race_date'], 'race' => $row['race_title'], 'meeting' => $row['meeting'], 'discipline' => $disc,
-                'model' => $row['model'], 'hit' => $hit, 'score' => $score, 'missed' => $missed, 'exotics' => $exotics, 'caughtBy' => $caughtBy,
+                'model' => $row['model'], 'noOdds' => $noOdds, 'hit' => $hit, 'score' => $score, 'missed' => $missed, 'exotics' => $exotics, 'caughtBy' => $caughtBy,
                 'winner' => ['number' => $winner['n'], 'name' => $winner['nm'] ?? '', 'odds' => $winner['odd'] ?? null],
                 'top' => $top, 'topPos' => $top ? $this->bucket($field[(string) $top['number']] ?? null) : null,
             ];
         }
 
-        foreach (['byModel', 'byDiscipline'] as $group) {
+        foreach (['byModel', 'byDiscipline', 'byOdds'] as $group) {
             foreach ($out[$group] as &$g) {
                 $g['odds'] = $this->median($g['odds']);
             }

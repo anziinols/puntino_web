@@ -98,6 +98,22 @@ final class RaceAnalysisServiceTest extends CIUnitTestCase
         $this->rate(['ratings' => [['number' => 3, 'adjust' => 5]]], [1 => null, 3 => null, 6 => null]);
     }
 
+    public function testStatsKeepAnalysesWithoutOddsApart(): void
+    {
+        $row = static fn (string $id, string $baseline) => [
+            'id' => $id, 'source' => 'ladbrokes', 'race_date' => '2026-12-24', 'race_title' => 'R1', 'meeting' => 'M', 'discipline' => 'G', 'model' => 'm',
+            'analysis' => json_encode(['baseline' => $baseline, 'picks' => [['number' => '1', 'name' => 'A'], ['number' => '2', 'name' => 'B'], ['number' => '3', 'name' => 'C']]]),
+            'pre_race' => null,
+            'outcome'  => json_encode(['status' => 'resulted', 'runners' => [['n' => '1', 'pos' => 1, 'odd' => 2.0], ['n' => '2', 'pos' => 2, 'odd' => 3.0], ['n' => '3', 'pos' => 3, 'odd' => 4.0]]]),
+        ];
+        $stats = (new \App\Libraries\AnalysisStats())->build([$row('A', 'market'), $row('B', 'ai')]);
+
+        $this->assertSame(1, $stats['byOdds']['with']['races']);
+        $this->assertSame(1, $stats['byOdds']['none']['hits']);
+        $this->assertSame(1, $stats['market']['races']); // only the one that had odds
+        $this->assertSame([false, true], array_column($stats['recent'], 'noOdds'));
+    }
+
     public function testAvoidNeverNamesAPick(): void
     {
         $runners = [];

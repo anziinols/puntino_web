@@ -321,6 +321,7 @@ class ChatTools
             'type'   => AnalysisStats::DISCIPLINES[$row['discipline'] ?? ''] ?? 'Unknown',
             'model'  => $row['model'] ?? null,
             'status' => $row['reviewed_at'] ? 'reviewed' : ($row['settled_at'] ? 'resulted' : 'upcoming'),
+            'odds_when_analysed' => RaceAnalysisService::madeWithoutOdds($analysis) ? 'none: tips are the AI\'s own estimate' : null,
             'pick1'  => is_array($pick1) ? trim('#' . ($pick1['number'] ?? '?') . ' ' . ($pick1['name'] ?? '')) : null,
         ];
 
@@ -398,6 +399,8 @@ class ChatTools
             ),
             'by_model'        => $groups($stats['byModel']),
             'by_race_type'    => array_combine($types, array_values($groups($stats['byDiscipline']))),
+            'by_odds_when_analysed' => array_combine(
+                array_map(static fn ($k) => AnalysisStats::ODDS[$k], array_keys($stats['byOdds'])), array_values($groups($stats['byOdds']))),
             'winner_profiles' => [
                 'note' => 'Averages over winners the AI named ("named") and winners it did not name ("not_named"), by race type.',
                 'data' => array_combine(
