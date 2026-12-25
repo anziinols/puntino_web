@@ -3,8 +3,9 @@
 use App\Libraries\AnalysisStats;
 use App\Libraries\HitRule;
 use App\Libraries\PatternStats;
+use App\Models\RaceAnalysisModel;
 
-/** @var array $filters @var array $models @var array $stats @var int $pending @var array $patterns */
+/** @var array $filters @var array $models @var array $stats @var array $compare @var int $pending @var array $patterns */
 
 // Display helpers (formatting only)
 $pct  = static fn ($v, int $dp = 0) => $v === null ? '—' : number_format((float) $v, $dp) . '%';
@@ -50,6 +51,14 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                 <?php endforeach; ?>
             </select>
         </label>
+        <label class="an-field"><span class="an-label">Analysis</span>
+            <select name="variant">
+                <option value="">All kinds</option>
+                <?php foreach (RaceAnalysisModel::VARIANTS as $k => $label): ?>
+                    <option value="<?= $k ?>" <?= $filters['variant'] === $k ? 'selected' : '' ?>><?= esc($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
         <label class="an-field"><span class="an-label">Source</span>
             <select name="source">
                 <option value="">All sources</option>
@@ -77,7 +86,8 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     <p class="an-rule"><strong>Hit</strong> = the winner was the AI's pick 1 or pick 2.
         <strong>Miss</strong> = the winner was any other runner. Lower picks, value and roughie tips don't count.
         <strong>Missed %</strong> = how far all the tips, value and roughie included, missed the first four places (the first three when there are only 3 tips), in any order. 3 in the first four = 25% missed; 2 in the first three = 33.3%; none = 100%.
-        <strong>Hit %</strong> = the rest: 3 in the first four = 75% hit.</p>
+        <strong>Hit %</strong> = the rest: 3 in the first four = 75% hit.
+        A race with more than one analysis (with odds, without, merger) counts once for each; choose one under Analysis to see it alone.</p>
 
     <div id="settleBox" class="an-settle" role="status" <?= $pending ? '' : 'hidden' ?>>
         <span class="ai-spinner" aria-hidden="true"></span>
@@ -99,7 +109,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         <div class="an-tile">
             <span class="an-tile-label">Analyses</span>
             <span class="an-tile-value"><?= number_format($stats['races']) ?></span>
-            <span class="an-tile-note"><?= $excluded ? $excluded . ' abandoned / no result, not counted' : 'races with a result' ?></span>
+            <span class="an-tile-note"><?= $excluded ? $excluded . ' abandoned / no result, not counted' : 'of ' . count(array_unique(array_column($stats['recent'], 'raceId'))) . ' races with a result' ?></span>
         </div>
         <div class="an-tile">
             <span class="an-tile-label"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</span>
@@ -154,12 +164,70 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
         </div>
     </div>
 
+    <?php /* ---------- With odds, without odds and the merger, on the same races ---------- */
+    $kinds = RaceAnalysisModel::VARIANTS; ?>
+    <section class="an-card" id="compare">
+        <h2 class="an-h">Which analysis works best <span class="rc-count"><?= $compare['races'] ?> shared race<?= $compare['races'] === 1 ? '' : 's' ?></span></h2>
+        <p class="an-sub">With odds, without odds and the merger, compared only on races they share, so each one faced the same races.<?= $compare['races'] && count($compare['variants']) < 3 ? ' No finished race has a merger yet.' : '' ?></p>
+        <?php if (! $compare['races']): ?>
+            <p class="muted-cell">No finished race has been analysed both ways yet. On the form guide, save an analysis with odds and one without for the same race, then use the Merger tab.</p>
+        <?php else: ?>
+        <div class="table-wrap"><table class="table an-group an-stack">
+            <thead><tr><th>Analysis</th><th class="num">Hits</th><th class="num">Misses</th><th>Hit rate</th><th class="num">Top pick won</th>
+                <th class="num" title="How much of the first four places all the tips filled, in any order">Average hit</th>
+                <th class="num" title="Races where this was the only one with a hit">Only one to hit</th>
+                <th class="num" title="Quinellas, trifectas and boxed trifectas its picks would have won">Quin / tri / boxed</th></tr></thead>
+            <tbody>
+            <?php foreach ($compare['groups'] as $k => $g): ?>
+                <tr>
+                    <th scope="row" class="an-name"><?= esc($kinds[$k]) ?></th>
+                    <td class="num" data-label="Hits"><?= $g['hits'] ?></td>
+                    <td class="num" data-label="Misses"><?= $g['misses'] ?></td>
+                    <td data-label="Hit rate"><?= $bar($rate($g['hits'], $g['races'])) ?></td>
+                    <td class="num" data-label="Top pick won"><?= $g['topWon'] ?> <small class="muted-cell"><?= $pct($rate($g['topWon'], $g['races'])) ?></small></td>
+                    <td class="num" data-label="Average hit"><?= $pct(HitRule::hitPct(AnalysisStats::averageMissed($g['missed'])), 1) ?></td>
+                    <td class="num" data-label="Only one to hit"><?= $compare['alone'][$k] ?></td>
+                    <td class="num" data-label="Quin / tri / boxed"><?= "{$g['exotics']['quinella']} / {$g['exotics']['trifecta']} / {$g['exotics']['trifectaBox']}" ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+        <p class="an-sub"><b><?php $lead = $compare['lead'];
+            echo $lead['diff'] === 0 ? esc("{$kinds[$lead['best']]} and {$kinds[$lead['next']]} are level on hits.")
+                : esc("{$kinds[$lead['best']]} leads {$kinds[$lead['next']]} by {$lead['diff']} hit" . ($lead['diff'] === 1 ? '' : 's') . '.'); ?></b>
+            <?= $lead['clear'] ? 'That is more than chance would easily give.' : ($compare['races'] < AnalysisStats::MIN_COMPARED
+                ? 'Too early to say which is best: wait for at least ' . AnalysisStats::MIN_COMPARED . ' shared races.' : 'A difference this small can easily be chance.') ?></p>
+        <?php endif; ?>
+
+        <?php if ($compare['list']): $shown = array_slice($compare['list'], 0, 50); ?>
+        <h3 class="insights-sub">Race by race, side by side</h3>
+        <p class="an-sub">Hit = the winner was its pick 1 or pick 2. Beside it: where its pick 1 finished.</p>
+        <div class="table-wrap"><table class="table an-group an-stack">
+            <thead><tr><th>Race</th><th>Winner</th><?php foreach ($kinds as $label): ?><th><?= esc($label) ?></th><?php endforeach; ?></tr></thead>
+            <tbody>
+            <?php foreach ($shown as $race): $any = reset($race); ?>
+                <tr>
+                    <th scope="row" class="an-name"><?= esc(($any['meeting'] ? $any['meeting'] . ' · ' : '') . $any['race']) ?> <small class="muted-cell"><?= esc(date('j M', strtotime($any['date']))) ?></small></th>
+                    <td data-label="Winner">#<?= esc($any['winner']['number']) ?> <?= esc($any['winner']['name']) ?></td>
+                    <?php foreach ($kinds as $k => $label): $v = $race[$k] ?? null; ?>
+                        <td data-label="<?= esc($label) ?>"><?php if ($v === null): ?><span class="muted-cell">Not made</span><?php else: ?>
+                            <span class="badge an-b-<?= $v['hit'] ? 'hit' : 'miss' ?>"><?= $v['hit'] ? 'Hit' : 'Miss' ?></span>
+                            <small class="muted-cell"><?= $v['top'] ? '<span title="Its pick 1: ' . esc($v['top']['name'], 'attr') . '">#' . esc($v['top']['number']) . ' ran ' . esc(lcfirst(AnalysisStats::BUCKETS[$v['topPos']] ?? '—')) . '</span>' : '' ?></small><?php endif; ?></td>
+                    <?php endforeach; ?>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+        <?php if (count($compare['list']) > 50): ?><p class="muted-cell">The newest 50 of <?= count($compare['list']) ?> races.</p><?php endif; ?>
+        <?php endif; ?>
+    </section>
+
     <?php /* ---------- The AI against the market alone ---------- */
     $mk = $stats['market']; ?>
     <section class="an-card" id="vsMarket">
         <h2 class="an-h">AI against the market</h2>
         <p class="an-sub">The same hit rule applied to the market alone: a hit when the winner was one of the two shortest-priced runners.
-            The AI adds value only when it beats these. Races analysed without odds are left out. <?= $mk['races'] && $mk['preRace'] < $mk['races']
+            The AI adds value only when it beats these. Races analysed without odds are left out<?= $filters['variant'] === 'merger' ? '' : ', and mergers too' ?>. <?= $mk['races'] && $mk['preRace'] < $mk['races']
                 ? ($mk['races'] - $mk['preRace']) . ' race' . ($mk['races'] - $mk['preRace'] === 1 ? '' : 's') . ' had no saved pre-race odds and use the final odds instead.'
                 : 'Prices are the ones the AI saw when it made the analysis.' ?></p>
         <?php if (! $mk['races']): ?>
@@ -337,12 +405,12 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     </section>
 
     <?php /* ---------- By type and by model ---------- */ ?>
-    <?php foreach (['byOdds' => ['With odds or without', 'Odds when analysed'], 'byDiscipline' => ['By race type', 'Type'], 'byModel' => ['By AI model', 'Model']] as $group => [$title, $col]): ?>
+    <?php foreach (['byOdds' => ['With odds, without, or merged: all races', 'Analysis'], 'byDiscipline' => ['By race type', 'Type'], 'byModel' => ['By AI model', 'Model']] as $group => [$title, $col]): ?>
     <section class="an-card">
         <h2 class="an-h"><?= $title ?></h2>
         <?php if ($group === 'byOdds'): ?>
             <p class="an-sub">Without odds the tips are the AI's own estimate from the form. With odds they start from the market.
-                Re-running an analysis once odds are up replaces the one made without. The market hit rate of the races without odds uses the final odds, which the AI did not see.</p>
+                The merger combines the two. These rows can cover different races: <a class="link" href="#compare">Which analysis works best</a> compares them on the same ones. The market hit rate of the races without odds uses the final odds, which the AI did not see.</p>
         <?php endif; ?>
         <div class="table-wrap"><table class="table an-group an-stack">
             <thead><tr>
@@ -464,7 +532,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
             </tr></thead>
             <tbody>
             <?php foreach ($stats['recent'] as $r): ?>
-                <?php $label = \App\Libraries\ChatService::raceLabel(['race_date' => $r['date'], 'meeting' => $r['meeting'], 'race_title' => $r['race']]); ?>
+                <?php $label = \App\Libraries\ChatService::raceLabel(['race_date' => $r['date'], 'meeting' => $r['meeting'], 'race_title' => $r['race'], 'variant' => $r['variant']]); ?>
                 <tr data-race-row="<?= esc($r['id'], 'attr') ?>">
                     <td class="an-sel"><input type="checkbox" class="an-sel-box" value="<?= esc($r['id'], 'attr') ?>" aria-label="Select <?= esc($label, 'attr') ?>"></td>
                     <td class="an-c-result"><span class="badge an-b-<?= $r['hit'] ? 'hit' : 'miss' ?>" title="<?= esc(HitRule::describe($r['score']) . '. ' . HitRule::describeMissed($r['missed']), 'attr') ?>"><?= esc(HitRule::label($r['hit'], $r['missed'])) ?></span>
@@ -473,6 +541,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                     <td class="muted-cell an-c-date"><?= esc(date('j M', strtotime($r['date']))) ?></td>
                     <td class="an-race"><?= esc($r['meeting'] ? $r['meeting'] . ' · ' : '') ?><?= esc($r['race']) ?>
                         <?php if ($r['noOdds']): ?><span class="badge rc-b-noodds" title="Analysed without odds: the tips are the AI's own estimate">No odds</span><?php endif; ?>
+                        <?php if ($r['variant'] === 'merger'): ?><span class="badge rc-b-merger" title="Merger of the analyses with and without odds">Merger</span><?php endif; ?>
                         <button type="button" class="an-ask" data-chat-race="<?= esc($r['id'], 'attr') ?>"
                             data-chat-label="<?= esc($label, 'attr') ?>"
                             title="Ask the chat about this race">Ask</button></td>

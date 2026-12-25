@@ -27,11 +27,18 @@ class Analysis extends BaseController
         $filters = $this->filters(fn (string $k) => $this->request->getGet($k), $models);
 
         $rows    = $model->settledFor($userId, $filters);
+        $stats   = (new AnalysisStats())->build($rows);
+        $compare = (new AnalysisStats())->compare($rows, $stats['recent']); // of all three, also when the page shows one
+
+        if ($filters['variant'] !== '') {
+            $stats = (new AnalysisStats())->build(array_values(array_filter($rows, static fn ($r) => $r['variant'] === $filters['variant'])));
+        }
 
         return view('analysis_report_index', [
             'filters'  => $filters,
             'models'   => $models,
-            'stats'    => (new AnalysisStats())->build($rows),
+            'stats'    => $stats,
+            'compare'  => $compare,
             'patterns' => PatternStats::build($rows),
             'pending'  => $model->countPendingFor($userId),
         ]);
@@ -129,6 +136,7 @@ class Analysis extends BaseController
             'from'       => $date($val('from')),
             'to'         => $date($val('to')),
             'source'     => $val('source') === 'ladbrokes' ? 'ladbrokes' : '',
+            'variant'    => isset(RaceAnalysisModel::VARIANTS[$val('variant')]) ? $val('variant') : '',
             'discipline' => isset(AnalysisStats::DISCIPLINES[$val('discipline')]) ? $val('discipline') : '',
             'model'      => in_array($val('model'), $models, true) ? $val('model') : '',
         ];
