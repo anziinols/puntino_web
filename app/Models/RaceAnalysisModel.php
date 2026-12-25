@@ -253,6 +253,20 @@ class RaceAnalysisModel extends Model
         return $rows;
     }
 
+    /**
+     * The user's saved analyses made because the race had no odds, whose race has no result yet. Races that had odds
+     * the user chose to leave out (odds_withheld) are not waiting for anything.
+     */
+    public function waitingForOdds(string $userId): array
+    {
+        return $this->select('id, user_id, source, race_id, race_date, race_title, discipline, meeting, generated_at, pre_race')
+            ->where(['user_id' => $userId, 'source' => 'ladbrokes', 'settled_at' => null])
+            ->where('race_date >=', date('Y-m-d', strtotime('-2 days')))
+            ->like('pre_race', '"baseline":"ai"')
+            ->notLike('analysis', '"odds_withheld":true')
+            ->findAll();
+    }
+
     /** One of the user's saved analyses by its id, or null when it is not theirs. */
     public function chatRace(string $userId, string $id): ?array
     {
@@ -485,5 +499,13 @@ class RaceAnalysisModel extends Model
         }
 
         $existing ? $this->update($existing['id'], $row) : $this->insert($row);
+
+        if ($existing && $existing['generated_at'] !== $row['generated_at']) {
+            try {
+                (new NotificationModel())->markReadForAnalysis($existing['id']);
+            } catch (\Throwable $e) { // the analysis is saved: a notification left unread is no reason to fail
+                log_message('warning', 'Notifications not updated: {msg}', ['msg' => $e->getMessage()]);
+            }
+        }
     }
 }
