@@ -229,7 +229,7 @@ class RaceProfiler
                 continue;
             }
             $n         = (string) $r['number'];
-            $odds      = $snap !== [] ? self::num($snap[$n]['odd'] ?? null) : self::num($r['odds'] ?? null);
+            $odds      = $snap !== [] ? self::num($snap[$n]['odd'] ?? $snap[$n]['held'] ?? null) : self::num($r['odds'] ?? null);
             $field[$n] = [
                 'r'      => $r,
                 'odds'   => $odds !== null && $odds > 1 ? $odds : null,

@@ -116,6 +116,14 @@ final class RaceAnalysisServiceTest extends CIUnitTestCase
         $this->assertStringNotContainsString('$', $json);
     }
 
+    public function testWinnerProfileUsesTheWithheldPrice(): void
+    {
+        $race = ['discipline' => 'G', 'runners' => [['number' => 1, 'name' => 'A', 'odds' => 9.0], ['number' => 2, 'name' => 'B', 'odds' => 1.5]]];
+        $pre  = ['runners' => [['n' => '1', 'held' => 2.0], ['n' => '2', 'held' => 4.0]]];
+
+        $this->assertContains('favourite', \App\Libraries\RaceProfiler::runners($race, $pre)['1']['traits']);
+    }
+
     public function testStatsKeepAnalysesWithoutOddsApart(): void
     {
         $row = static fn (string $id, string $baseline) => [
