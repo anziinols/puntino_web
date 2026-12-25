@@ -133,9 +133,11 @@ class RaceAnalysisService
     }
 
     /**
+     * @param bool $withoutOdds the user's choice to leave the odds out of a race that has them (withoutOdds())
+     *
      * @return array{analysis: array, model: string, tokens: int, cost: ?float, cached: bool, generatedAt: string, race: string}
      */
-    public function analyse(string $source, string $raceId, string $date, bool $force = false): array
+    public function analyse(string $source, string $raceId, string $date, bool $force = false, bool $withoutOdds = false): array
     {
         $settings = $this->features->settings(self::FEATURE);
 
@@ -151,7 +153,7 @@ class RaceAnalysisService
             $date = date('Y-m-d');
         }
 
-        $cacheKey = $this->cacheKey($source, $raceId, $date);
+        $cacheKey = $this->cacheKey($source, $raceId, $date, $withoutOdds);
 
         $hit      = $force ? null : cache($cacheKey);
 
@@ -166,6 +168,16 @@ class RaceAnalysisService
         }
 
         $noOdds = is_array($race) && MarketOdds::chances($race['runners'] ?? []) === null;
+
+        // From here on nothing may see the prices: not the prompt, the profiles, the measured points or the ratings
+        $held = [];
+        if ($withoutOdds && is_array($race) && ! $noOdds) {
+            foreach ($race['runners'] as $r) {
+                $held[(string) ($r['number'] ?? '')] = MarketOdds::odds($r['odds'] ?? null);
+            }
+            $race   = self::withoutOdds($race);
+            $noOdds = true;
+        }
 
         // Reused only while the same runners are scratched, and not once odds have come up (or gone): that makes it out of date
         if (is_array($hit) && (! is_array($race)
@@ -280,7 +292,8 @@ class RaceAnalysisService
         $result = [
             // with the profile match scores shown on the form guide, so later reviews can see how the best match ran
             'analysis'    => MeasuredPoints::apply($this->clean($data, $race['runners'], $rating, $sources), $measured,
-                json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . $profiles) + ($scores !== null ? ['profile_match' => $scores] : []),
+                json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . $profiles) + ($scores !== null ? ['profile_match' => $scores] : [])
+                + ($held !== [] ? ['odds_withheld' => true] : []),
             'model'       => $reply['model'],
             'tokens'      => (int) ($reply['usage']['total_tokens'] ?? 0),
             'cost'        => isset($reply['usage']['cost']) ? (float) $reply['usage']['cost'] : null,
@@ -288,7 +301,7 @@ class RaceAnalysisService
             'race'        => (string) ($race['title'] ?? ''),
             'discipline'  => (string) ($race['discipline'] ?? ''),
             'meeting'     => (string) ($race['meeting'] ?? ''),
-            'preRace'     => MeasuredPoints::addTopics($this->preRace($race, $rating), $measured),
+            'preRace'     => MeasuredPoints::addTopics($this->preRace($race, $rating, $held), $measured),
             'guidelineId' => $guidelineId,
             'caseIds'     => $cases['ids'],
         ];
@@ -305,24 +318,39 @@ class RaceAnalysisService
     }
 
     /**
+     * The race as the feed sends one that has no prices yet: every runner's odds 0 and no "Price moves" line, so an
+     * analysis without odds gets the same input whether the prices are missing or were left out by choice.
+     */
+    public static function withoutOdds(array $race): array
+    {
+        foreach ($race['runners'] ?? [] as $i => $r) {
+            $race['runners'][$i]['odds']    = 0;
+            $race['runners'][$i]['details'] = array_values(array_filter($r['details'] ?? [],
+                static fn ($d) => ! str_starts_with((string) $d, 'Price moves:')));
+        }
+
+        return $race;
+    }
+
+    /**
      * The analysis last shown for this race under the current model and settings, without calling the AI.
      * Saving reads it from here so what is stored is what the server produced, not what a client sent.
      */
-    public function cachedResult(string $source, string $raceId, string $date): ?array
+    public function cachedResult(string $source, string $raceId, string $date, bool $withoutOdds = false): ?array
     {
-        $hit = cache($this->cacheKey($source, $raceId, $date));
+        $hit = cache($this->cacheKey($source, $raceId, $date, $withoutOdds));
 
         return is_array($hit) ? $hit : null;
     }
 
-    private function cacheKey(string $source, string $raceId, string $date): string
+    private function cacheKey(string $source, string $raceId, string $date, bool $withoutOdds): string
     {
         $model  = service('aiSettings')->modelFor(self::FEATURE) ?? '';
         $config = config('Ai');
         $rules  = "mb6:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
 
         return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $rules,
-            (new ReviewInsightsService())->fingerprint()]));
+            (new ReviewInsightsService())->fingerprint(), ...($withoutOdds ? ['without-odds'] : [])]));
     }
 
     private function options(): array
@@ -601,7 +629,7 @@ class RaceAnalysisService
             }
         }
         if ($p === []) {
-            throw new RuntimeException('This race has no odds yet and the AI gave no win chances. Try again.');
+            throw new RuntimeException('This race was analysed without odds and the AI gave no win chances. Try again.');
         }
 
         $rest  = array_diff_key($field, $p);
@@ -802,8 +830,12 @@ class RaceAnalysisService
     /**
      * What the race looked like when the analysis was made, for judging it later: the odds the model saw
      * (the result snapshot only has the post-race prices), the market and final chances, and time to the jump.
+     * "held" = the price of a runner when the user left the odds out: the analysis never saw it, but the profile of
+     * the race's winner (RaceProfiler) still needs it.
+     *
+     * @param array<string, ?float> $held
      */
-    private function preRace(array $race, array $rating): array
+    private function preRace(array $race, array $rating, array $held = []): array
     {
         $start   = isset($race['start']) ? strtotime((string) $race['start']) : false;
         $runners = [];
@@ -815,6 +847,7 @@ class RaceAnalysisService
                 'nm'   => $r['name'] ?? null,
                 'scr'  => ! empty($r['scratched']) ? 1 : null,
                 'odd'  => MarketOdds::odds($r['odds'] ?? null),
+                'held' => $held[$n] ?? null,
                 'mkt'  => isset($rating['market'][$n]) ? round($rating['market'][$n] * 100, 1) : null,
                 'prob' => isset($rating['chances'][$n]) ? round($rating['chances'][$n] * 100, 1) : null,
                 'adj'  => $rating['adjust'][$n] ?? null,

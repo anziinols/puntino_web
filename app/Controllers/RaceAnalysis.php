@@ -14,7 +14,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * POST racing/ai-analysis  (JSON: source, race, date, force)
+ * POST racing/ai-analysis  (JSON: source, race, date, force, without_odds)
  * AI analysis and tips for one form-guide race. Signed-in users; CSRF via X-CSRF-TOKEN header.
  */
 class RaceAnalysis extends BaseController
@@ -34,7 +34,7 @@ class RaceAnalysis extends BaseController
         $audit  = new AuditLogModel();
 
         try {
-            $result = (new RaceAnalysisService())->analyse($source, $race, (string) ($in['date'] ?? ''), ! empty($in['force']));
+            $result = (new RaceAnalysisService())->analyse($source, $race, (string) ($in['date'] ?? ''), ! empty($in['force']), ! empty($in['without_odds']));
         } catch (InvalidArgumentException $e) {
             return $this->reply(422, ['error' => $e->getMessage()]);
         } catch (Throwable $e) {
@@ -47,7 +47,8 @@ class RaceAnalysis extends BaseController
 
         if (! $result['cached']) {
             $audit->record('ai_analysis', true, "Race analysis: {$result['race']} · {$result['model']}, {$result['tokens']} tokens"
-                . ($result['cost'] !== null ? ', $' . $result['cost'] : '') . '.', $race);
+                . ($result['cost'] !== null ? ', $' . $result['cost'] : '')
+                . (! empty($result['analysis']['odds_withheld']) ? ', odds left out by choice' : '') . '.', $race);
         }
 
         $saved = (new RaceAnalysisModel())->findFor((string) session()->get('user_id'), $source, $race);
@@ -191,7 +192,7 @@ class RaceAnalysis extends BaseController
     }
 
     /**
-     * POST racing/ai-analysis/save  (JSON: source, race, date)
+     * POST racing/ai-analysis/save  (JSON: source, race, date, without_odds)
      * Keeps the analysis currently shown for the race in race_analyses, replacing an earlier save.
      * The analysis is read from the server-side cache, never from the request body.
      */
@@ -209,7 +210,7 @@ class RaceAnalysis extends BaseController
             $date = date('Y-m-d'); // same default RaceAnalysisService::analyse() applies
         }
 
-        $result = (new RaceAnalysisService())->cachedResult($source, $race, $date);
+        $result = (new RaceAnalysisService())->cachedResult($source, $race, $date, ! empty($in['without_odds']));
         if ($result === null) {
             return $this->reply(409, ['error' => 'This analysis is no longer available to save. Run it again, then save.']);
         }

@@ -98,6 +98,24 @@ final class RaceAnalysisServiceTest extends CIUnitTestCase
         $this->rate(['ratings' => [['number' => 3, 'adjust' => 5]]], [1 => null, 3 => null, 6 => null]);
     }
 
+    public function testLeavingTheOddsOutHidesEveryPrice(): void
+    {
+        $race = ['discipline' => 'G', 'title' => 'R1', 'runners' => []];
+        foreach (self::FIELD as $n => $o) {
+            $race['runners'][] = ['number' => $n, 'name' => "R{$n}", 'odds' => $o,
+                'details' => ['Speed map: Leader', 'Price moves: opened $26, now $11 (firmed), market mover', 'Best time: 24.39s']];
+        }
+
+        $out  = RaceAnalysisService::withoutOdds($race);
+        $json = json_encode((new RaceAnalysisService())->raceContext($out));
+
+        $this->assertSame([0], array_values(array_unique(array_column($out['runners'], 'odds'))));
+        $this->assertNull(\App\Libraries\MarketOdds::chances($out['runners']));
+        $this->assertSame(['Speed map: Leader', 'Best time: 24.39s'], $out['runners'][0]['details']);
+        $this->assertStringNotContainsString('market_pct', $json);
+        $this->assertStringNotContainsString('$', $json);
+    }
+
     public function testStatsKeepAnalysesWithoutOddsApart(): void
     {
         $row = static fn (string $id, string $baseline) => [
