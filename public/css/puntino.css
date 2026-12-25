@@ -353,10 +353,12 @@ h1 {
 .has-sidebar .shell { margin-left: var(--sidebar-w); }
 .shell { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
-/* Mobile bar and backdrop: hidden on wide screens */
-.mobilebar, .sidebar-backdrop { display: none; }
+/* Top bar of the signed-in pages. On wide screens the sidebar has the brand and menu, so it holds only the bell */
+.sidebar-backdrop, .appbar .brand, .appbar .sidebar-toggle { display: none; }
 
-.mobilebar {
+.appbar {
+    display: flex;
+    margin-left: var(--sidebar-w);
     position: sticky;
     top: 0;
     z-index: 30;
@@ -367,7 +369,27 @@ h1 {
     border-bottom: 1px solid rgba(233, 185, 73, .16);
 }
 
-.mobilebar .brand { font-size: 1rem; }
+.appbar .brand { font-size: 1rem; }
+
+/* Bell and its list (public/js/notifications.js) */
+.bell { position: relative; margin-left: auto; }
+.bell-btn { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid rgba(233, 185, 73, .4); border-radius: 10px; background: transparent; color: var(--gold); cursor: pointer; }
+.bell-btn:hover { background: rgba(233, 185, 73, .1); }
+.bell-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bell-btn:focus-visible, .bell-read:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px; }
+.bell-count { position: absolute; top: -7px; right: -7px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: #D8432E; color: #fff; font-size: .75rem; font-weight: 700; line-height: 20px; text-align: center; }
+.bell-panel { position: absolute; top: calc(100% + 10px); right: 0; width: min(380px, calc(100vw - 36px)); max-height: min(480px, 75vh); overflow-y: auto; border: 1px solid rgba(233, 185, 73, .45); border-radius: var(--radius); background: var(--green-deep); box-shadow: 0 12px 36px rgba(0, 0, 0, .5); }
+.bell-panel[hidden], .bell-count[hidden] { display: none; }
+.bell-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid rgba(233, 185, 73, .16); }
+.bell-head h2 { margin: 0; font-size: 1.05rem; }
+.bell-read { padding: 4px 6px; border: 0; background: none; color: var(--gold); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; }
+.bell-list { margin: 0; padding: 0; list-style: none; }
+.bell-item { display: grid; gap: 4px; padding: 12px 16px; border-bottom: 1px solid rgba(255, 255, 255, .07); color: var(--text-muted); font-size: .9rem; text-decoration: none; }
+.bell-item:hover { background: rgba(255, 255, 255, .05); }
+.bell-item:focus-visible { outline: 2px solid var(--gold-light); outline-offset: -2px; }
+.bell-item.is-unread { background: rgba(233, 185, 73, .1); }
+.bell-item.is-unread b { color: var(--gold-light); }
+.bell-empty { padding: 18px 16px; color: var(--text-muted); font-size: .92rem; }
 
 .sidebar-toggle {
     display: grid;
@@ -389,7 +411,9 @@ h1 {
     .has-sidebar .shell { margin-left: 0; }
     .sidebar { transform: translateX(-100%); box-shadow: none; }
     .sidebar-open .sidebar { transform: none; box-shadow: 20px 0 50px rgba(0, 0, 0, .5); }
-    .mobilebar { display: flex; }
+    .appbar { margin-left: 0; }
+    .appbar .brand { display: inline-flex; }
+    .appbar .sidebar-toggle { display: grid; }
     .sidebar-backdrop { position: fixed; inset: 0; z-index: 35; background: rgba(0, 0, 0, .5); }
     .sidebar-open .sidebar-backdrop { display: block; }
     .sidebar-open { overflow: hidden; }

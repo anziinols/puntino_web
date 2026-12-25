@@ -27,6 +27,7 @@ $signedIn = (bool) session()->get('user_id');
     <?php /* In <head>, outside the <body> it swaps, so it is loaded once per real page load.
              Not deferred: page scripts in the body call window.Puntino while they load. */ ?>
     <script src="<?= asset_url('public/js/app.js') ?>"></script>
+    <script src="<?= asset_url('public/js/notifications.js') ?>"></script>
 </head>
 <body class="<?= $signedIn ? 'has-sidebar' : '' ?>">
 <?php if ($signedIn): ?>
@@ -49,7 +50,7 @@ $signedIn = (bool) session()->get('user_id');
     </aside>
 
     <!-- Placed after the sidebar so CSS sibling selectors can react to it -->
-    <header class="mobilebar">
+    <header class="appbar">
         <button type="button" class="sidebar-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="Open menu">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
@@ -57,7 +58,18 @@ $signedIn = (bool) session()->get('user_id');
             <img src="<?= base_url('public/images/puntino_logo.jpg') ?>" alt="" width="30" height="30">
             <span>PUNTINO</span>
         </a>
+        <div class="bell" id="bell" data-url="<?= esc(site_url('notifications'), 'attr') ?>">
+            <button type="button" class="bell-btn" aria-label="Notifications" aria-expanded="false" aria-controls="bellPanel">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>
+                <span class="bell-count" hidden></span>
+            </button>
+            <div class="bell-panel" id="bellPanel" hidden>
+                <div class="bell-head"><h2>Notifications</h2><button type="button" class="bell-read" data-read-all hidden>Mark all read</button></div>
+                <ul class="bell-list"><li class="bell-empty">Loading…</li></ul>
+            </div>
+        </div>
     </header>
+    <script>Puntino.bell.mount();</script>
     <div class="sidebar-backdrop" aria-hidden="true"></div>
 <?php else: ?>
     <header class="topbar">
