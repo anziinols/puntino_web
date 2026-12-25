@@ -45,7 +45,7 @@ class ChatTools
 
         return [
             $tool('search_saved_analyses', 'Search the user\'s saved AI race analyses, newest race first. Each result has its id, race, '
-                . 'type, model, status, hit/miss score, pick 1 and winner. Use get_saved_analysis with an id for the full detail.', [
+                . 'type, kind (a race can have three: with odds, without odds, and the merger of both), model, status, hit/miss score, pick 1 and winner. Use get_saved_analysis with an id for the full detail.', [
                     'query'     => ['type' => 'string', 'description' => 'Words in the race name or meeting, e.g. "Flemington"'],
                     'from'      => $date + ['description' => 'Earliest race date, YYYY-MM-DD'],
                     'to'        => $date + ['description' => 'Latest race date, YYYY-MM-DD'],
@@ -59,7 +59,7 @@ class ChatTools
                 . 'with every runner\'s form, the hit score and the post-race review. A race not run yet also gets its current race card.', [
                     'id' => ['type' => 'string', 'description' => 'The saved analysis id (26 characters) from search_saved_analyses'],
                 ], ['id']),
-            $tool('get_performance_stats', 'How the user\'s saved analyses performed (the Analysis page figures): races, hits, hit rate, '
+            $tool('get_performance_stats', 'How the user\'s saved analyses performed (the Analysis page figures; a race counts once per kind of analysis): races, hits, hit rate, '
                 . 'which tip named the winner, where each tip finished, by model and race type, and winner profiles.', [
                     'from'      => $date,
                     'to'        => $date,
@@ -173,7 +173,16 @@ class ChatTools
             'model'      => self::text($a['model'] ?? '', 100),
         ];
 
-        return self::statsContext((new AnalysisStats())->build($this->analyses->settledFor($this->userId, $filters)), $filters);
+        $rows  = $this->analyses->settledFor($this->userId, $filters);
+        $stats = (new AnalysisStats())->build($rows);
+        $same  = (new AnalysisStats())->compare($rows, $stats['recent']);
+
+        return self::statsContext($stats, $filters) + ['kinds_compared_on_the_same_races' => [
+            'races' => $same['races'],
+            'kinds' => array_map(static fn ($g) => ['hits' => $g['hits'], 'misses' => $g['misses'], 'pick1_won' => $g['topWon'],
+                'average_missed_pct' => $g['missed']['races'] ? round(AnalysisStats::averageMissed($g['missed']), 1) : null], $same['groups']),
+            'clear_winner' => ! empty($same['lead']['clear']) ? $same['lead']['best'] : null,
+        ]];
     }
 
     private function meetings(array $a): array
@@ -228,8 +237,9 @@ class ChatTools
             ];
         }
 
-        $saved = $this->analyses->findFor($this->userId, 'ladbrokes', $id, 'odds');
-        $out['saved_analysis_id'] = $saved['id'] ?? null;
+        $saved = array_column($this->analyses->allFor($this->userId, 'ladbrokes', $id), 'id', 'variant');
+        $out['saved_analysis_id']  = $saved['odds'] ?? $saved['no_odds'] ?? $saved['merger'] ?? null;
+        $out['saved_analysis_ids'] = $saved; // by kind: odds, no_odds, merger
 
         return $out;
     }
@@ -319,6 +329,7 @@ class ChatTools
             'id'     => $row['id'],
             'race'   => ChatService::raceLabel($row),
             'type'   => AnalysisStats::DISCIPLINES[$row['discipline'] ?? ''] ?? 'Unknown',
+            'kind'   => RaceAnalysisModel::VARIANTS[$row['variant'] ?? RaceAnalysisModel::variantOf($analysis)] ?? null,
             'model'  => $row['model'] ?? null,
             'status' => $row['reviewed_at'] ? 'reviewed' : ($row['settled_at'] ? 'resulted' : 'upcoming'),
             'odds_when_analysed' => RaceAnalysisService::madeWithoutOdds($analysis) ? 'none: tips are the AI\'s own estimate' : null,

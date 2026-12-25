@@ -202,13 +202,14 @@ class ChatService
         return $marks . $question;
     }
 
-    /** How a saved analysis is named in the chat: date · meeting · race. */
+    /** How a saved analysis is named in the chat: date · meeting · race, and which analysis when it is not the one with odds. */
     public static function raceLabel(array $row): string
     {
         return implode(' · ', array_filter([
             $row['race_date'] ?? '',
             trim((string) ($row['meeting'] ?? '')),
             trim((string) ($row['race_title'] ?? '')),
+            ['no_odds' => 'without odds', 'merger' => 'merger'][$row['variant'] ?? ''] ?? '',
         ], static fn ($v) => $v !== ''));
     }
 
@@ -234,6 +235,7 @@ class ChatService
                 'name'        => self::raceLabel($row),
                 'type'        => AnalysisStats::DISCIPLINES[$row['discipline'] ?? ''] ?? 'Unknown',
                 'distance_m'  => $outcome['distance'] ?? null,
+                'kind_of_analysis' => \App\Models\RaceAnalysisModel::VARIANTS[\App\Models\RaceAnalysisModel::variantOf($analysis)],
                 'analysed_by' => $row['model'] ?? null,
                 'analysed_at' => $row['generated_at'] ?? null,
                 'minutes_to_jump_when_analysed' => $row['minutes_to_jump'] ?? null,
@@ -241,7 +243,7 @@ class ChatService
             ],
             'keys' => 'n = runner number, nm = name, pos = finishing place, scr = scratched, bar = barrier/box, odd = decimal odds, '
                 . 'frm = form string (newest on the right, 0 = 10th or worse, x = spell), wt = weight, j = jockey/driver, t = trainer, '
-                . 'mkt = market win chance %, prob = the analysis\'s win chance %, adj = points it moved the runner off the market. '
+                . 'mkt = market win chance %, prob = the analysis\'s win chance %, adj = points it moved the runner off the market (in a merger: off the average of the analyses with and without odds). '
                 . 'guideline_scores = how important the analysis judged each house guideline for this race (0-10 points) before rating the runners.',
             'market_when_analysed' => $preRace,
             'analysis'             => $analysis,
