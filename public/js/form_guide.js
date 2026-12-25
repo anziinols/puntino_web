@@ -300,7 +300,7 @@
             tr.setAttribute('aria-expanded', String(!d.hidden));
         };
         const aiBtn = area.querySelector('#aiBtn');
-        if (aiBtn && !AI_REASON) aiBtn.addEventListener('click', () => runAnalysis(area, r, isResulted, false));
+        if (aiBtn && !AI_REASON) aiBtn.addEventListener('click', () => startAnalysis(area, r, isResulted, false));
         showSavedAnalysis(area, r, isResulted);
 
         area.querySelectorAll('tr.fg-runner.has-detail').forEach(tr => {
@@ -327,14 +327,47 @@
         return data;
     }
 
-    async function runAnalysis(area, r, isResulted, force) {
+    // Enough prices for the analysis to start from the market (server: MarketOdds::chances, 75% of the field)
+    function hasMarket(r) {
+        const field = (r.runners || []).filter(x => !x.scratched && x.number != null);
+        return field.length > 0 && field.filter(x => Number(x.odds) > 1).length >= 0.75 * field.length;
+    }
+
+    // Pop-up: analyse with or without the odds. Resolves to 'with', 'without', or '' when closed
+    function askOdds(rerun) {
+        return new Promise(resolve => {
+            const dlg = document.createElement('dialog');
+            dlg.className = 'ai-odds-dialog';
+            dlg.setAttribute('aria-labelledby', 'aiOddsTitle');
+            dlg.innerHTML = `<form method="dialog" data-no-ajax>
+                <h3 id="aiOddsTitle">${rerun ? 'Re-run' : 'Run'} the AI analysis</h3>
+                <p>This race has odds. Should the AI use them?</p>
+                <button class="ai-odds-choice" value="with"><b>With odds</b><span>Starts from the market and adjusts it on the form.</span></button>
+                <button class="ai-odds-choice" value="without"><b>Without odds</b><span>Hides the odds from the AI: it rates the runners on form alone. Marked "No odds".</span></button>
+                ${rerun ? '<p class="muted-cell">The new analysis replaces the saved one.</p>' : ''}
+                <button class="btn-ghost" value="">Cancel</button>
+            </form>`;
+            dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(''); }); // the backdrop
+            dlg.addEventListener('close', () => { dlg.remove(); resolve(dlg.returnValue); });
+            document.body.appendChild(dlg);
+            dlg.showModal();
+        });
+    }
+
+    // The AI analysis and Re-run buttons: asks about the odds first, but only when the race has them
+    async function startAnalysis(area, r, isResulted, force) {
+        const choice = hasMarket(r) ? await askOdds(force) : 'with';
+        if (choice) runAnalysis(area, r, isResulted, force, choice === 'without');
+    }
+
+    async function runAnalysis(area, r, isResulted, force, withoutOdds) {
         const box = area.querySelector('#aiArea');
         const btn = area.querySelector('#aiBtn');
         if (!box) return;
         if (btn) btn.hidden = true; // the panel takes its place; it comes back only if the analysis fails
         box.innerHTML = `<div class="ai-panel ai-loading"><span class="ai-spinner" aria-hidden="true"></span>
-            Analysing ${esc(r.title)}… this can take up to a minute.</div>`;
-        const race = { source: SOURCE, race: r.id, date: dateInput.value };
+            Analysing ${esc(r.title)}${withoutOdds ? ' without odds' : ''}… this can take up to a minute.</div>`;
+        const race = { source: SOURCE, race: r.id, date: dateInput.value, without_odds: withoutOdds };
 
         let data;
         try {
@@ -348,7 +381,7 @@
         }
         if (!document.body.contains(box)) return;
         box.innerHTML = aiResult(data, isResulted);
-        wirePanel(box, area, r, isResulted);
+        wirePanel(box, area, r, isResulted, withoutOdds);
         btn?.remove();
         area.querySelector('#aiReason')?.remove();
 
@@ -358,12 +391,9 @@
     }
 
     // Re-run and Save buttons of a rendered analysis panel
-    function wirePanel(box, area, r, isResulted) {
-        const race = { source: SOURCE, race: r.id, date: dateInput.value };
-        box.querySelector('[data-ai-rerun]')?.addEventListener('click', e => {
-            Puntino.busy(e.currentTarget, true);
-            runAnalysis(area, r, isResulted, true);
-        });
+    function wirePanel(box, area, r, isResulted, withoutOdds = false) {
+        const race = { source: SOURCE, race: r.id, date: dateInput.value, without_odds: withoutOdds };
+        box.querySelector('[data-ai-rerun]')?.addEventListener('click', () => startAnalysis(area, r, isResulted, true));
         box.querySelector('[data-ai-save]')?.addEventListener('click', async e => {
             const ok = await saveAnalysis(e.currentTarget, race);
             if (ok && isResulted) showSavedAnalysis(area, r, isResulted); // saved after the race: offer the review
@@ -534,7 +564,7 @@
             <div class="ai-panel">
                 <div class="ai-head">
                     <h3>${AI_ICON} AI analysis &amp; tips</h3>
-                    <span class="muted-cell">${savedView ? '<span class="badge ai-saved-badge">Saved</span> ' : ''}${noOdds ? '<span class="badge rc-b-noodds" title="This race had no odds when it was analysed">No odds</span> ' : ''}${d.review ? '<span class="badge ai-reviewed-badge" title="A post-race review of this analysis is available below">✓ Reviewed</span> ' : ''}${esc(d.model)} · ${when}${d.cached ? ' · cached result' : ''}</span>
+                    <span class="muted-cell">${savedView ? '<span class="badge ai-saved-badge">Saved</span> ' : ''}${noOdds ? `<span class="badge rc-b-noodds" title="${a.odds_withheld ? 'Analysed without odds by choice' : 'This race had no odds when it was analysed'}">No odds</span> ` : ''}${d.review ? '<span class="badge ai-reviewed-badge" title="A post-race review of this analysis is available below">✓ Reviewed</span> ' : ''}${esc(d.model)} · ${when}${d.cached ? ' · cached result' : ''}</span>
                     ${actions ? `<span class="ai-actions">
                         <button type="button" class="btn-gold btn-inline ai-save" data-ai-save
                             ${d.saved ? 'disabled title="This analysis is saved">✓ Saved' : 'title="Keep this analysis">Save'}</button>
@@ -542,12 +572,12 @@
                     </span>` : ''}
                 </div>
                 ${isResulted ? `<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result above.${savedView ? '' : ' Save the analysis to get an AI review of it against the result.'}</p>` : ''}
-                ${noOdds ? `<p class="ai-note"><b>Analysed with no odds.</b> These tips are the AI's own estimate from the form, without the market to start from, and are usually less reliable.${actions && !AI_REASON ? ' Re-running it once prices are up replaces this analysis.' : ''}</p>` : ''}
+                ${noOdds ? `<p class="ai-note"><b>${a.odds_withheld ? 'Analysed without odds, by choice.' : 'Analysed with no odds.'}</b> These tips are the AI's own estimate from the form, without the market to start from, and are usually less reliable.${actions && !AI_REASON && !a.odds_withheld ? ' Re-running it once prices are up replaces this analysis.' : ''}</p>` : ''}
                 ${scratchingsHtml(a, isResulted)}
                 ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
                 <ol class="ai-picks">${picks}</ol>
                 <div class="ai-specials">
-                    ${a.baseline && !a.value ? `<div class="ai-special ai-value"><span class="fg-label">Value</span><p>${noOdds ? 'No value bet: there were no odds to compare with.' : "No value bet: no runner's price beats its rated chance by enough."}</p></div>` : special('Value', a.value, 'ai-value')}
+                    ${a.baseline && !a.value ? `<div class="ai-special ai-value"><span class="fg-label">Value</span><p>${noOdds ? 'No value bet: the analysis had no odds to compare with.' : "No value bet: no runner's price beats its rated chance by enough."}</p></div>` : special('Value', a.value, 'ai-value')}
                     ${special('Roughie', a.roughie, 'ai-roughie')}
                 </div>
                 <div class="ai-lists">

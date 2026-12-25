@@ -1468,6 +1468,17 @@ textarea.sys-input { resize: vertical; }
     background: linear-gradient(180deg, rgba(233, 185, 73, .08), rgba(255, 255, 255, .03));
     border: 1px solid rgba(233, 185, 73, .35);
 }
+/* Pop-up: analyse with or without the odds (form_guide.js askOdds) */
+.ai-odds-dialog { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 0; border: 1px solid rgba(233, 185, 73, .45); border-radius: var(--radius); background: var(--green-deep); color: var(--text); }
+.ai-odds-dialog::backdrop { background: rgba(0, 0, 0, .6); }
+.ai-odds-dialog form { display: grid; gap: 12px; padding: 22px; }
+.ai-odds-dialog h3, .ai-odds-dialog p { margin: 0; }
+.ai-odds-dialog .btn-ghost { justify-self: end; }
+.ai-odds-choice { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid rgba(233, 185, 73, .4); border-radius: 10px; background: rgba(255, 255, 255, .04); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ai-odds-choice b { color: var(--gold-light); }
+.ai-odds-choice span { color: var(--text-muted); font-size: .92rem; }
+.ai-odds-choice:hover { background: rgba(233, 185, 73, .12); }
+.ai-odds-choice:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px; }
 /* Scratchings since the analysis (warning), or taken into account by a re-run */
 .ai-changes { margin: 0 0 14px; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .04); font-size: .92rem; }
 .ai-changes-late { border-color: rgba(233, 185, 73, .6); background: rgba(233, 185, 73, .14); }
