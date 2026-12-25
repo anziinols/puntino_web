@@ -256,6 +256,7 @@
             ai.settled = new Set((payload.settled || []).map(String));
             ai.noOdds = new Set((payload.no_odds || []).map(String));
             ai.scores = payload.scores || {};
+            ai.compare = payload.compare || {};
         } catch (err) {
             console.warn('[Saved AI analyses]', err);
             if (ai !== mine) return;
@@ -304,7 +305,8 @@
         if (s) {
             return `<span class="badge an-b-${s.hit ? 'hit' : 'miss'}" title="${esc(s.detail)}">${esc(s.label)}</span>`
                 + `<span class="rc-pick">${s.pick > 0 ? `Pick ${esc(s.pick)} won` : 'No pick won'}</span>`
-                + (s.bets || []).map(b => ` <span class="badge an-b-hit">${esc(b)}</span>`).join('');
+                + (s.bets || []).map(b => ` <span class="badge an-b-hit">${esc(b)}</span>`).join('')
+                + (ai.compare?.[id] ? `<span class="rc-pick">${ai.compare[id].map(c => `${esc(c.kind)}: <b title="${esc(c.label)}">${c.hit ? 'hit' : 'miss'}</b>`).join(' · ')}</span>` : '');
         }
         if (ai.checking?.has(id)) return '<span class="muted-cell">Checking…</span>';
         return `<span class="muted-cell" title="${ai.settled?.has(id) ? 'This race has no result to score' : 'The result is not in yet'}">—</span>`;
