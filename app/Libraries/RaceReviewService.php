@@ -67,7 +67,7 @@ class RaceReviewService
         TXT;
 
     /** Given to the reviewer when the analysis was made without odds, where the usual market rules do not apply. */
-    private const NO_ODDS_NOTE = 'This analysis was made on purpose before the race had usable odds. Its win chances are the AI\'s own estimate, '
+    private const NO_ODDS_NOTE = 'This analysis was made on purpose without odds: the race had no usable ones yet, or the user chose to leave them out. Its win chances are the AI\'s own estimate, '
         . 'not an adjustment of the market, so there is no market_pct or value tip and that is not a mistake. Judge how well it read the form, '
         . 'draw and pace without prices, and do not blame it for missing what only the odds showed.';
 
