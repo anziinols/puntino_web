@@ -40,6 +40,7 @@ class SavedRaces extends BaseController
                 'generated_at' => $r['generated_at'],
                 'discipline'   => $r['discipline'],
                 'race_date'    => $r['race_date'],
+                'variant'      => $r['variant'],
                 'name'         => trim(($r['meeting'] ? $r['meeting'] . ' · ' : '') . $r['race_title']),
             ], $model->savedList($userId, $filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE)),
         ]);
@@ -86,6 +87,7 @@ class SavedRaces extends BaseController
         return [
             'search'     => mb_substr($val('search'), 0, 60),
             'status'     => isset(RaceAnalysisModel::SAVED_STATUSES[$val('status')]) ? $val('status') : '',
+            'variant'    => isset(RaceAnalysisModel::VARIANTS[$val('variant')]) ? $val('variant') : '',
             'discipline' => isset(AnalysisStats::DISCIPLINES[$val('discipline')]) ? $val('discipline') : '',
             'model'      => in_array($val('model'), $models, true) ? $val('model') : '',
             'from'       => $date($val('from')),

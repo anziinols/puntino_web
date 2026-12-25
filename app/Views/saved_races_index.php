@@ -32,7 +32,7 @@ $statusOf = static fn (array $r) => match (true) {
 
     <p class="an-rule">Every race you saved an AI analysis for, including races still waiting for a result.
         Deleting a race removes its analysis, result and post-race review <strong>permanently</strong>: it cannot be undone,
-        and it stops counting on the Analysis page and in the learning stats.</p>
+        and it stops counting on the Analysis page and in the learning stats. A race analysed with odds, without odds and merged has a row for each.</p>
 
     <?php /* Filters: plain GET form, submitted when a field changes (saved_races.js) */ ?>
     <form method="get" action="<?= site_url('saved-races') ?>" class="rc-controls an-filters" id="srFilters" data-no-ajax>
@@ -44,6 +44,14 @@ $statusOf = static fn (array $r) => match (true) {
                 <option value="">All statuses</option>
                 <?php foreach (RaceAnalysisModel::SAVED_STATUSES as $k => $label): ?>
                     <option value="<?= $k ?>" <?= $filters['status'] === $k ? 'selected' : '' ?>><?= esc($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <label class="an-field"><span class="an-label">Analysis</span>
+            <select name="variant">
+                <option value="">All kinds</option>
+                <?php foreach (RaceAnalysisModel::VARIANTS as $k => $label): ?>
+                    <option value="<?= $k ?>" <?= $filters['variant'] === $k ? 'selected' : '' ?>><?= esc($label) ?></option>
                 <?php endforeach; ?>
             </select>
         </label>
@@ -101,7 +109,8 @@ $statusOf = static fn (array $r) => match (true) {
                         <td><span class="badge sr-st sr-st-<?= $cls ?>"><?= esc($label) ?></span></td>
                         <td class="muted-cell"><?= esc(date('j M Y', strtotime($r['race_date']))) ?></td>
                         <td class="an-race"><?= esc($r['name']) ?><?php if (isset($r['odds_when_analysed'])): ?>
-                            <span class="badge rc-b-noodds" title="Analysed without odds: the tips are the AI's own estimate">No odds</span><?php endif; ?></td>
+                            <span class="badge rc-b-noodds" title="Analysed without odds: the tips are the AI's own estimate">No odds</span><?php endif; ?>
+                            <?php if ($r['variant'] === 'merger'): ?><span class="badge rc-b-merger" title="Merger of the analyses with and without odds">Merger</span><?php endif; ?></td>
                         <td><span class="rc-type rc-type-<?= esc($r['discipline']) ?>"><?= esc($r['type']) ?></span></td>
                         <td><?= esc($r['pick1'] ?? '—') ?></td>
                         <td><?php if (isset($r['result'])): ?>
