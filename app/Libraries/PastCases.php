@@ -54,6 +54,7 @@ class PastCases
                 ->where('p.discipline', $key['discipline'])
                 ->where('p.race_id !=', $raceId)
                 ->where('a.reviewed_at IS NOT NULL')
+                ->where('a.variant !=', 'merger') // its lessons are about merging, not about reading a race
                 ->orderBy('a.race_date', 'DESC')->orderBy('a.reviewed_at', 'DESC')
                 ->limit(self::CANDIDATES)
                 ->get()->getResultArray();

@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\RaceAnalysisService;
+use App\Libraries\RaceMergerService;
 use App\Libraries\RaceReviewService;
 
 /**
@@ -18,6 +19,7 @@ class FormGuide extends BaseController
             'fromRecord' => (string) $this->request->getGet('source') !== '',
             'aiReason'     => RaceAnalysisService::unavailableReason(), // null = ready
             'reviewReason' => RaceReviewService::unavailableReason(),   // null = ready
+            'mergeReason'  => RaceMergerService::unavailableReason(),   // null = ready
         ]);
     }
 }

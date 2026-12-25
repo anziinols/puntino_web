@@ -2,6 +2,8 @@
 
 namespace App\Libraries;
 
+use App\Models\RaceAnalysisModel;
+
 /**
  * Hit / miss statistics for the Analysis page, worked out from settled saved analyses
  * (RaceAnalysisModel::settledFor). Pure: no database or feed access.
@@ -19,7 +21,10 @@ class AnalysisStats
     public const BUCKETS     = ['1' => '1st', '2' => '2nd', '3' => '3rd', '4' => '4th', 'out' => 'Unplaced', 'scr' => 'Scratched'];
 
     /** Whether the race had odds when it was analysed (analysis 'baseline'); older analyses did not record it. */
-    public const ODDS = ['with' => 'With odds', 'none' => 'No odds', 'unknown' => 'Not recorded (older)'];
+    public const ODDS = ['with' => 'With odds', 'none' => 'No odds', 'merger' => 'Merger', 'unknown' => 'Not recorded (older)'];
+
+    /** Fewest shared races before compare() calls one kind of analysis clearly better. */
+    public const MIN_COMPARED = 30;
 
     public function build(array $rows): array
     {
@@ -30,10 +35,10 @@ class AnalysisStats
             'missed' => ['sum' => 0.0, 'races' => 0],                                // sum of missed %; races = those that could be judged
             'caughtBy' => array_fill_keys(array_keys(self::ROLES), 0),               // which call named the winner
             'tally'    => array_fill_keys(array_keys(self::ROLES), array_fill_keys(array_keys(self::BUCKETS), 0)),
-            'byModel' => [], 'byDiscipline' => [], 'byOdds' => [],
+            'byModel' => [], 'byDiscipline' => [], 'byOdds' => [], 'byVariant' => [],
             'profiles' => ['all' => ['hit' => [], 'miss' => []]],
             'recent' => [],
-            // Only analyses that had odds. The market alone under the same hit rule: its market order as the picks, so a hit when the winner was one of its top 2
+            // Only analyses that had odds; mergers only when there is nothing else, or their races would count twice. The market alone under the same hit rule: its market order as the picks, so a hit when the winner was one of its top 2
             'market' => ['races' => 0, 'hits' => 0, 'favWon' => 0, 'aiHits' => 0, 'aiTopWon' => 0, 'preRace' => 0,
                 // Races with other top 2 picks than the market: hits only one side had
                 'differ' => 0, 'aiOnly' => 0, 'mktOnly' => 0,
@@ -45,6 +50,9 @@ class AnalysisStats
             // Exotic bets the picks would have won (HitRule::exotics); races = those that could be judged
             'exotics' => HitRule::NO_EXOTICS,
         ];
+
+        $variantOf   = static fn (array $row): string => $row['variant'] ?? RaceAnalysisModel::variantOf(json_decode((string) $row['analysis'], true) ?: []);
+        $onlyMergers = array_unique(array_map($variantOf, $rows)) === ['merger'];
 
         foreach ($rows as $row) {
             $outcome = json_decode((string) $row['outcome'], true) ?: [];
@@ -90,12 +98,14 @@ class AnalysisStats
             // The market's own picks, from the odds the AI saw (pre-race snapshot) or else the final odds. An analysis made
             // without odds is compared with the final odds in its groups only, and kept out of "AI against the market"
             $noOdds    = RaceAnalysisService::madeWithoutOdds($analysis);
+            $variant   = $variantOf($row);
+            $vsMarket  = ! $noOdds && ($variant !== 'merger' || $onlyMergers);
             $positions = array_map(static fn ($r) => empty($r['scr']) ? ($r['pos'] ?? null) : null, $field);
             $market    = self::marketPicks($noOdds ? [] : (json_decode((string) ($row['pre_race'] ?? ''), true) ?: []), $field, count(HitRule::picks($analysis)));
             if ($market !== null) {
                 $mHit = HitRule::score($market['picks'], $positions)['hit'];
             }
-            if ($market !== null && ! $noOdds) {
+            if ($market !== null && $vsMarket) {
                 $out['market']['races']++;
                 $out['market']['hits']     += $mHit ? 1 : 0;
                 $out['market']['favWon']   += in_array((string) $winner['n'], $market['favourites'], true) ? 1 : 0;
@@ -106,7 +116,7 @@ class AnalysisStats
 
             $missed  = HitRule::missed(HitRule::tips($analysis), $positions);
             $exotics = HitRule::exotics(HitRule::picks($analysis), $positions);
-            if ($market !== null && ! $noOdds) {
+            if ($market !== null && $vsMarket) {
                 HitRule::addExotics($out['market']['aiExotics'], $exotics);
                 HitRule::addExotics($out['market']['mktExotics'], HitRule::exotics($market['picks'], $positions));
                 if (array_diff(array_slice(HitRule::picks($analysis), 0, HitRule::TOP), array_slice($market['picks'], 0, HitRule::TOP)) !== []) {
@@ -122,8 +132,8 @@ class AnalysisStats
                 $out['missed']['races']++;
             }
 
-            foreach (['byModel' => $row['model'], 'byDiscipline' => $disc,
-                'byOdds' => $noOdds ? 'none' : (isset($analysis['baseline']) ? 'with' : 'unknown')] as $group => $key) {
+            foreach (['byModel' => $row['model'], 'byDiscipline' => $disc, 'byVariant' => $variant,
+                'byOdds' => $noOdds ? 'none' : ($variant === 'merger' ? 'merger' : (isset($analysis['baseline']) ? 'with' : 'unknown'))] as $group => $key) {
                 $g = &$out[$group][$key];
                 $g ??= ['races' => 0, 'hits' => 0, 'misses' => 0, 'topWon' => 0, 'missed' => ['sum' => 0.0, 'races' => 0], 'odds' => [], 'mktRaces' => 0, 'mktHits' => 0, 'exotics' => HitRule::NO_EXOTICS];
                 $g['races']++;
@@ -152,14 +162,14 @@ class AnalysisStats
 
             $top = $roles['p1'] ?? null;
             $out['recent'][] = [
-                'id' => $row['id'], 'date' => $row['race_date'], 'race' => $row['race_title'], 'meeting' => $row['meeting'], 'discipline' => $disc,
+                'id' => $row['id'], 'raceId' => $row['race_id'] ?? $row['id'], 'variant' => $variant, 'date' => $row['race_date'], 'race' => $row['race_title'], 'meeting' => $row['meeting'], 'discipline' => $disc,
                 'model' => $row['model'], 'noOdds' => $noOdds, 'hit' => $hit, 'score' => $score, 'missed' => $missed, 'exotics' => $exotics, 'caughtBy' => $caughtBy,
                 'winner' => ['number' => $winner['n'], 'name' => $winner['nm'] ?? '', 'odds' => $winner['odd'] ?? null],
                 'top' => $top, 'topPos' => $top ? $this->bucket($field[(string) $top['number']] ?? null) : null,
             ];
         }
 
-        foreach (['byModel', 'byDiscipline', 'byOdds'] as $group) {
+        foreach (['byModel', 'byDiscipline', 'byOdds', 'byVariant'] as $group) {
             foreach ($out[$group] as &$g) {
                 $g['odds'] = $this->median($g['odds']);
             }
@@ -172,6 +182,56 @@ class AnalysisStats
         }
 
         return $out;
+    }
+
+    /**
+     * The analyses with odds, without odds and the merger against each other, on the same races only: over different
+     * races an easy set would look like a better analysis. Uses the races that have all three; until there are any,
+     * those with the first two.
+     *
+     * @param list<array> $rows   settled analyses of every variant
+     * @param list<array> $recent build($rows)['recent']
+     *
+     * @return array{variants: list<string>, races: int, groups: array<string, array>, alone: array<string, int>,
+     *               lead: ?array{best: string, next: string, diff: int, clear: bool}, list: list<array<string, array>>}
+     */
+    public function compare(array $rows, array $recent): array
+    {
+        $races = [];
+        foreach ($recent as $r) {
+            $races[$r['raceId']][$r['variant']] = $r;
+        }
+
+        foreach ([array_keys(RaceAnalysisModel::VARIANTS), ['odds', 'no_odds']] as $variants) {
+            $same = array_filter($races, static fn ($r) => array_diff($variants, array_keys($r)) === []);
+            if ($same !== []) {
+                break;
+            }
+        }
+
+        $groups = $this->build(array_values(array_filter($rows, static fn ($row) => isset($same[$row['race_id'] ?? '']) && in_array($row['variant'], $variants, true))))['byVariant'];
+        $groups = array_replace(array_flip(array_keys(array_intersect_key(RaceAnalysisModel::VARIANTS, $groups))), $groups);
+        $hits   = array_map(static fn ($g) => $g['hits'], $groups);
+        $alone  = array_fill_keys(array_keys($groups), 0); // races only this one hit
+        foreach ($same as $r) {
+            $hit = array_keys(array_filter($variants, static fn ($v) => $r[$v]['hit']));
+            if (count($hit) === 1) {
+                $alone[$variants[$hit[0]]]++;
+            }
+        }
+
+        $lead = null;
+        if ($same !== []) {
+            arsort($hits);
+            [$best, $next] = array_keys($hits);
+            $diff   = $hits[$best] - $hits[$next];
+            $differ = count(array_filter($same, static fn ($r) => $r[$best]['hit'] !== $r[$next]['hit'])); // only these can tell them apart
+            $lead   = ['best' => $best, 'next' => $next, 'diff' => $diff, 'clear' => count($same) >= self::MIN_COMPARED && $diff > 0 && $diff ** 2 >= 4 * $differ];
+        }
+
+        // The list shows every race with at least two of them
+        return ['variants' => $variants, 'races' => count($same), 'groups' => $groups, 'alone' => $alone, 'lead' => $lead,
+            'list' => array_values(array_filter($races, static fn ($r) => count($r) > 1))];
     }
 
     /** Average missed % of a 'missed' total; null when no race could be judged. */

@@ -353,7 +353,7 @@ class RaceAnalysisService
             (new ReviewInsightsService())->fingerprint(), ...($withoutOdds ? ['without-odds'] : [])]));
     }
 
-    private function options(): array
+    public function options(): array
     {
         $config  = config('Ai');
         $options = ['temperature' => 0.3, 'max_tokens' => $config->raceAnalysisMaxTokens];
@@ -460,7 +460,7 @@ class RaceAnalysisService
     }
 
     /** The JSON object of a chatJson() reply, or an error that says why there is none. */
-    private function decode(array $reply): array
+    public function decode(array $reply): array
     {
         $content = $reply['content'];
         $data    = $reply['data'];
@@ -493,12 +493,15 @@ class RaceAnalysisService
      * Value = the runner with the best expected return (chance × odds − 1), if it reaches $valueMinEdge and its
      * chance $valueMinChance.
      *
+     * @param array<string, float>|null $base start from these chances (0-1) instead of the market: the merger's average of two analyses (baseline 'merger')
+     *
      * @return array{baseline: string, picks: list<array>, value: ?array, chances: array<string, float>, market: array<string, float>, adjust: array<string, int>}
      */
-    public function rate(array $data, array $runners, \Config\Ai $config, ?array $refs = null): array
+    public function rate(array $data, array $runners, \Config\Ai $config, ?array $refs = null, ?array $base = null): array
     {
         $market = MarketOdds::chances($runners) ?? [];
-        $noOdds = $market === [];
+        $noOdds = $market === [] && $base === null;
+        $start  = $base ?? $market;
 
         $field = [];
         foreach ($runners as $r) {
@@ -536,14 +539,14 @@ class RaceAnalysisService
 
         foreach ($noOdds ? [] : array_keys($field) as $n) {
             $n = (string) $n;
-            if (! isset($market[$n])) {
+            if (! isset($start[$n])) {
                 $p[$n] = 0.01; // an unpriced runner in a priced race
 
                 continue;
             }
             $a          = max(-$max, min($max, $ratings[$n]['adjust'] ?? 0.0));
             $adjust[$n] = (int) round($a);
-            $p[$n]      = max(0.005, $market[$n] + $a / 100);
+            $p[$n]      = max(0.005, $start[$n] + $a / 100);
         }
 
         $total = array_sum($p);
@@ -554,13 +557,14 @@ class RaceAnalysisService
         usort($order, static fn ($a, $b) => [$p[$b], $market[$b] ?? 0, (int) $a] <=> [$p[$a], $market[$a] ?? 0, (int) $b]);
 
         $pct   = static fn (?float $v): ?int => $v === null ? null : (int) round($v * 100);
-        $entry = function (string $n) use ($field, $ratings, $market, $adjust, $p, $pct, $noOdds): array {
+        $entry = function (string $n) use ($field, $ratings, $market, $adjust, $p, $pct, $noOdds, $base): array {
             $x = $ratings[$n] ?? null;
 
             return [
                 'number'     => $n,
                 'name'       => (string) $field[$n]['name'],
-                'reason'     => $x['reason'] ?? ($noOdds ? 'Not rated by the AI: given a share of the chance left over.' : 'Not rated by the AI: ranked on the market.'),
+                'reason'     => $x['reason'] ?? ($noOdds ? 'Not rated by the AI: given a share of the chance left over.'
+                    : ($base !== null ? 'Not rated by the AI: ranked on the average of the two analyses.' : 'Not rated by the AI: ranked on the market.')),
                 'confidence' => $x['confidence'] ?? '',
                 'win_chance' => $pct($p[$n]) . '%',
                 'chance'     => $pct($p[$n]),
@@ -576,7 +580,7 @@ class RaceAnalysisService
 
         // Why each pick sits where it does: the system ranks on the final chances, so say so with the neighbours
         foreach ($picks as $i => &$pick) {
-            $pick['rank_reason'] = self::rankReason($i, $order, $p, $market, $adjust, $field);
+            $pick['rank_reason'] = self::rankReason($i, $order, $p, $market, $adjust, $field, $base);
         }
         unset($pick);
 
@@ -604,7 +608,7 @@ class RaceAnalysisService
         }
 
         return [
-            'baseline' => $noOdds ? 'ai' : 'market',
+            'baseline' => $base !== null ? 'merger' : ($noOdds ? 'ai' : 'market'),
             'picks'    => $picks,
             'value'    => $value,
             'chances'  => $p,
@@ -670,8 +674,9 @@ class RaceAnalysisService
      * @param array<string, float>  $p     final chances (0-1)
      * @param array<string, float>  $market market chances (0-1)
      * @param array<string, int>    $adjust the AI's adjustments, in points
+     * @param array<string, float>|null $base the average the merger started from (0-1), null for the other analyses
      */
-    public static function rankReason(int $i, array $order, array $p, array $market, array $adjust, array $field): string
+    public static function rankReason(int $i, array $order, array $p, array $market, array $adjust, array $field, ?array $base = null): string
     {
         $pct  = static fn (float $v) => (int) round($v * 100) . '%';
         $n    = $order[$i];
@@ -679,7 +684,7 @@ class RaceAnalysisService
         $adj  = $adjust[$n] ?? 0;
 
         $text = 'Ranked ' . (['1st', '2nd', '3rd', '4th'][$i] ?? ($i + 1) . 'th') . ': final win chance ' . $pct($p[$n])
-            . (isset($market[$n]) ? ' (market ' . $pct($market[$n]) . ($adj !== 0 ? ', AI ' . ($adj > 0 ? '+' : '') . $adj : ', not adjusted') . ')'
+            . (isset(($base ?? $market)[$n]) ? ($base !== null ? ' (average of the two analyses ' : ' (market ') . $pct(($base ?? $market)[$n]) . ($adj !== 0 ? ', AI ' . ($adj > 0 ? '+' : '') . $adj : ', not adjusted') . ')'
                 : ($market === [] ? ' (no odds: the AI\'s own estimate)' : ' (no price)')) . '.';
 
         $near = [];
@@ -773,7 +778,7 @@ class RaceAnalysisService
     }
 
     /** Never trust the model: keep known keys, plain strings, and only runners that are in the field. */
-    private function clean(array $data, array $runners, array $rating, array $sources = []): array
+    public function clean(array $data, array $runners, array $rating, array $sources = []): array
     {
         $field = [];
 
@@ -835,7 +840,7 @@ class RaceAnalysisService
      *
      * @param array<string, ?float> $held
      */
-    private function preRace(array $race, array $rating, array $held = []): array
+    public function preRace(array $race, array $rating, array $held = []): array
     {
         $start   = isset($race['start']) ? strtotime((string) $race['start']) : false;
         $runners = [];

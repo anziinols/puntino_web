@@ -9,6 +9,8 @@
          data-ai-save-url="<?= esc(site_url('racing/ai-analysis/save'), 'attr') ?>"
          data-ai-saved-url="<?= esc(site_url('racing/ai-analysis/saved'), 'attr') ?>"
          data-ai-reason="<?= esc($aiReason ?? '', 'attr') ?>"
+         data-ai-merge-url="<?= esc(site_url('racing/ai-analysis/merge'), 'attr') ?>"
+         data-ai-merge-reason="<?= esc($mergeReason ?? '', 'attr') ?>"
          data-ai-review-url="<?= esc(site_url('racing/ai-analysis/review'), 'attr') ?>"
          data-ai-review-reason="<?= esc($reviewReason ?? '', 'attr') ?>">
 

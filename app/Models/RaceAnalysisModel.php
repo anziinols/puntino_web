@@ -9,7 +9,7 @@ use App\Shared\Traits\HasUlid;
 use CodeIgniter\Model;
 
 /**
- * Saved AI race analyses, one per user and race. `analysis` holds the cleaned
+ * Saved AI race analyses, one per user, race and variant (VARIANTS). `analysis` holds the cleaned
  * JSON from RaceAnalysisService (picks, value, roughie, bets, avoid, warnings).
  */
 class RaceAnalysisModel extends Model
@@ -19,13 +19,36 @@ class RaceAnalysisModel extends Model
     protected $table         = 'race_analyses';
     protected $primaryKey    = 'id';
     protected $returnType    = 'array';
-    protected $allowedFields = ['id', 'user_id', 'source', 'race_id', 'race_date', 'race_title', 'discipline', 'meeting', 'model',
+    protected $allowedFields = ['id', 'user_id', 'source', 'race_id', 'variant', 'race_date', 'race_title', 'discipline', 'meeting', 'model',
         'guideline_id', 'case_ids', 'analysis', 'tokens', 'cost', 'generated_at', 'pre_race', 'minutes_to_jump', 'outcome', 'settled_at', 'checked_at',
         'review', 'review_model', 'review_tokens', 'review_cost', 'reviewed_at', 'review_attempts'];
     protected $useTimestamps = true;
 
     /** How long to wait before asking the feed again about a race that had no result yet. */
     public const RECHECK_MINUTES = 10;
+
+    /**
+     * The kinds of analysis a race can have, one saved row each: made with odds, made without (none yet, or left out
+     * by choice), and the merger of the two.
+     */
+    public const VARIANTS = ['odds' => 'With odds', 'no_odds' => 'Without odds', 'merger' => 'Merger'];
+
+    /** Which VARIANTS key an analysis is. */
+    public static function variantOf(array $analysis): string
+    {
+        return match ($analysis['baseline'] ?? '') {
+            'ai'     => 'no_odds',
+            'merger' => 'merger',
+            default  => 'odds',
+        };
+    }
+
+    /** SQL: the same user's analysis with odds of the same race exists ($also: a further condition on it). */
+    private static function hasOddsTwin(string $also = ''): string
+    {
+        return "EXISTS (SELECT 1 FROM race_analyses o WHERE o.user_id = race_analyses.user_id AND o.source = race_analyses.source
+            AND o.race_id = race_analyses.race_id AND o.variant = 'odds'{$also})";
+    }
 
     /** A stored result with fewer than three placed runners (the feed had only the winner at the time), and its opposite. */
     private const PLACES_MISSING = "outcome NOT LIKE '%\"pos\":%\"pos\":%\"pos\":%'";
@@ -96,7 +119,7 @@ class RaceAnalysisModel extends Model
      */
     public function settledFor(string $userId, array $f = []): array
     {
-        $q = $this->select('id, source, race_id, race_date, race_title, discipline, meeting, model, case_ids, analysis, pre_race, minutes_to_jump, outcome, review')
+        $q = $this->select('id, source, race_id, variant, race_date, race_title, discipline, meeting, model, case_ids, analysis, pre_race, minutes_to_jump, outcome, review')
             ->where('user_id', $userId)
             ->where('settled_at IS NOT NULL');
 
@@ -125,9 +148,15 @@ class RaceAnalysisModel extends Model
         return array_column($rows, 'model');
     }
 
-    public function findFor(string $userId, string $source, string $raceId): ?array
+    public function findFor(string $userId, string $source, string $raceId, string $variant): ?array
     {
-        return $this->where(['user_id' => $userId, 'source' => $source, 'race_id' => $raceId])->first();
+        return $this->where(['user_id' => $userId, 'source' => $source, 'race_id' => $raceId, 'variant' => $variant])->first();
+    }
+
+    /** @return array<string, array> every saved analysis the user has of a race, by variant */
+    public function allFor(string $userId, string $source, string $raceId): array
+    {
+        return array_column($this->where(['user_id' => $userId, 'source' => $source, 'race_id' => $raceId])->findAll(), null, 'variant');
     }
 
     /**
@@ -136,7 +165,7 @@ class RaceAnalysisModel extends Model
      */
     public function chatRaces(string $userId, string $search = '', int $limit = 30): array
     {
-        $q = $this->select('id, race_title, meeting, race_date, discipline, model, settled_at, reviewed_at')
+        $q = $this->select('id, variant, race_title, meeting, race_date, discipline, model, settled_at, reviewed_at')
             ->where('user_id', $userId);
 
         if ($search !== '') {
@@ -152,7 +181,7 @@ class RaceAnalysisModel extends Model
      */
     public function chatSearch(string $userId, array $f, int $limit = 500): array
     {
-        $q = $this->select('id, race_title, meeting, race_date, discipline, model, analysis, outcome, settled_at, reviewed_at')
+        $q = $this->select('id, variant, race_title, meeting, race_date, discipline, model, analysis, outcome, settled_at, reviewed_at')
             ->where('user_id', $userId);
 
         if (($f['search'] ?? '') !== '') {
@@ -183,12 +212,12 @@ class RaceAnalysisModel extends Model
 
     /**
      * The user's saved analyses for the Saved races page, every status, newest race first.
-     * $f: search (race or meeting), status (SAVED_STATUSES key), discipline (T/G/H), model, from, to (race dates).
+     * $f: search (race or meeting), status (SAVED_STATUSES key), variant (VARIANTS key), discipline (T/G/H), model, from, to (race dates).
      */
     public function savedList(string $userId, array $f, int $limit, int $offset = 0): array
     {
         return $this->savedQuery($userId, $f)
-            ->select('id, source, race_id, race_date, race_title, discipline, meeting, model, analysis, outcome, generated_at, settled_at, reviewed_at')
+            ->select('id, source, race_id, variant, race_date, race_title, discipline, meeting, model, analysis, outcome, generated_at, settled_at, reviewed_at')
             ->orderBy('race_date', 'DESC')->orderBy('generated_at', 'DESC')
             ->findAll($limit, $offset);
     }
@@ -211,7 +240,7 @@ class RaceAnalysisModel extends Model
         if (($f['search'] ?? '') !== '') {
             $q->groupStart()->like('race_title', $f['search'])->orLike('meeting', $f['search'])->groupEnd();
         }
-        foreach (['from' => 'race_date >=', 'to' => 'race_date <=', 'discipline' => 'discipline', 'model' => 'model'] as $key => $column) {
+        foreach (['from' => 'race_date >=', 'to' => 'race_date <=', 'discipline' => 'discipline', 'model' => 'model', 'variant' => 'variant'] as $key => $column) {
             if (($f[$key] ?? '') !== '') {
                 $q->where($column, $f[$key]);
             }
@@ -255,7 +284,7 @@ class RaceAnalysisModel extends Model
 
     /**
      * The user's saved analyses made because the race had no odds, whose race has no result yet. Races that had odds
-     * the user chose to leave out (odds_withheld) are not waiting for anything.
+     * the user chose to leave out (odds_withheld), or that have an analysis with odds by now, are not waiting for anything.
      */
     public function waitingForOdds(string $userId): array
     {
@@ -264,6 +293,7 @@ class RaceAnalysisModel extends Model
             ->where('race_date >=', date('Y-m-d', strtotime('-2 days')))
             ->like('pre_race', '"baseline":"ai"')
             ->notLike('analysis', '"odds_withheld":true')
+            ->where('NOT ' . self::hasOddsTwin(), null, false)
             ->findAll();
     }
 
@@ -285,15 +315,16 @@ class RaceAnalysisModel extends Model
     }
 
     /**
-     * Same races as savedRaceIds(), by race id: whether the saved analysis has a post-race review, whether its race is
-     * settled, whether it was analysed without odds, and its hit / miss score (null until settled, or when the race has no winner to score).
+     * Same races as savedRaceIds(), by race id: whether a saved analysis has a post-race review, whether all of them are
+     * settled, whether the race was analysed only without odds, and the hit / miss score of each analysis by variant (null until
+     * settled, or when the race has no winner to score). 'score' is the main one: with odds, else without.
      *
-     * @return array<string, array{reviewed: bool, settled: bool, noOdds: bool, score: ?array{hit: bool, winnerPick: int, top: int, missed: ?float, exotics: array}}>
+     * @return array<string, array{reviewed: bool, settled: bool, noOdds: bool, score: ?array, scores: array<string, ?array{hit: bool, winnerPick: int, top: int, missed: ?float, exotics: array}>}>
      */
     public function savedRaces(string $userId, string $source, string $date): array
     {
         $day  = strtotime($date);
-        $rows = $this->select('race_id, reviewed_at, settled_at, analysis, outcome')
+        $rows = $this->select('race_id, variant, reviewed_at, settled_at, analysis, outcome')
             ->where(['user_id' => $userId, 'source' => $source])
             ->where('race_date >=', date('Y-m-d', strtotime('-2 days', $day)))
             ->where('race_date <=', date('Y-m-d', strtotime('+1 day', $day)))
@@ -303,19 +334,27 @@ class RaceAnalysisModel extends Model
         foreach ($rows as $row) {
             $settled  = $row['settled_at'] !== null;
             $analysis = json_decode((string) $row['analysis'], true) ?: [];
-            $races[(string) $row['race_id']] = [
-                'reviewed' => $row['reviewed_at'] !== null,
-                'settled'  => $settled,
-                'noOdds'   => RaceAnalysisService::madeWithoutOdds($analysis),
-                'score'    => $settled ? HitRule::fromOutcome($analysis, json_decode((string) $row['outcome'], true) ?: []) : null,
-            ];
+            $race     = &$races[(string) $row['race_id']];
+            $race   ??= ['reviewed' => false, 'settled' => true, 'scores' => []];
+            $race['reviewed'] = $race['reviewed'] || $row['reviewed_at'] !== null;
+            $race['settled']  = $race['settled'] && $settled;
+            $race['scores'][$row['variant']] = $settled ? HitRule::fromOutcome($analysis, json_decode((string) $row['outcome'], true) ?: []) : null;
+            unset($race);
         }
+
+        foreach ($races as &$race) {
+            $race['scores'] = array_replace(array_intersect_key(self::VARIANTS, $race['scores']), $race['scores']); // in the order of VARIANTS
+            $race['noOdds'] = ! array_key_exists('odds', $race['scores']);
+            $race['score']  = $race['scores']['odds'] ?? $race['scores']['no_odds'] ?? $race['scores']['merger'] ?? null;
+        }
+        unset($race);
 
         return $races;
     }
 
     /**
-     * Reviewed analyses of all users, newest review first, for learning guidelines from.
+     * Reviewed analyses of all users, newest review first, for learning guidelines from. A race counts once per user:
+     * mergers are left out, and so is an analysis without odds when the one with odds is reviewed too.
      *
      * @return list<array{race_title: string, discipline: ?string, race_date: string, model: string, analysis: string, review: string, pre_race: ?string}>
      */
@@ -339,7 +378,8 @@ class RaceAnalysisModel extends Model
      */
     private function reviewedQuery(?string $from, bool $marketOnly): self
     {
-        $q = $this->where('reviewed_at IS NOT NULL');
+        $q = $this->where('reviewed_at IS NOT NULL')->where('variant !=', 'merger')
+            ->where("(variant <> 'no_odds' OR NOT " . self::hasOddsTwin(' AND o.reviewed_at IS NOT NULL') . ')', null, false);
 
         if ($from !== null) {
             $q->where('reviewed_at >=', $from);
@@ -353,7 +393,8 @@ class RaceAnalysisModel extends Model
 
     /**
      * Saved analyses of every user due an automatic review: the race resulted (settled), no review yet, from
-     * the last $days days, and fewer than $maxAttempts failed tries. Oldest race first.
+     * the last $days days, and fewer than $maxAttempts failed tries. Oldest race first. One per race, like reviewed():
+     * the others can be reviewed by hand on the form guide.
      */
     public function dueForReview(int $limit, int $days, int $maxAttempts): array
     {
@@ -362,6 +403,8 @@ class RaceAnalysisModel extends Model
             ->where('source', 'ladbrokes')
             ->like('outcome', '"status":"resulted"')
             ->where('review_attempts <', $maxAttempts)
+            ->where('variant !=', 'merger')
+            ->where("(variant <> 'no_odds' OR NOT " . self::hasOddsTwin() . ')', null, false)
             ->groupStart() // wait for the full placings, but not for ever
                 ->where(self::PLACES_KNOWN, null, false)
                 ->orWhere('race_date <', date('Y-m-d', strtotime('-1 day')))
@@ -444,7 +487,8 @@ class RaceAnalysisModel extends Model
     }
 
     /**
-     * Insert or replace the user's saved analysis for a race.
+     * Insert or replace the user's saved analysis of a race. Only one of the same variant is replaced: an analysis with
+     * odds, one without and a merger are kept side by side.
      *
      * @param array{analysis: array, model: string, tokens: int, cost: ?float, generatedAt: string, race: string} $result
      */
@@ -454,6 +498,7 @@ class RaceAnalysisModel extends Model
             'user_id'      => $userId,
             'source'       => $source,
             'race_id'      => $raceId,
+            'variant'      => self::variantOf($result['analysis']),
             'race_date'    => $date,
             'race_title'   => mb_substr($result['race'], 0, 255),
             'model'        => mb_substr($result['model'], 0, 120),
@@ -484,7 +529,7 @@ class RaceAnalysisModel extends Model
             }
         }
 
-        $existing = $this->findFor($userId, $source, $raceId);
+        $existing = $this->findFor($userId, $source, $raceId, $row['variant']);
 
         // Scratchings noted on the analysis this replaces stay on record: as they were when it is the same analysis
         // saved again, or as taken into account when it is a re-run
@@ -500,9 +545,12 @@ class RaceAnalysisModel extends Model
 
         $existing ? $this->update($existing['id'], $row) : $this->insert($row);
 
-        if ($existing && $existing['generated_at'] !== $row['generated_at']) {
+        // "Odds are in" is dealt with once the race is analysed again, also when that is saved beside the one without odds
+        if (! $existing || $existing['generated_at'] !== $row['generated_at']) {
             try {
-                (new NotificationModel())->markReadForAnalysis($existing['id']);
+                foreach ($this->allFor($userId, $source, $raceId) as $saved) {
+                    (new NotificationModel())->markReadForAnalysis($saved['id']);
+                }
             } catch (\Throwable $e) { // the analysis is saved: a notification left unread is no reason to fail
                 log_message('warning', 'Notifications not updated: {msg}', ['msg' => $e->getMessage()]);
             }

@@ -71,6 +71,11 @@ class RaceReviewService
         . 'not an adjustment of the market, so there is no market_pct or value tip and that is not a mistake. Judge how well it read the form, '
         . 'draw and pace without prices, and do not blame it for missing what only the odds showed.';
 
+    /** Given to the reviewer when the analysis is a merger (RaceMergerService). */
+    private const MERGER_NOTE = 'This analysis is a merger of two earlier ones of the same race, one made with odds and one made without. Each runner started on '
+        . 'the average of its win chances in the two ("sources" on a pick), and "adjust" is the change from that average, not from the market. Judge whether '
+        . 'the merger followed the right one where they differed.';
+
     public function __construct(
         private ?OpenRouterService $ai = null,
         private ?AiFeatureService $features = null,
@@ -95,11 +100,11 @@ class RaceReviewService
     }
 
     /**
-     * Reviews the user's saved analysis of a race that has run, and saves the review.
+     * Reviews the user's saved analysis of a race that has run, and saves the review. $variant: a RaceAnalysisModel::VARIANTS key.
      *
      * @return array{review: array, model: string, tokens: int, cost: ?float, reviewedAt: string, race: string}
      */
-    public function review(string $userId, string $source, string $raceId): array
+    public function review(string $userId, string $source, string $raceId, string $variant = 'odds'): array
     {
         if (($reason = self::unavailableReason()) !== null) {
             throw new InvalidArgumentException($reason);
@@ -109,7 +114,7 @@ class RaceReviewService
             throw new InvalidArgumentException('Unknown race.');
         }
 
-        $row = $this->analyses->findFor($userId, $source, $raceId);
+        $row = $this->analyses->findFor($userId, $source, $raceId, $variant);
         if ($row === null) {
             throw new InvalidArgumentException('Save an AI analysis for this race first: only saved analyses can be reviewed.');
         }
@@ -156,6 +161,7 @@ class RaceReviewService
                 ['type' => 'text', 'text' => $label . ":\n" . $this->json((new RaceAnalysisService())->raceContext($before))],
                 ['type' => 'text', 'text' => "The pre-race analysis ({$row['model']}):\n" . $this->json($analysis)],
                 ...(RaceAnalysisService::madeWithoutOdds($analysis) ? [['type' => 'text', 'text' => self::NO_ODDS_NOTE]] : []),
+                ...(($analysis['baseline'] ?? '') === 'merger' ? [['type' => 'text', 'text' => self::MERGER_NOTE]] : []),
                 ...($changes !== '' ? [['type' => 'text', 'text' => $changes]] : []),
                 ['type' => 'text', 'text' => "Official result:\n" . $this->json($result)
                     . "\n\nScored as: " . strtoupper($verdict['verdict']) . ' — ' . HitRule::describe($verdict['score'])

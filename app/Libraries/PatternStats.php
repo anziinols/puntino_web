@@ -48,6 +48,9 @@ class PatternStats
         $same  = ['races' => 0, 'then' => 0, 'final' => 0];
         $unmeasured = 0;
         foreach ($rows as $row) {
+            if (($row['variant'] ?? '') === 'merger') {
+                continue; // made from the other two: it would count the same analysis twice
+            }
             $race = self::race($row);
             if ($race === null) {
                 continue;
@@ -130,7 +133,7 @@ class PatternStats
         $key  = self::CACHE_KEY . preg_replace('/\W/', '', $type);
         $text = cache($key);
         if (! is_string($text)) {
-            $rows = (new RaceAnalysisModel())->select('race_id, race_date, discipline, analysis, pre_race, outcome, minutes_to_jump')
+            $rows = (new RaceAnalysisModel())->select('race_id, variant, race_date, discipline, analysis, pre_race, outcome, minutes_to_jump')
                 ->where('discipline', $type)->where('settled_at IS NOT NULL')->findAll();
             $text = self::describe(self::build($rows)['patterns'], $type);
             cache()->save($key, $text, self::CACHE_TTL);

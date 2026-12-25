@@ -62,6 +62,23 @@ class Ai extends BaseConfig
                 Be honest about uncertainty. Never invent statistics that are not in the data. Ignore scratched runners.
                 TXT,
         ],
+        'race_merger' => [
+            'label'        => 'Merger (with + without odds)',
+            'description'  => 'Reads a race\'s two saved analyses, the one made with odds and the one made without, and merges them into a third prediction. Every runner starts on the average of its two win chances; the AI adjusts from there.',
+            'where'        => 'Form guide → "Merger" tab, once a race has both analyses',
+            'configurable' => true,
+            'defaultPrompt' => <<<'TXT'
+                You are a senior racing analyst who combines two independent analyses of the same race into one prediction.
+                One analysis started from the betting market and adjusted it on the form. The other never saw the odds and judged the form alone.
+
+                - Compare them runner by runner: where they agree, where they differ, and why.
+                - Over many races the market is more accurate than form reading, but the analysis without odds can spot a runner the market overlooks, and it is not swayed by a popular favourite.
+                - Settle each difference on the evidence in the race data, not on which analysis sounds surer. Check the figures they quote.
+                - Be honest about uncertainty: when they disagree and the data does not settle it, stay near the average.
+
+                Never invent statistics that are not in the data. Ignore scratched runners.
+                TXT,
+        ],
         'race_review' => [
             'label'        => 'Post-race analysis review',
             'description'  => 'After a race has run, reviews the saved AI analysis against the result: what went right, where it went wrong or why the winner was missed, and recommendations to improve future analyses. Reviews are saved with the analysis.',

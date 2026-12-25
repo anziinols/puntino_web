@@ -13,6 +13,8 @@
     const SAVE_URL  = root.dataset.aiSaveUrl;
     const SAVED_URL = root.dataset.aiSavedUrl;
     const AI_REASON = root.dataset.aiReason || ''; // empty = AI analysis available
+    const MERGE_URL    = root.dataset.aiMergeUrl;
+    const MERGE_REASON = root.dataset.aiMergeReason || ''; // empty = merger available
     const REVIEW_URL    = root.dataset.aiReviewUrl;
     const REVIEW_REASON = root.dataset.aiReviewReason || ''; // empty = post-race review available
     const SOURCE    = 'ladbrokes'; // the only racing feed
@@ -344,7 +346,7 @@
                 <p>This race has odds. Should the AI use them?</p>
                 <button class="ai-odds-choice" value="with"><b>With odds</b><span>Starts from the market and adjusts it on the form.</span></button>
                 <button class="ai-odds-choice" value="without"><b>Without odds</b><span>Hides the odds from the AI: it rates the runners on form alone. Marked "No odds".</span></button>
-                ${rerun ? '<p class="muted-cell">The new analysis replaces the saved one.</p>' : ''}
+                <p class="muted-cell">Both can be kept for the same race. A new one replaces only the saved one of the same kind.</p>
                 <button class="btn-ghost" value="">Cancel</button>
             </form>`;
             dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(''); }); // the backdrop
@@ -375,8 +377,9 @@
         } catch (err) {
             console.error('[Form guide AI Error]', err);
             if (!document.body.contains(box)) return;
-            box.innerHTML = `<div class="flash flash-error rc-error">AI analysis failed: ${esc(err.message)}</div>`;
-            if (btn) btn.hidden = false;
+            await showSavedAnalysis(area, r, isResulted); // the analyses saved before are still there
+            if (!box.querySelector('.ai-panel:not(.ai-loading)')) box.innerHTML = '';
+            box.insertAdjacentHTML('afterbegin', `<div class="flash flash-error rc-error">AI analysis failed: ${esc(err.message)}</div>`);
             return;
         }
         if (!document.body.contains(box)) return;
@@ -385,9 +388,27 @@
         btn?.remove();
         area.querySelector('#aiReason')?.remove();
 
-        // Every analysis is saved as soon as it is made (a re-run replaces the earlier save). If saving fails,
+        // Every analysis is saved as soon as it is made (it replaces the earlier one of the same kind). If saving fails,
         // the panel's Save button stays for a manual retry
-        if (await saveAnalysis(box.querySelector('[data-ai-save]'), race)) showSavedAnalysis(area, r, isResulted);
+        if (await saveAnalysis(box.querySelector('[data-ai-save]'), race)) {
+            openTab[r.id] = variantOf(data.analysis);
+            showSavedAnalysis(area, r, isResulted);
+        }
+    }
+
+    // Merge the two saved analyses into a third; the server saves it too
+    async function runMerge(area, r, isResulted) {
+        const box = area.querySelector('#aiArea');
+        box.innerHTML = `<div class="ai-panel ai-loading"><span class="ai-spinner" aria-hidden="true"></span>
+            Merging the two analyses of ${esc(r.title)}… this can take up to a minute.</div>`;
+        openTab[r.id] = 'merger';
+        try {
+            await postJson(MERGE_URL, { source: SOURCE, race: r.id });
+        } catch (err) {
+            console.error('[Form guide AI merger Error]', err);
+            Puntino.showError(`The merger failed: ${err.message}`);
+        }
+        if (document.body.contains(box)) showSavedAnalysis(area, r, isResulted);
     }
 
     // Re-run and Save buttons of a rendered analysis panel
@@ -396,12 +417,58 @@
         box.querySelector('[data-ai-rerun]')?.addEventListener('click', () => startAnalysis(area, r, isResulted, true));
         box.querySelector('[data-ai-save]')?.addEventListener('click', async e => {
             const ok = await saveAnalysis(e.currentTarget, race);
-            if (ok && isResulted) showSavedAnalysis(area, r, isResulted); // saved after the race: offer the review
+            if (ok) showSavedAnalysis(area, r, isResulted); // back to the tabs, with the review when the race has run
         });
-        box.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r));
     }
 
-    // The user's saved analysis is always shown, whatever the race status, in place of the
+    // --- The kinds of analysis a race can have, one tab each (server: RaceAnalysisModel::VARIANTS) ---
+    const VARIANTS  = { odds: 'With odds', no_odds: 'Without odds', merger: 'Merger' };
+    const variantOf = a => a.baseline === 'ai' ? 'no_odds' : a.baseline === 'merger' ? 'merger' : 'odds';
+    const openTab   = {}; // race id → the tab last opened
+
+    function renderSaved(box, area, r, isResulted, saved) {
+        const tab = VARIANTS[openTab[r.id]] ? openTab[r.id] : Object.keys(VARIANTS).find(v => saved[v]);
+        const d   = saved[tab];
+        box.innerHTML = `
+            <div class="rc-tabs ai-tabs" role="tablist" aria-label="Analyses of this race">${Object.entries(VARIANTS).map(([v, label]) => `
+                <button type="button" role="tab" id="aiTab-${v}" aria-controls="aiTabPanel" aria-selected="${v === tab}" data-ai-tab="${v}"${saved[v] ? '' : ' class="ai-tab-empty"'}>${label}
+                    ${saved[v]?.analysis.picks[0] ? `<span class="n" title="Its pick 1">#${esc(saved[v].analysis.picks[0].number)}</span>` : ''}</button>`).join('')}
+            </div>
+            <div id="aiTabPanel" role="tabpanel" aria-labelledby="aiTab-${tab}">${d ? aiResult(d, isResulted, true, staleMerger(saved, d)) : missingHtml(tab, saved, r, isResulted)}</div>`;
+
+        box.querySelectorAll('[data-ai-tab]').forEach(b => b.addEventListener('click', () => {
+            openTab[r.id] = b.dataset.aiTab;
+            renderSaved(box, area, r, isResulted, saved);
+            box.querySelector(`[data-ai-tab="${b.dataset.aiTab}"]`).focus();
+        }));
+        box.querySelector('[data-ai-add]')?.addEventListener('click', () => runAnalysis(area, r, isResulted, false, tab === 'no_odds' && hasMarket(r)));
+        box.querySelectorAll('[data-ai-merge]').forEach(b => b.addEventListener('click', () => runMerge(area, r, isResulted)));
+        box.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r, d, tab));
+        wirePanel(box, area, r, isResulted);
+    }
+
+    // One of the two was made again after they were merged
+    const staleMerger = (saved, d) => Object.entries(d.analysis.merged || {}).some(([v, from]) => saved[v] && saved[v].generatedAt !== from.generatedAt);
+
+    // The tab of an analysis that has not been made: why, and the button that makes it
+    function missingHtml(tab, saved, r, isResulted) {
+        const panel  = (text, button = '') => `<div class="ai-panel"><div class="ai-review-cta ai-add-cta"><p>${text}</p>${button}</div></div>`;
+        const button = (attr, label) => `<button type="button" class="btn-gold btn-inline" ${attr}>${AI_ICON} ${label}</button>`;
+        if (tab === 'merger') {
+            const missing = ['odds', 'no_odds'].filter(v => !saved[v]).map(v => VARIANTS[v].toLowerCase());
+            if (missing.length) return panel(`The merger combines the analysis with odds and the one without into a third prediction. Still missing: the one ${missing.join(' and the one ')}.`);
+            if (MERGE_REASON) return panel(esc(MERGE_REASON));
+            return panel(`Both analyses are saved. Merge them: every runner starts on the average of its two win chances, and the AI settles where they differ.${isResulted ? ' The AI is not shown the result.' : ''}`,
+                button('data-ai-merge', 'Merge the two analyses'));
+        }
+        const kind = VARIANTS[tab].toLowerCase();
+        if (isResulted) return panel(`No analysis ${kind} was saved before this race ran.`);
+        if (AI_REASON) return panel(esc(AI_REASON));
+        if (tab === 'odds' && !hasMarket(r)) return panel('This race has no odds yet. Once they are up you can add an analysis with odds here; the one without is kept.');
+        return panel(`No analysis ${kind} yet. Add one: the analysis you have is kept, and the two can then be merged.`, button('data-ai-add', `Analyse ${kind}`));
+    }
+
+    // The user's saved analyses are always shown, whatever the race status, in place of the
     // AI analysis button. The button (rendered hidden) comes back only when nothing is saved.
     async function showSavedAnalysis(area, r, isResulted) {
         const box = area.querySelector('#aiArea');
@@ -414,8 +481,7 @@
             if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
             if (!document.body.contains(box)) return;
             if (!data.saved) return reveal();
-            box.innerHTML = aiResult(data.saved, isResulted, true);
-            wirePanel(box, area, r, isResulted);
+            renderSaved(box, area, r, isResulted, data.saved);
             area.querySelector('#aiBtn')?.remove();
             area.querySelector('#aiReason')?.remove();
             if (!isResulted) watchScratchings(box, r, data.saved);
@@ -429,8 +495,11 @@
     const WATCH_MS = 60000; // the server keeps the feed for a minute too
     let watchTimer = 0;
 
-    const pendingChanges = d => (d?.analysis?.scratchings || []).filter(c => !c.included);
-    const pendingKey = d => pendingChanges(d).map(c => `${c.number}:${c.change}`).sort().join(',');
+    // Over every analysis of the race, each change once
+    const pendingChanges = saved => Object.values(Object.fromEntries(Object.values(saved).flatMap(d => d.analysis.scratchings || [])
+        .filter(c => !c.included).map(c => [`${c.number}:${c.change}`, c])));
+    const pendingKey = saved => Object.keys(saved).map(v => v + '=' + (saved[v].analysis.scratchings || []).filter(c => !c.included).map(c => `${c.number}:${c.change}`).sort().join(',')).join(';');
+    const madeAt = saved => Object.keys(saved).map(v => v + '=' + saved[v].generatedAt).join(';');
     const changeText = c => `#${c.number} ${c.name} ${c.change === 'reinstated' ? 'is back in the race' : 'was scratched'}`;
 
     // While the race is open on screen, ask every minute whether a runner was scratched since the analysis;
@@ -448,7 +517,7 @@
                 });
                 const data = await res.json();
                 if (!res.ok || !data.saved || timer !== watchTimer || !document.body.contains(box) || box.querySelector('.ai-loading')) return;
-                const rerun = data.saved.generatedAt !== shown.generatedAt; // re-run in another tab or device
+                const rerun = madeAt(data.saved) !== madeAt(shown); // made or re-run in another tab or device
                 if (!rerun && pendingKey(data.saved) === pendingKey(shown)) return;
                 clearInterval(timer);
                 if (rerun) return r.reload?.();
@@ -473,7 +542,7 @@
         const done = log.filter(c => c.included);
         return (late.length ? `<div class="ai-changes ai-changes-late" role="status"><h4>⚠ The field changed after this analysis</h4>${items(late)}
                 <p>${isResulted ? 'The tips below were made without knowing this. The review takes it into account.'
-                    : `The tips below do not take this into account.${AI_REASON ? '' : ' Re-run the analysis to update them.'}`}</p></div>` : '')
+                    : `The tips below do not take this into account.${AI_REASON ? '' : ' Re-run it to update them.'}`}</p></div>` : '')
             + (done.length ? `<div class="ai-changes"><h4>Re-run after changes to the field</h4>${items(done)}
                 <p>The tips below take this into account. Roles are from the earlier analysis.</p></div>` : '');
     }
@@ -501,14 +570,16 @@
     }
 
     // savedView: the user's saved analysis (Saved badge, full date). On a race that has run it is
-    // read-only: no Save / Re-run.
-    function aiResult(d, isResulted, savedView = false) {
+    // read-only: no Save / Re-run. stale: a merger made before one of its two analyses was re-run.
+    function aiResult(d, isResulted, savedView = false, stale = false) {
         const actions = !(savedView && isResulted);
+        const merger = d.analysis.baseline === 'merger';
         const a = d.analysis;
         const runner = x => `<b>#${esc(x.number)} ${esc(x.name)}</b>`;
         const noOdds = a.baseline === 'ai'; // server: RaceAnalysisService::madeWithoutOdds
         // Market baseline: the odds-implied chance and the AI's adjustment to it (analyses made before it have neither)
-        const marketNote = x => x.market_pct != null
+        const marketNote = x => x.sources ? ` <span class="muted-cell">(with odds ${esc(x.sources.odds ?? '—')}%, without ${esc(x.sources.no_odds ?? '—')}%${x.adjust ? `, AI ${x.adjust > 0 ? '+' : ''}${esc(x.adjust)}` : ''})</span>`
+            : x.market_pct != null
             ? ` <span class="muted-cell">(market ${esc(x.market_pct)}%${x.adjust ? `, AI ${x.adjust > 0 ? '+' : ''}${esc(x.adjust)}` : ''})</span>` : '';
         // Guidelines (G…), past-race case notes (C…) and winner profiles (P) the analysis cited; older analyses have none
         const refs = Object.fromEntries((a.references || []).map(r => [r.ref, r]));
@@ -564,16 +635,19 @@
         return `
             <div class="ai-panel">
                 <div class="ai-head">
-                    <h3>${AI_ICON} AI analysis &amp; tips</h3>
+                    <h3>${AI_ICON} ${merger ? 'Merger &amp; tips' : 'AI analysis &amp; tips'}</h3>
                     <span class="muted-cell">${savedView ? '<span class="badge ai-saved-badge">Saved</span> ' : ''}${noOdds ? `<span class="badge rc-b-noodds" title="${a.odds_withheld ? 'Analysed without odds by choice' : 'This race had no odds when it was analysed'}">No odds</span> ` : ''}${d.review ? '<span class="badge ai-reviewed-badge" title="A post-race review of this analysis is available below">✓ Reviewed</span> ' : ''}${esc(d.model)} · ${when}${d.cached ? ' · cached result' : ''}</span>
                     ${actions ? `<span class="ai-actions">
                         <button type="button" class="btn-gold btn-inline ai-save" data-ai-save
                             ${d.saved ? 'disabled title="This analysis is saved">✓ Saved' : 'title="Keep this analysis">Save'}</button>
-                        ${AI_REASON ? '' : '<button type="button" class="btn-ghost ai-rerun" data-ai-rerun>Re-run</button>'}
+                        ${merger ? (MERGE_REASON ? '' : '<button type="button" class="btn-ghost ai-rerun" data-ai-merge>Merge again</button>')
+                            : AI_REASON ? '' : '<button type="button" class="btn-ghost ai-rerun" data-ai-rerun>Re-run</button>'}
                     </span>` : ''}
                 </div>
                 ${isResulted ? `<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result above.${savedView ? '' : ' Save the analysis to get an AI review of it against the result.'}</p>` : ''}
-                ${noOdds ? `<p class="ai-note"><b>${a.odds_withheld ? 'Analysed without odds, by choice.' : 'Analysed with no odds.'}</b> These tips are the AI's own estimate from the form, without the market to start from, and are usually less reliable.${actions && !AI_REASON && !a.odds_withheld ? ' Re-running it once prices are up replaces this analysis.' : ''}</p>` : ''}
+                ${noOdds ? `<p class="ai-note"><b>${a.odds_withheld ? 'Analysed without odds, by choice.' : 'Analysed with no odds.'}</b> These tips are the AI's own estimate from the form, without the market to start from, and are usually less reliable.${actions && !AI_REASON && !a.odds_withheld ? ' Once prices are up, add one with odds: this one is kept.' : ''}</p>` : ''}
+                ${merger ? `<p class="ai-note"><b>Made from both analyses.</b> Their first picks: ${esc(a.merged?.odds?.pick1 || '—')} with odds, ${esc(a.merged?.no_odds?.pick1 || '—')} without.
+                    Each chance starts on the average of the two, then the AI adjusts it.${stale ? ` <b>One of them was re-run since${actions ? ': merge again to include it' : ''}.</b>` : ''}</p>` : ''}
                 ${scratchingsHtml(a, isResulted)}
                 ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
                 <ol class="ai-picks">${picks}</ol>
@@ -755,14 +829,16 @@ ${profilesHtml(rv)}
             </div>`;
     }
 
-    async function runReview(btn, box, r) {
+    // d: the analysis reviewed, kept up to date for when its tab is opened again
+    async function runReview(btn, box, r, d, variant) {
         const slot = box.querySelector('.ai-review-slot');
         Puntino.busy(btn, true);
         try {
-            const data = await postJson(REVIEW_URL, { source: SOURCE, race: r.id });
+            const data = await postJson(REVIEW_URL, { source: SOURCE, race: r.id, variant });
+            d.review = data.review;
             if (!document.body.contains(slot)) return;
             slot.innerHTML = reviewHtml(data.review);
-            slot.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r));
+            slot.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r, d, variant));
             const meta = box.querySelector('.ai-head .muted-cell');
             if (meta && !meta.querySelector('.ai-reviewed-badge')) {
                 meta.insertAdjacentHTML('afterbegin', '<span class="badge ai-reviewed-badge" title="A post-race review of this analysis is available below">✓ Reviewed</span> ');

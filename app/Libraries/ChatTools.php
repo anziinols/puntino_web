@@ -228,7 +228,7 @@ class ChatTools
             ];
         }
 
-        $saved = $this->analyses->findFor($this->userId, 'ladbrokes', $id);
+        $saved = $this->analyses->findFor($this->userId, 'ladbrokes', $id, 'odds');
         $out['saved_analysis_id'] = $saved['id'] ?? null;
 
         return $out;

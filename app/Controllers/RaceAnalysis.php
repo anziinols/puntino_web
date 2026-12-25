@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Libraries\HitRule;
 use App\Libraries\RacingFeeds;
 use App\Libraries\RaceAnalysisService;
+use App\Libraries\RaceMergerService;
 use App\Libraries\RaceReviewService;
 use App\Libraries\ReviewTriggerService;
 use App\Models\AuditLogModel;
@@ -51,7 +52,7 @@ class RaceAnalysis extends BaseController
                 . (! empty($result['analysis']['odds_withheld']) ? ', odds left out by choice' : '') . '.', $race);
         }
 
-        $saved = (new RaceAnalysisModel())->findFor((string) session()->get('user_id'), $source, $race);
+        $saved = (new RaceAnalysisModel())->findFor((string) session()->get('user_id'), $source, $race, RaceAnalysisModel::variantOf($result['analysis']));
         $result['saved'] = $saved !== null && strtotime($saved['generated_at']) === strtotime($result['generatedAt']);
 
         return $this->reply(200, $result);
@@ -59,8 +60,8 @@ class RaceAnalysis extends BaseController
 
     /**
      * GET racing/ai-analysis/saved?source=&race=
-     * The signed-in user's saved analysis for a race, whatever the race status, in the shape create()
-     * returns, or null. Runners scratched since it was made are recorded in it first (analysis.scratchings); the
+     * The signed-in user's saved analyses of a race by variant (odds, no_odds, merger), whatever the race status, each in
+     * the shape create() returns, or null when there are none. Runners scratched since it was made are recorded in it first (analysis.scratchings); the
      * form guide asks again every minute to warn about new ones.
      */
     public function show()
@@ -75,21 +76,20 @@ class RaceAnalysis extends BaseController
         $userId = (string) session()->get('user_id');
         session()->close(); // the feed may be slow: keep the rest of the page responsive
 
-        $model    = new RaceAnalysisModel();
-        $row      = $model->findFor($userId, $source, $race);
-        $analysis = $row === null ? null : json_decode($row['analysis'], true);
+        $model = new RaceAnalysisModel();
+        $rows  = $model->allFor($userId, $source, $race);
+        $live  = null;
 
-        if ($row !== null) {
+        if ($rows !== []) {
             try {
-                $live     = (new RacingFeeds())->ladbrokesRace($race)['race'];
-                $analysis = $live['runners'] !== [] ? $model->recordFieldChanges($row, $live) : $analysis;
-            } catch (Throwable $e) { // the saved analysis is still shown, just not checked for scratchings
+                $live = (new RacingFeeds())->ladbrokesRace($race)['race'];
+            } catch (Throwable $e) { // the saved analyses are still shown, just not checked for scratchings
                 log_message('warning', 'Scratchings not checked for {race}: {msg}', ['race' => $race, 'msg' => $e->getMessage()]);
             }
         }
 
-        return $this->reply(200, ['saved' => $row === null ? null : [
-            'analysis'    => $analysis,
+        $saved = array_map(static fn (array $row) => [
+            'analysis'    => empty($live['runners']) ? json_decode($row['analysis'], true) : $model->recordFieldChanges($row, $live),
             'model'       => $row['model'],
             'race'        => (string) $row['race_title'],
             'generatedAt' => date('c', strtotime($row['generated_at'])),
@@ -98,17 +98,59 @@ class RaceAnalysis extends BaseController
             'saved'       => true,
             'review'      => $row['reviewed_at'] === null ? null : [
                 // reviews written before the picks-in-the-top-N rule are shown re-scored by it
-                'review'     => \App\Libraries\HitRule::rescore(json_decode((string) $row['review'], true) ?: [], json_decode($row['analysis'], true) ?: [],
+                'review'     => HitRule::rescore(json_decode((string) $row['review'], true) ?: [], json_decode($row['analysis'], true) ?: [],
                     json_decode((string) $row['outcome'], true) ?: null),
                 'model'      => (string) $row['review_model'],
                 'reviewedAt' => date('c', strtotime($row['reviewed_at'])),
             ],
-        ]]);
+        ], $rows);
+
+        return $this->reply(200, ['saved' => $saved === [] ? null : $saved]);
     }
 
     /**
-     * POST racing/ai-analysis/review  (JSON: source, race)
-     * AI review of the user's saved analysis against the race result; saved on the analysis row.
+     * POST racing/ai-analysis/merge  (JSON: source, race)
+     * Merges the user's two saved analyses of a race, with and without odds, into a third (RaceMergerService), and saves it.
+     */
+    public function merge()
+    {
+        if ($this->throttled('ai-analysis', 5)) {
+            return $this->reply(429, ['error' => 'Too many analyses in a minute. Wait a moment and try again.']);
+        }
+
+        $userId = (string) session()->get('user_id');
+        session()->close(); // the model can take a while: keep the rest of the page responsive
+
+        $in     = $this->request->getJSON(true) ?? [];
+        $source = (string) ($in['source'] ?? '');
+        $race   = (string) ($in['race'] ?? '');
+        $audit  = new AuditLogModel();
+
+        if ($source !== 'ladbrokes' || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $race)) {
+            return $this->reply(422, ['error' => 'Unknown race.']);
+        }
+
+        try {
+            $result = (new RaceMergerService())->merge($userId, $source, $race);
+        } catch (InvalidArgumentException $e) {
+            return $this->reply(422, ['error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            $message = $e instanceof RuntimeException ? $e->getMessage() : 'The merger failed. Details are in the application log.';
+            log_message('error', 'AI race merger failed: {msg}', ['msg' => $e->getMessage()]);
+            $audit->record('ai_analysis', false, "Merger failed ({$source} {$race}): {$message}", $race);
+
+            return $this->reply(502, ['error' => $message]);
+        }
+
+        $audit->record('ai_analysis', true, "Merger of both analyses: {$result['race']} · {$result['model']}, {$result['tokens']} tokens"
+            . ($result['cost'] !== null ? ', $' . $result['cost'] : '') . '.', $race);
+
+        return $this->reply(200, ['saved' => true]);
+    }
+
+    /**
+     * POST racing/ai-analysis/review  (JSON: source, race, variant)
+     * AI review of one of the user's saved analyses against the race result; saved on the analysis row.
      */
     public function review()
     {
@@ -122,10 +164,11 @@ class RaceAnalysis extends BaseController
         $in     = $this->request->getJSON(true) ?? [];
         $source = (string) ($in['source'] ?? '');
         $race   = (string) ($in['race'] ?? '');
-        $audit  = new AuditLogModel();
+        $variant = isset(RaceAnalysisModel::VARIANTS[$in['variant'] ?? '']) ? $in['variant'] : 'odds';
+        $audit   = new AuditLogModel();
 
         try {
-            $result = (new RaceReviewService())->review($userId, $source, $race);
+            $result = (new RaceReviewService())->review($userId, $source, $race, $variant);
         } catch (InvalidArgumentException $e) {
             return $this->reply(422, ['error' => $e->getMessage()]);
         } catch (Throwable $e) {
@@ -140,7 +183,8 @@ class RaceAnalysis extends BaseController
             . " · {$result['model']}, {$result['tokens']} tokens" . ($result['cost'] !== null ? ', $' . $result['cost'] : '') . '.', $race);
 
         // Decision model: sort the recommendations; if the same kind keeps recurring, start the background learning run
-        $trigger = (new ReviewTriggerService())->afterReview($result['id'], $result['review']);
+        // Not for a merger: the guidelines are learnt from the analyses it was made of (RaceAnalysisModel::reviewed)
+        $trigger = $variant === 'merger' ? null : (new ReviewTriggerService())->afterReview($result['id'], $result['review']);
         if ($trigger !== null) {
             $result['review']['themes'] = $trigger['themes'];
             if ($trigger['started']) {
@@ -179,8 +223,8 @@ class RaceAnalysis extends BaseController
             'ids'      => array_map('strval', array_keys($races)),
             'reviewed' => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['reviewed']))), // races whose analysis has a post-race review
             'settled'  => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['settled']))),  // races whose result is stored
-            'no_odds'  => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['noOdds']))),   // races analysed without odds
-            // race id => did the analysis hit, which of its picks won (0 = none), and the exotic bets the picks would have won
+            'no_odds'  => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['noOdds']))),   // races analysed only without odds
+            // race id => did the analysis hit (the one with odds when there are more), which of its picks won (0 = none), and the exotic bets the picks would have won
             'scores'   => (object) array_map(
                 static fn ($r) => ['hit' => $r['score']['hit'], 'pick' => $r['score']['winnerPick'], 'missed' => $r['score']['missed'],
                     'label' => HitRule::label($r['score']['hit'], $r['score']['missed']),
@@ -188,12 +232,18 @@ class RaceAnalysis extends BaseController
                     'bets' => HitRule::bets($r['score']['exotics'])],
                 array_filter($races, static fn ($r) => $r['score'] !== null),
             ),
+            // The same for each analysis of a race that has more than one: race id => [kind, hit, label]
+            'compare'  => (object) array_map(
+                static fn ($r) => array_map(static fn ($k, $s) => ['kind' => RaceAnalysisModel::VARIANTS[$k], 'hit' => $s['hit'], 'label' => HitRule::label($s['hit'], $s['missed'])],
+                    array_keys(array_filter($r['scores'])), array_filter($r['scores'])),
+                array_filter($races, static fn ($r) => count(array_filter($r['scores'])) > 1),
+            ),
         ]);
     }
 
     /**
      * POST racing/ai-analysis/save  (JSON: source, race, date, without_odds)
-     * Keeps the analysis currently shown for the race in race_analyses, replacing an earlier save.
+     * Keeps the analysis currently shown for the race in race_analyses, replacing an earlier save of the same variant.
      * The analysis is read from the server-side cache, never from the request body.
      */
     public function save()

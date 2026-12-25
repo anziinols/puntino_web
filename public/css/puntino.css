@@ -1493,6 +1493,16 @@ textarea.sys-input { resize: vertical; }
     border: 1px solid rgba(233, 185, 73, .35);
 }
 /* Pop-up: analyse with or without the odds (form_guide.js askOdds) */
+.ai-tabs { margin: 18px 0 0; max-width: 100%; }
+.ai-tabs + div > .ai-panel { margin-top: 10px; }
+.ai-tabs .ai-tab-empty { opacity: .65; }
+.ai-add-cta { margin-top: 0; }
+#compare { scroll-margin-top: 84px; }
+.rc-b-merger { background: rgba(233, 185, 73, .18); color: var(--gold-light); margin-left: .35rem; cursor: help; }
+@media (max-width: 560px) {
+    .ai-tabs { display: flex; }
+    .ai-tabs button { flex: 1; justify-content: center; padding: 9px 6px; font-size: .85rem; gap: 5px; }
+}
 .ai-odds-dialog { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 0; border: 1px solid rgba(233, 185, 73, .45); border-radius: var(--radius); background: var(--green-deep); color: var(--text); }
 .ai-odds-dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .ai-odds-dialog form { display: grid; gap: 12px; padding: 22px; }
