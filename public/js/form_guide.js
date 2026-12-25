@@ -106,8 +106,8 @@
             Object.entries(groups).map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.join('')}</optgroup>`).join('');
         meetingSel.disabled = meetings.length === 0;
 
-        if (wanted?.meeting) {
-            const idx = meetings.findIndex(m => m.key === wanted.meeting);
+        if (wanted?.meeting || wanted?.race) { // a notification link has only the race
+            const idx = meetings.findIndex(m => wanted.meeting ? m.key === wanted.meeting : (m.races || []).some(x => x.id === wanted.race));
             if (idx >= 0) { meetingSel.value = String(idx); showFeedMeeting(meetings[idx], wanted.race); return; }
         }
         setUrl();
@@ -484,6 +484,7 @@
             await postJson(SAVE_URL, race);
             Puntino.busy(btn, false);
             markSaved(btn);
+            Puntino.bell?.refresh(); // a re-run deals with an "odds are in" notification
             return true;
         } catch (err) {
             console.error('[Form guide AI Error]', err);
