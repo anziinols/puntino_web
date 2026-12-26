@@ -15,8 +15,8 @@ $rangeNote      = static fn (array $range, int $n) => 'Read ' . $n . ' review' .
     . ($range['from'] ? 'written from ' . $localTime($range['from']) : 'from any time') . ' to ' . $localTime($range['to']) . ($range['market_only'] ? ', market-baseline analyses only' : '') . '.'
     . ($range['first'] ? ' Reviews found: ' . $localTime($range['first']) . ' – ' . $localTime($range['last']) . '.' : '')
     . (! empty($range['capped']) ? ' More reviews matched than the ' . (int) $config->insightsMaxReviews . ' read; the oldest were left out.' : '');
-$runForm        = static fn (string $action, string $button, string $busy, string $title, ?string $model) => view('admin_guidelines_run_form', [
-    'action' => $action, 'button' => $button, 'busy' => $busy, 'ready' => $reviewCount && $model, 'default' => $utcIso($defaultFrom), 'max' => $config->insightsMaxReviews,
+$runForm        = static fn (string $action, string $button, string $busy, string $title, ?string $model, ?int $max = null) => view('admin_guidelines_run_form', [
+    'action' => $action, 'button' => $button, 'busy' => $busy, 'ready' => $reviewCount && $model, 'default' => $utcIso($defaultFrom), 'max' => $max ?? $config->insightsMaxReviews,
     'title'  => ! $reviewCount ? 'No reviews yet' : ($model ? $title : 'Choose a model first'),
 ], ['saveData' => false]);
 $statusBadge    = static fn (string $status) => '<span class="badge ' . Updater::STATUSES[$status][1] . '" title="' . esc(Updater::STATUSES[$status][2], 'attr') . '">' . Updater::STATUSES[$status][0] . '</span>';
@@ -206,7 +206,7 @@ $versionTable   = static fn (array $lineage) => view('admin_guidelines_versions'
             Reads the reviews and reports how the tips are doing, with suggested updates and fixes to the system for you to decide on. It never changes the guidelines.
             Model: <span class="mono"><?= esc($reportModel ?? 'not set') ?></span> · <a href="<?= site_url('admin/ai/features/' . \App\Libraries\ReviewAnalysisService::FEATURE) ?>" class="link">settings and prompt</a>
         </p>
-        <?= $runForm('admin/guidelines/analyse', 'Analyse reviews', 'Analysing reviews…', 'Read the chosen reviews and suggest system improvements', $reportModel) ?>
+        <?= $runForm('admin/guidelines/analyse', 'Analyse reviews', 'Analysing reviews…', 'Read the chosen reviews and suggest system improvements', $reportModel, 0) ?>
 
         <?php if ($saved = $report): ?>
             <?php $report = $saved['reportData']; ?>
@@ -422,7 +422,7 @@ $versionTable   = static fn (array $lineage) => view('admin_guidelines_versions'
             <p class="note">
                 "Update guidelines" sends your prompt, your additional context, the current guidelines and the post-race reviews you choose (all users; written from the
                 date and time you pick, up to the newest <?= (int) $config->insightsMaxReviews ?>) to the model, with performance stats the system measures.
-                It returns changes to the guidelines, nothing else. "Analyse reviews" is a separate AI feature with its own model and prompt.
+                It returns changes to the guidelines, nothing else. "Analyse reviews" is a separate AI feature with its own model and prompt; it reads every review from the time you pick, in parts.
                 Each guideline is assessed first. Proven ones (cited in <?= (int) $config->insightsTrackMin ?> or more races, helping more than hurting and hitting at least as
                 often as usual) are locked, and ones with too few races to judge are left alone. Only a failing one can be changed, when a review shows where it hurt.
                 A new version is saved only when something changes. At most <?= (int) $config->insightsMaxNew ?> are added per update (up to <?= (int) $config->insightsMaxGuidelines ?> in all), and past guidelines
@@ -436,6 +436,7 @@ $versionTable   = static fn (array $lineage) => view('admin_guidelines_versions'
 
     <?= $this->include('admin_ai_settings_cards') ?>
 </section>
+<script src="<?= asset_url('public/js/guidelines.js') ?>"></script>
 <?php if ($draft): ?>
     <script>setTimeout(() => document.getElementById('<?= $guidelineDraft ? 'edit-guidelines' : 'prompt' ?>')?.scrollIntoView()); // after app.js scrolls the swapped page to the top</script>
 <?php endif; ?>

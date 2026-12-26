@@ -327,6 +327,32 @@ class RaceAnalysisModel extends Model
             ->findAll($limit);
     }
 
+    /**
+     * Ids of every review reviewed() would match, without its limit, newest review first.
+     *
+     * @return list<string>
+     */
+    public function reviewedIds(?string $from = null, bool $marketOnly = false): array
+    {
+        return array_column($this->reviewedQuery($from, $marketOnly)->select('id')->orderBy('reviewed_at', 'DESC')->orderBy('id', 'DESC')->findAll(), 'id');
+    }
+
+    /**
+     * reviewed() for a list of ids, in the same order; ones deleted since are left out.
+     *
+     * @param list<string> $ids
+     */
+    public function reviewedByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return $this->reviewedQuery(null, false)
+            ->select('id, race_title, discipline, race_date, model, guideline_id, case_ids, analysis, review, pre_race, outcome, reviewed_at')
+            ->whereIn('id', $ids)->orderBy('reviewed_at', 'DESC')->orderBy('id', 'DESC')->findAll();
+    }
+
     /** How many reviews reviewed() would read (before its limit). */
     public function countReviewed(?string $from = null, bool $marketOnly = false): int
     {

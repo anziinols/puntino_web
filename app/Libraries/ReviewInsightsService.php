@@ -109,7 +109,7 @@ class ReviewInsightsService
 
     /**
      * The post-race reviews to work from, what the system measured over them, and all of it as message parts for the AI
-     * (used by the guideline update and by ReviewAnalysisService). In the parts the reviews are named R1, R2… in order.
+     * (used by the guideline update; ReviewAnalysisService reads every review, in parts). In the parts the reviews are named R1, R2… in order.
      *
      * @param string|null $from       only reviews written from this time on (UTC, Y-m-d H:i:s); null = all
      * @param bool        $marketOnly only reviews of analyses made on the market baseline
@@ -122,11 +122,23 @@ class ReviewInsightsService
         $reviews = $this->analyses->reviewed($max, $from, $marketOnly);
 
         if ($reviews === []) {
-            throw new InvalidArgumentException($from !== null || $marketOnly
-                ? 'No post-race reviews match that choice. Pick an earlier start time' . ($marketOnly ? ' or include older analyses.' : '.')
-                : 'There are no post-race reviews yet. Review some analyses on the form guide first.');
+            throw new InvalidArgumentException(self::nothingFound($from, $marketOnly));
         }
 
+        $data = $this->measured($reviews, $from, $marketOnly, count($reviews) >= $max);
+
+        $data['parts'][] = $this->reviewsPart($reviews);
+
+        return $data;
+    }
+
+    /**
+     * What the system measured over these reviews, without the reviews themselves in the parts.
+     *
+     * @return array{reviews: list<array>, range: array, stats: array, errors: array, versions: array, parts: list<array>}
+     */
+    public function measured(array $reviews, ?string $from, bool $marketOnly, bool $capped = false): array
+    {
         // What was read, kept with the result: the range asked for and the reviews actually found
         $times = array_column($reviews, 'reviewed_at');
         $range = [
@@ -135,7 +147,7 @@ class ReviewInsightsService
             'market_only' => $marketOnly,
             'first'       => min($times),
             'last'        => max($times),
-            'capped'      => count($reviews) >= $max,
+            'capped'      => $capped,
         ];
 
         $stats    = $this->stats($reviews);
@@ -149,9 +161,37 @@ class ReviewInsightsService
                 . 'Per tag: reviews showing it, by direction and by race type (T thoroughbred, H harness, G greyhound):' . "\n" . $this->json($errors)],
             ['type' => 'text', 'text' => 'Accuracy by guideline version (exact): the guidelines attached when each analysis was made; "none" = no guidelines. '
                 . "Lower error_score is better; error_vs_market_pct above 0 means better than the market alone:\n" . $this->json($versions)],
-            ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the tips, where they finished, and the market at analysis time when it was recorded:\n"
-                . $this->json(array_map(fn ($r, $i) => ['id' => 'R' . ($i + 1)] + $this->compact($r), $reviews, array_keys($reviews)))],
         ]];
+    }
+
+    /** The reviews as one message part for the AI, named R1, R2… in order. */
+    public function reviewsPart(array $reviews): array
+    {
+        return ['type' => 'text', 'text' => 'Post-race reviews, newest first (' . count($reviews) . "). Each has the tips, where they finished, and the market at analysis time when it was recorded:\n"
+            . $this->json(array_map(fn ($r, $i) => ['id' => 'R' . ($i + 1)] + $this->compact($r), $reviews, array_keys($reviews)))];
+    }
+
+    /**
+     * Ids of every review that matches, newest first.
+     *
+     * @return list<string>
+     */
+    public function matchingIds(?string $from, bool $marketOnly): array
+    {
+        return $this->analyses->reviewedIds($from, $marketOnly) ?: throw new InvalidArgumentException(self::nothingFound($from, $marketOnly));
+    }
+
+    /** @param list<string> $ids */
+    public function reviewsById(array $ids): array
+    {
+        return $this->analyses->reviewedByIds($ids);
+    }
+
+    private static function nothingFound(?string $from, bool $marketOnly): string
+    {
+        return $from !== null || $marketOnly
+            ? 'No post-race reviews match that choice. Pick an earlier start time' . ($marketOnly ? ' or include older analyses.' : '.')
+            : 'There are no post-race reviews yet. Review some analyses on the form guide first.';
     }
 
     /**

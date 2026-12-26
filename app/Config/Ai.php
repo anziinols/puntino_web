@@ -231,6 +231,9 @@ class Ai extends BaseConfig
     /** Most characters of the page's visible text sent with a question. */
     public int $chatPageChars = 15000;
 
+    /** Reviews the review analysis reads per AI call: it reads every matching review, in parts (ReviewAnalysisService). */
+    public int $reviewAnalysisBatch = 60;
+
     /** Most recent reviews sent when learning guidelines; older ones are left out. */
     public int $insightsMaxReviews = 80;
 

@@ -117,32 +117,76 @@ class Guidelines extends BaseController
             . GuidelineUpdater::describe($saved['reportData']['changes'] ?? []) . '. ' . count($saved['list']) . ' in use.');
     }
 
-    /** POST admin/guidelines/analyse — the AI reports on the chosen reviews and suggests system fixes. Changes no guidelines. */
+    /**
+     * The review analysis, step by step (JSON, public/js/guidelines.js), so every review can be read however many there are:
+     * POST admin/guidelines/analyse         which reviews: {run, reviews, batches}
+     * POST admin/guidelines/analyse/batch   the AI reads part "index" of the run
+     * POST admin/guidelines/analyse/finish  the report over all parts: {redirect}. Changes no guidelines.
+     */
     public function analyse()
     {
         if ($this->throttled('ai-insights', 3)) {
-            return $this->back('error', 'Too many attempts. Wait a minute and try again.');
+            return $this->json(429, ['error' => 'Too many attempts. Wait a minute and try again.']);
         }
 
+        return $this->step(fn (ReviewAnalysisService $service, string $user) => $service->start($user, $this->reviewsFrom(), (bool) $this->request->getPost('market_only')));
+    }
+
+    public function analyseBatch()
+    {
+        if ($this->throttled('ai-insights-batch', 60)) {
+            return $this->json(429, ['error' => 'Too many attempts. Wait a minute and try again.']);
+        }
+
+        $run   = (string) $this->request->getPost('run');
+        $index = (int) $this->request->getPost('index');
+
+        return $this->step(static function (ReviewAnalysisService $service, string $user) use ($run, $index) {
+            session()->close(); // parts are read side by side: do not hold the session lock
+            $service->batch($user, $run, $index);
+
+            return ['done' => $index];
+        });
+    }
+
+    public function analyseFinish()
+    {
+        if ($this->throttled('ai-insights-batch', 60)) {
+            return $this->json(429, ['error' => 'Too many attempts. Wait a minute and try again.']);
+        }
+
+        return $this->step(function (ReviewAnalysisService $service, string $user) {
+            $saved = $service->finish($user, (string) $this->request->getPost('run'));
+            $n     = count($saved['reportData']['improvements'] ?? []);
+            $this->audit->record('ai_insights', true, "Review analysis made from {$saved['review_count']} reviews: {$n} suggested improvements"
+                . " · {$saved['model']}, {$saved['tokens']} tokens" . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.');
+            session()->setFlashdata('success', "Analysed {$saved['review_count']} reviews: "
+                . ($n === 0 ? 'no system improvements suggested.' : "{$n} suggested system improvement" . ($n === 1 ? '' : 's') . '.') . ' The guidelines were not changed.');
+
+            return ['redirect' => site_url('admin/guidelines')];
+        });
+    }
+
+    /** Runs one step of the review analysis and answers with its result or the reason it failed. */
+    private function step(callable $do)
+    {
         try {
-            $saved = (new ReviewAnalysisService())->analyse((string) session()->get('user_id'), $this->reviewsFrom(),
-                (bool) $this->request->getPost('market_only'));
+            return $this->json(200, $do(new ReviewAnalysisService(), (string) session()->get('user_id')));
         } catch (InvalidArgumentException $e) {
-            return $this->back('error', $e->getMessage());
+            return $this->json(422, ['error' => $e->getMessage()]);
         } catch (Throwable $e) {
-            $message = $e instanceof RuntimeException ? $e->getMessage() : 'The reviews could not be analysed. Details are in the application log.';
+            $message = $e instanceof RuntimeException && ! $e instanceof \CodeIgniter\Database\Exceptions\DatabaseException
+                ? $e->getMessage() : 'The reviews could not be analysed. Details are in the application log.';
             log_message('error', 'AI review analysis failed: {msg}', ['msg' => $e->getMessage()]);
             $this->audit->record('ai_insights', false, 'Review analysis failed: ' . $message);
 
-            return $this->back('error', $message);
+            return $this->json(502, ['error' => $message]);
         }
+    }
 
-        $n = count($saved['reportData']['improvements'] ?? []);
-        $this->audit->record('ai_insights', true, "Review analysis made from {$saved['review_count']} reviews: {$n} suggested improvements"
-            . " · {$saved['model']}, {$saved['tokens']} tokens" . ($saved['cost'] !== null ? ', $' . $saved['cost'] : '') . '.');
-
-        return $this->back('success', "Analysed {$saved['review_count']} reviews: " . ($n === 0 ? 'no system improvements suggested.' : "{$n} suggested system improvement" . ($n === 1 ? '' : 's') . '.')
-            . ' The guidelines were not changed.');
+    private function json(int $status, array $body)
+    {
+        return $this->response->setStatusCode($status)->setHeader('Cache-Control', 'no-store')->setJSON($body);
     }
 
     /** POST admin/guidelines — saves a hand-edited guideline list as a new version. */

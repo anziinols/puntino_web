@@ -2026,6 +2026,9 @@ button.is-busy::before {
 .fg-trait small { opacity: .75; }
 .fg-profile-cmp { grid-column: 1 / -1; margin: 0; font-size: .85rem; }
 
+.insights-progress { margin-top: 12px; }
+.insights-progress progress { width: 100%; max-width: 420px; height: 10px; accent-color: var(--gold); }
+
 /* Winner profiles page (Racing → Winner profiles) */
 .wp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 .wp-bar { display: inline-block; width: 90px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); vertical-align: middle; overflow: hidden; }
