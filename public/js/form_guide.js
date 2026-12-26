@@ -129,7 +129,7 @@
         content.innerHTML = `
             <div class="fg-meeting-head">
                 <strong>${esc(m.name)}</strong>
-                <span class="muted-cell">${esc([m.state, m.country].filter(Boolean).join(', '))}${m.track ? ' · Track ' + esc(m.track) : ''}</span>
+                <span class="muted-cell">${esc([...new Set([m.state, m.country].filter(Boolean))].join(', '))}</span>
                 ${next ? `<span class="fg-next">Next: <b>R${esc(next.number)}</b> at ${esc(timeStr(next.start))}</span>` : ''}
             </div>
             <div class="fg-races"><span class="fg-label">Races</span>${buttons || '<span class="muted-cell">No races listed</span>'}</div>
@@ -152,7 +152,7 @@
         try {
             const payload = await getJson({ source: 'lad_race', id: race.id });
             if (token !== loadToken || !document.body.contains(area)) return;
-            renderRace(area, { ...payload.race, id: race.id, profileMatch: payload.profile_match || null, reload: () => loadRace(m, race) });
+            renderRace(area, { ...payload.race, id: race.id, meetingTrack: m.track, profileMatch: payload.profile_match || null, reload: () => loadRace(m, race) });
             status.textContent = 'Form guide loaded';
         } catch (err) {
             if (token === loadToken) showError(area, err);
@@ -223,7 +223,14 @@
         // Once the race has run, list runners in finishing order (unplaced / scratched last)
         if (isResulted) runners = [...runners].sort((a, b) => (a.position || 999) - (b.position || 999) || (a.number ?? 99) - (b.number ?? 99));
 
-        const hasBarrier = runners.some(x => x.barrier != null && x.barrier !== '');
+        // Greyhounds: the number is the box, so "Bar" says it twice, unless a reserve runs from another box
+        const boxIsNumber = r.discipline === 'G' && runners.every(x => x.barrier == null || x.barrier === '' || String(x.barrier) === String(x.number));
+        const hasBarrier = !boxIsNumber && runners.some(x => x.barrier != null && x.barrier !== '');
+        // The current price has its own column: "Price moves: opened $4.8, now $6 (drifted)" keeps only the rest
+        const detailText = (d, x) => {
+            const p = /^Price moves: opened (\$[\d.]+), now \$([\d.]+)(.*)$/.exec(d);
+            return p && x.odds != null && Math.abs(Number(p[2]) - Number(x.odds)) < 0.005 ? `Price moves: opened ${p[1]}${p[3]}` : d;
+        };
         const hasOdds    = runners.some(x => x.odds != null);
         // Profile match score per runner (server: RaceProfileModel::profileScores), null with too few past races
         const pm       = r.profileMatch?.runners ? r.profileMatch : null;
@@ -233,7 +240,7 @@
             const silk = safeImg(x.silk);
             const parts = [];
             if (x.comment) parts.push(`<p class="fg-comment-runner">${esc(x.comment)}</p>`);
-            if (x.details?.length) parts.push(`<ul class="fg-details">${x.details.map(d => `<li>${esc(d)}</li>`).join('')}</ul>`);
+            if (x.details?.length) parts.push(`<ul class="fg-details">${x.details.map(d => `<li>${esc(detailText(d, x))}</li>`).join('')}</ul>`);
             if (x.recent?.length) parts.push(`<div class="table-wrap fg-recent"><table class="table">
                 <thead><tr><th>Date</th><th>Track</th><th>Race</th><th class="num">Dist</th><th class="num">Place</th></tr></thead>
                 <tbody>${x.recent.map(p => `<tr><td>${esc(p.date)}</td><td>${esc(p.track)}</td><td>${esc(p.race)}</td>
@@ -268,7 +275,7 @@
         area.innerHTML = `
             <div class="fg-race-head">
                 <div class="fg-race-title">
-                    <h2>${esc(r.title)}</h2>
+                    <h2>${esc(String(r.title || '').replace(/^R(\d+) Race \1(?:\s*-\s*|$)/, 'R$1 ').trim())}</h2>
                     <button type="button" class="btn-ai" id="aiBtn" hidden${AI_REASON ? ` disabled aria-describedby="aiReason" title="${esc(AI_REASON)}"` : ''}>${AI_ICON} AI analysis</button>
                 </div>
                 ${AI_REASON ? `<p class="ai-unavailable" id="aiReason" hidden>${esc(AI_REASON)}</p>` : ''}
@@ -276,6 +283,7 @@
                     ${r.start ? `<span class="fg-chip">${esc(timeStr(r.start))}</span>` : ''}
                     ${r.distance ? `<span class="fg-chip">${esc(r.distance)}m</span>` : ''}
                     ${r.status ? `<span class="fg-chip">${esc(r.status)}</span>` : ''}
+                    ${r.meetingTrack && !(r.info || []).some(i => i.startsWith('Track:')) ? `<span class="fg-chip">Track: ${esc(r.meetingTrack)}</span>` : ''}
                     ${(r.info || []).map(i => `<span class="fg-chip">${esc(i)}</span>`).join('')}
                 </div>
             </div>
@@ -284,7 +292,7 @@
             ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
             <p class="fg-hint">${isResulted ? 'Runners in finishing order. ' : ''}Select a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
             <div class="table-wrap"><table class="table fg-runners">
-                <thead><tr>${isResulted ? '<th class="num">Fin</th>' : ''}<th class="num">#</th><th><span class="sr-only">Silk</span></th><th>Runner</th>${hasBarrier ? '<th class="num fg-hide-m">Bar</th>' : ''}
+                <thead><tr>${isResulted ? '<th class="num">Fin</th>' : ''}<th class="num"${boxIsNumber ? ' title="Runner number and box">Box' : '>#'}</th><th><span class="sr-only">Silk</span></th><th>Runner</th>${hasBarrier ? '<th class="num fg-hide-m">Bar</th>' : ''}
                     <th class="fg-hide-m">Form</th><th class="hide-sm">Jockey</th><th class="hide-sm">Trainer</th><th class="num fg-hide-m">Wt</th>${hasOdds ? '<th class="num">Odds</th>' : ''}${pm ? '<th class="num fg-c-match" title="Profile match: how well the runner\'s type and traits match the winners of past races like this one">Match</th>' : ''}</tr></thead>
                 <tbody>${rows || `<tr><td colspan="${cols}" class="muted-cell">No runners</td></tr>`}</tbody>
             </table></div>
@@ -381,7 +389,7 @@
         }
         if (!document.body.contains(box)) return;
         box.innerHTML = aiResult(data, isResulted);
-        wirePanel(box, area, r, isResulted, withoutOdds);
+        wirePanel(box, area, r, isResulted, withoutOdds, data.analysis);
         btn?.remove();
         area.querySelector('#aiReason')?.remove();
 
@@ -391,14 +399,14 @@
     }
 
     // Re-run and Save buttons of a rendered analysis panel
-    function wirePanel(box, area, r, isResulted, withoutOdds = false) {
+    function wirePanel(box, area, r, isResulted, withoutOdds, analysis) {
         const race = { source: SOURCE, race: r.id, date: dateInput.value, without_odds: withoutOdds };
         box.querySelector('[data-ai-rerun]')?.addEventListener('click', () => startAnalysis(area, r, isResulted, true));
         box.querySelector('[data-ai-save]')?.addEventListener('click', async e => {
             const ok = await saveAnalysis(e.currentTarget, race);
             if (ok && isResulted) showSavedAnalysis(area, r, isResulted); // saved after the race: offer the review
         });
-        box.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r));
+        box.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r, analysis));
     }
 
     // The user's saved analysis is always shown, whatever the race status, in place of the
@@ -415,7 +423,7 @@
             if (!document.body.contains(box)) return;
             if (!data.saved) return reveal();
             box.innerHTML = aiResult(data.saved, isResulted, true);
-            wirePanel(box, area, r, isResulted);
+            wirePanel(box, area, r, isResulted, false, data.saved.analysis);
             area.querySelector('#aiBtn')?.remove();
             area.querySelector('#aiReason')?.remove();
             if (!isResulted) watchScratchings(box, r, data.saved);
@@ -515,12 +523,23 @@
         const refKind = { guideline: 'House guideline', case: 'Past race review', profiles: 'Winner profiles' };
         const refChips = list => (list || []).length ? `<span class="ai-refs">${list.map(id => `<span class="ai-ref ai-ref-${esc(refs[id]?.kind || 'other')}"
             title="${esc((refKind[refs[id]?.kind] || 'Reference') + (refs[id] ? ': ' + refs[id].text : ''))}">${esc(id)}</span>`).join('')}</span>` : '';
+        // What the value or roughie reason adds to another reason for the same runner
+        const extraReason = (x, p) => {
+            const said = String(p.reason || '').trim(), t = String(x.reason || '').trim();
+            return t.startsWith(said) ? t.slice(said.length).trim() : t;
+        };
         // a.measured: every point has a figure from the race data, so an empty side means that none was found
         const none = '<p class="muted-cell">Nothing measurable in the race data.</p>';
         const points = x => (x.advantages?.length || x.risks?.length) ? `<div class="ai-points">
                 ${x.advantages?.length ? `<div class="ai-pros"><h5>Advantages</h5><ul>${x.advantages.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : a.measured ? `<div class="ai-pros"><h5>Advantages</h5>${none}</div>` : ''}
                 ${x.risks?.length ? `<div class="ai-cons"><h5>Risks</h5><ul>${x.risks.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : a.measured ? `<div class="ai-cons"><h5>Risks</h5>${none}</div>` : ''}
             </div>` : '';
+        // Value or roughie that is already a pick: a tag and its reason on that pick, not a second box with the same points
+        const isPick = x => x && a.picks.some(p => String(p.number) === String(x.number));
+        const alsoAs = p => [['Value', a.value], ['Roughie', a.roughie]].filter(([, x]) => x && String(x.number) === String(p.number));
+        // The heading already has the chances: keep only who it is ahead of and behind
+        const rankWhy = p => { const t = String(p.rank_reason || '').replace(/^Ranked \w+: final win chance [\d.]+%(?: \([^)]*\))?\.\s*/, ''); return t === p.reason ? '' : t; };
+        const withPoints = (x, others) => ({ ...x, ...Object.fromEntries(['advantages', 'risks'].map(k => [k, [...new Set([x, ...others].flatMap(o => o[k] || []))]])) });
         const picks = a.picks.map((p, i) => `
             <li class="ai-pick ai-pick-${i + 1}">
                 <span class="ai-rank">${i + 1}</span>
@@ -528,26 +547,41 @@
                     <div class="ai-pick-head">${runner(p)}
                         ${p.confidence ? `<span class="badge ai-conf ai-conf-${esc(p.confidence)}">${esc(p.confidence)} confidence</span>` : ''}
                         ${p.win_chance ? `<span class="ai-chance">${esc(p.win_chance)} to win${marketNote(p)}</span>` : ''}
-                        ${refChips(p.refs)}
+                        ${alsoAs(p).map(([label]) => `<span class="badge ai-also">Also ${label.toLowerCase()}</span>`).join('')}
+                        ${refChips([...new Set([...(p.refs || []), ...alsoAs(p).flatMap(([, x]) => x.refs || [])])])}
                     </div>
-                    ${p.rank_reason ? `<p class="ai-rank-why">${esc(p.rank_reason)}</p>` : ''}
+                    ${rankWhy(p) ? `<p class="ai-rank-why">${esc(rankWhy(p))}</p>` : ''}
                     <p>${esc(p.reason)}</p>
-                    ${points(p)}
+                    ${alsoAs(p).map(([label, x]) => extraReason(x, p) ? `<p><b>${label}:</b> ${esc(extraReason(x, p))}</p>` : '').join('')}
+                    ${points(withPoints(p, alsoAs(p).map(([, x]) => x)))}
                 </div>
             </li>`).join('');
-        const special = (label, x, cls) => x ? `<div class="ai-special ${cls}"><span class="fg-label">${label}</span>${runner(x)} ${refChips(x.refs)}<p>${esc(x.reason)}</p>${points(x)}</div>` : '';
-        const references = (a.references || []).length ? `<div class="ai-list ai-references"><h4>What this analysis drew on</h4><ul>${a.references.map(r => `
+        const sameTip = a.value && a.roughie && String(a.value.number) === String(a.roughie.number);
+        const special = (label, x, cls, more = '') => x ? `<div class="ai-special ${cls}"><span class="fg-label">${label}</span>${runner(x)} ${refChips(x.refs)}<p>${esc(x.reason)}</p>${more ? `<p>${esc(more)}</p>` : ''}${points(x)}</div>` : '';
+        // Each guideline once: its importance (0-10), why, and what it did. Those not used are folded away
+        const cited = Object.fromEntries((a.references || []).map(r => [r.ref, r]));
+        const scored = new Set((a.guideline_scores || []).map(g => g.ref));
+        const forRunners = list => list?.length ? ` · for ${list.map(n => '#' + esc(n)).join(', ')}` : '';
+        const guideline = g => {
+            const c = cited[g.ref];
+            const notes = [...new Set([g.why, c?.how].filter(Boolean))];
+            return `<li>${pointsBadge(g.points)} <span class="ai-ref ai-ref-guideline">${esc(g.ref)}</span> ${esc(g.text)}
+                ${notes.map(n => `<br><span>${esc(n)}</span>`).join('')}
+                ${g.used ? `<br><span class="muted-cell">Used in the ratings${forRunners([...new Set([...(g.runners || []), ...(c?.runners || [])].map(String))])}</span>` : ''}
+                ${g.used && g.points !== null && g.points <= 3 ? '<span class="badge badge-error" title="The AI cited it although it gave it 3 points or fewer">Used despite low points</span>' : ''}</li>`;
+        };
+        const byPoints = [...(a.guideline_scores || [])].sort((x, y) => (y.points ?? -1) - (x.points ?? -1));
+        const used   = byPoints.filter(g => g.used);
+        const unused = byPoints.filter(g => !g.used);
+        const scores = byPoints.length ? `<div class="ai-list ai-references"><h4>Guidelines used in this race</h4>
+            ${used.length ? `<ul>${used.map(guideline).join('')}</ul>` : '<p class="muted-cell">None.</p>'}
+            ${unused.length ? `<details class="ai-unused"><summary>${unused.length} guideline${unused.length > 1 ? 's' : ''} not used</summary><ul>${unused.map(guideline).join('')}</ul></details>` : ''}</div>` : '';
+        const others = (a.references || []).filter(r => !scored.has(r.ref));
+        const references = others.length ? `<div class="ai-list ai-references"><h4>What ${scored.size ? 'else ' : ''}this analysis drew on</h4><ul>${others.map(r => `
             <li>${refChips([r.ref])} <span class="muted-cell">${esc(refKind[r.kind] || 'Reference')}:</span> ${esc(r.text)}
                 ${r.how ? `<br><span>${esc(r.how)}</span>` : ''}
-                ${r.runners?.length ? `<br><span class="muted-cell">Cited for ${r.runners.map(n => '#' + esc(n)).join(', ')}</span>` : ''}</li>`).join('')}</ul></div>`
-            : (a.picks.some(p => 'refs' in p) ? '<p class="ai-note">This analysis did not rely on any house guideline, past race review or winner profile.</p>' : '');
-        // Importance (0-10) the AI gave each guideline for this race before rating the runners, highest first
-        const scores = (a.guideline_scores || []).length ? `<div class="ai-list ai-references"><h4>How much each guideline matters in this race</h4>
-            <ul>${[...a.guideline_scores].sort((x, y) => (y.points ?? -1) - (x.points ?? -1)).map(g => `
-            <li>${pointsBadge(g.points)} <span class="ai-ref ai-ref-guideline">${esc(g.ref)}</span> ${esc(g.text)}
-                ${g.why ? `<br><span>${esc(g.why)}</span>` : ''}
-                <br><span class="muted-cell">${g.used ? 'Used' : 'Not used'} in the ratings${g.runners?.length ? ` · matters for ${g.runners.map(n => '#' + esc(n)).join(', ')}` : ''}</span>
-                ${g.used && g.points !== null && g.points <= 3 ? '<span class="badge badge-error" title="The AI cited it although it gave it 3 points or fewer">Used despite low points</span>' : ''}</li>`).join('')}</ul></div>` : '';
+                ${r.runners?.length ? `<br><span class="muted-cell">Cited${forRunners(r.runners)}</span>` : ''}</li>`).join('')}</ul></div>`
+            : (!(a.references || []).length && a.picks.some(p => 'refs' in p) ? '<p class="ai-note">This analysis did not rely on any house guideline, past race review or winner profile.</p>' : '');
         const list = (title, items, cls) => items.length ? `<div class="ai-list ${cls}"><h4>${title}</h4><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul></div>` : '';
         const when = savedView
             ? new Date(d.generatedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -556,7 +590,7 @@
         // Post-race review: only for a saved analysis of a race that has run
         const reviewable = savedView && isResulted;
         const reviewSlot = !reviewable ? ''
-            : `<div class="ai-review-slot">${d.review ? reviewHtml(d.review)
+            : `<div class="ai-review-slot">${d.review ? reviewHtml(d.review, a)
                 : REVIEW_REASON ? `<p class="ai-note">${esc(REVIEW_REASON)}</p>`
                 : `<div class="ai-review-cta"><p>Results are in. Review this analysis against the result to see where it went right or wrong, and get recommendations.</p>
                     <button type="button" class="btn-gold btn-inline" data-ai-review>${AI_ICON} Review analysis</button></div>`}</div>`;
@@ -578,8 +612,8 @@
                 ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
                 <ol class="ai-picks">${picks}</ol>
                 <div class="ai-specials">
-                    ${a.baseline && !a.value ? `<div class="ai-special ai-value"><span class="fg-label">Value</span><p>${noOdds ? 'No value bet: the analysis had no odds to compare with.' : "No value bet: no runner's price beats its rated chance by enough."}</p></div>` : special('Value', a.value, 'ai-value')}
-                    ${special('Roughie', a.roughie, 'ai-roughie')}
+                    ${a.baseline && !a.value ? `<div class="ai-special ai-value"><span class="fg-label">Value</span><p>${noOdds ? 'No value bet: the analysis had no odds to compare with.' : "No value bet: no runner's price beats its rated chance by enough."}</p></div>` : isPick(a.value) ? '' : sameTip ? special('Value and roughie', withPoints(a.value, [a.roughie]), 'ai-value', extraReason(a.roughie, a.value)) : special('Value', a.value, 'ai-value')}
+                    ${isPick(a.roughie) || sameTip ? '' : special('Roughie', a.roughie, 'ai-roughie')}
                 </div>
                 <div class="ai-lists">
                     ${list('Suggested bets', a.bets.map(esc), 'ai-bets')}
@@ -594,7 +628,8 @@
     }
 
     // ================= AI analysis review (feature: race_review) =================
-    function reviewHtml(d) {
+    // a: the analysis it reviews, shown above it, so what stands there is not said again
+    function reviewHtml(d, a = {}) {
         const rv = d.review || {};
         const hit = rv.verdict === 'hit';
         const ul = (title, items, cls) => items?.length ? `<div class="ai-list ${cls}"><h4>${title}</h4><ul>${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>` : '';
@@ -615,14 +650,13 @@
                     ${REVIEW_REASON ? '' : '<span class="ai-actions"><button type="button" class="btn-ghost" data-ai-review>Review again</button></span>'}
                 </div>
                 <p class="ai-verdict ${hit ? 'ai-verdict-hit' : 'ai-verdict-miss'}">
-                    <b>${hit ? 'HIT' : rv.missed == null ? 'MISS' : 'MISSED'}${rv.missed == null ? '' : ` ${esc(hit ? hitPct : rv.missed)}%`}</b> — ${rv.score
-                        ? `${rv.score.winnerPick > 0 ? `pick ${esc(rv.score.winnerPick)} won` : 'no pick won'} (a hit needs pick 1 or pick 2 to win). `
-                        : ''}${winner} won${rv.caughtBy ? ` (tipped as ${esc(rv.caughtBy)})` : ', not tipped'}.
-                    ${rv.missed == null ? '' : `${esc(hitPct)}% hit, ${esc(rv.missed)}% missed: all tips, value and roughie included, against the first four places (first three with 3 tips), any order.`}
+                    <b>${hit ? 'HIT' : rv.missed == null ? 'MISS' : 'MISSED'}${rv.missed == null ? '' : ` ${esc(hit ? hitPct : rv.missed)}%`}</b> — ${winner} won, ${rv.caughtBy
+                        ? `tipped as ${esc(rv.caughtBy)}` : 'not tipped'}${rv.score ? ' (a hit needs pick 1 or pick 2 to win)' : ''}.
+                    ${rv.missed == null ? '' : `The % counts how many of all the tips, value and roughie included, ${hit ? 'made' : 'missed'} the first four places (first three with 3 tips), any order.`}
                 </p>
                 ${exoticsHtml(rv.exotics)}
                 ${rv.summary ? `<p class="ai-summary">${esc(rv.summary)}</p>` : ''}
-                ${preJumpHtml(rv, hit)}
+                ${preJumpHtml(rv, hit, a)}
                 ${rv.winner_missed ? `<div class="ai-special"><span class="fg-label">${rv.caughtBy ? 'Why the winner won' : 'Why we missed the winner'}</span><p>${esc(rv.winner_missed)}</p></div>` : ''}
 ${profilesHtml(rv)}
                 ${tips ? `<div class="ai-list"><h4>Tips, one by one</h4><ul class="ai-rv-tips">${tips}</ul></div>` : ''}
@@ -631,12 +665,7 @@ ${profilesHtml(rv)}
                     ${ul('Where it went wrong', rv.went_wrong, 'ai-avoid')}
                     ${rv.luck ? ul('Luck / unknowable', [rv.luck], 'ai-warn') : ''}
                 </div>
-                ${rv.references_check?.length ? `<div class="ai-list ai-rv-refs"><h4>Did the guidelines and past races help?</h4><ul>${rv.references_check.map(c => `
-                    <li><span class="badge ai-rv-${c.verdict === 'helped' ? 'right' : c.verdict === 'hurt' ? 'wrong' : 'none'}">${esc((c.verdict || '—').replace('_', ' '))}</span>
-                        <span class="ai-ref ai-ref-${esc(c.kind || 'other')}">${esc(c.ref)}</span> ${esc(c.text)}${c.note ? `<p>${esc(c.note)}</p>` : ''}</li>`).join('')}</ul></div>` : ''}
-                ${rv.guideline_scores_check?.length ? `<div class="ai-list ai-rv-refs"><h4>Were the guideline points right?</h4><ul>${rv.guideline_scores_check.map(c => `
-                    <li><span class="badge ai-rv-${c.verdict === 'right' ? 'right' : 'wrong'}">${esc(c.verdict.replace('_', ' '))}</span> ${pointsBadge(c.points)}
-                        <span class="ai-ref ai-ref-guideline">${esc(c.ref)}</span> ${esc(c.text)}${c.note ? `<p>${esc(c.note)}</p>` : ''}</li>`).join('')}</ul></div>` : ''}
+                ${checksHtml(rv, a)}
                 ${rv.errors?.length ? `<div class="ai-list ai-rv-errors"><h4>Mistakes, tagged</h4><ul>${rv.errors.map(e => `
                     <li><span class="badge insights-scope">${esc(e.tag.replace(/_/g, ' '))}</span>${e.direction ? ` <span class="muted-cell">${esc(e.direction)}</span>` : ''}${e.runner ? ` <b>#${esc(e.runner)}</b>` : ''}${e.note ? ` — ${esc(e.note)}` : ''}</li>`).join('')}</ul></div>` : ''}
                 ${d.learning ? `<p class="ai-note">${esc(d.learning)}</p>` : ''}
@@ -650,19 +679,48 @@ ${profilesHtml(rv)}
             </div>`;
     }
 
+    // What the reviewer said of each guideline, past race and profile, once each: did it help, and were its points right
+    function checksHtml(rv, a) {
+        const shown  = new Set([...(a.guideline_scores || []), ...(a.references || [])].map(g => g.ref)); // full text is in the analysis above
+        const byRef  = new Map();
+        for (const c of rv.references_check || []) byRef.set(c.ref, { ...c, helped: c.verdict, notes: [c.note] });
+        for (const c of rv.guideline_scores_check || []) {
+            const x = byRef.get(c.ref) || { ref: c.ref, text: c.text, kind: 'guideline', notes: [] };
+            byRef.set(c.ref, { ...x, points: c.points, right: c.verdict, notes: [...x.notes, c.note] });
+        }
+        if (!byRef.size) return '';
+        const mark = (cls, label) => `<span class="badge ai-rv-${cls}">${esc(label)}</span>`;
+        return `<div class="ai-list ai-rv-refs"><h4>Did the guidelines and past races help?</h4><ul>${[...byRef.values()].map(c => `
+            <li><span class="ai-ref ai-ref-${esc(c.kind || 'other')}" title="${esc(c.text)}">${esc(c.ref)}</span>
+                ${c.helped ? mark(c.helped === 'helped' ? 'right' : c.helped === 'hurt' ? 'wrong' : 'none', c.helped.replace('_', ' ')) : ''}
+                ${c.right ? `${pointsBadge(c.points)} ${mark(c.right === 'right' ? 'right' : 'wrong', c.right === 'right' ? 'points right' : `points ${c.right.replace('_', ' ')}`)}` : ''}
+                ${shown.has(c.ref) ? '' : esc(c.text)}
+                ${[...new Set(c.notes.filter(Boolean))].map(n => `<p>${esc(n)}</p>`).join('')}</li>`).join('')}</ul></div>`;
+    }
+
     // Why it hit or missed: the first two picks beside the winner on what was known before the jump (older reviews have none)
-    function preJumpHtml(rv, hit) {
+    function preJumpHtml(rv, hit, a = {}) {
         const why = rv.result_reason, pj = rv.pre_jump;
         if (!why?.text && !pj?.runners?.length) return '';
         const cause = { judgement: ['right', 'Good judgement', 'The pre-jump figures pointed to this'], mistake: ['wrong', 'Mistake', 'The pre-jump figures pointed to the winner'],
             luck: ['unlucky', 'Luck', 'Nothing before the jump pointed to this'] }[why?.cause];
         const ul = (items, cls, title) => `<div class="${cls}"><h5>${title}</h5>${items?.length ? `<ul>${items.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '<p class="muted-cell">Nothing measurable</p>'}</div>`;
+        // Only the figures its tip above does not have
+        const figures = r => {
+            const tip = (a.picks || []).find(p => String(p.number) === String(r.number));
+            if (!tip) return `<div class="ai-points">${ul(r.advantages, 'ai-pros', 'Advantages')}${ul(r.risks, 'ai-cons', 'Risks')}</div>`;
+            const said = new Set([...(tip.advantages || []), ...(tip.risks || [])]);
+            const pros = (r.advantages || []).filter(s => !said.has(s)), cons = (r.risks || []).filter(s => !said.has(s));
+            const note = '<p class="muted-cell">Advantages and risks: see its tip above.</p>';
+            return pros.length || cons.length
+                ? `<div class="ai-points">${pros.length ? ul(pros, 'ai-pros', 'More advantages') : ''}${cons.length ? ul(cons, 'ai-cons', 'More risks') : ''}</div>` : said.size ? note : '';
+        };
         return `<div class="ai-special ai-prejump"><span class="fg-label">Why it ${hit ? 'hit' : 'missed'}: before the jump</span>
             ${cause ? `<span class="badge ai-rv-${cause[0]}" title="${cause[2]}">${cause[1]}</span>` : ''}
             ${why?.text ? `<p>${esc(why.text)}</p>` : ''}
             ${(pj?.runners || []).map(r => `<div class="ai-prejump-row"><b>#${esc(r.number)} ${esc(r.name)}</b> <span class="muted-cell">${esc(r.role)}${r.finished ? ` · finished ${esc(r.finished)}` : ' · unplaced'}${
                 r.odds ? ` · $${esc(r.odds)}` : ''}${r.market_pct != null ? ` · market ${esc(r.market_pct)}%` : ''}${r.ai_pct != null ? ` · AI ${esc(r.ai_pct)}%` : ''}</span>
-                <div class="ai-points">${ul(r.advantages, 'ai-pros', 'Advantages')}${ul(r.risks, 'ai-cons', 'Risks')}</div></div>`).join('')}
+                ${figures(r)}</div>`).join('')}
             ${pj?.minutes_to_jump != null && pj.minutes_to_jump >= 0 ? `<p class="muted-cell">As it stood when analysed, ${esc(pj.minutes_to_jump)} min before the start.</p>` : ''}</div>`;
     }
 
@@ -711,7 +769,8 @@ ${profilesHtml(rv)}
             w.best_time_rank ? `${ord(w.best_time_rank)} best time (${esc(w.best_time)}s)` : '',
             w.ai_rank ? `AI rated it ${ord(w.ai_rank)}${w.tipped_as ? `, tipped as ${esc(w.tipped_as)}` : ', not tipped'}` : '',
         ]);
-        const traits = (w.traits || []).map(t => {
+        // The list above has the facts: the chips only say how common each is among past winners
+        const traits = (cmp?.races ? w.traits || [] : []).map(t => {
             const s = share(t);
             const e = cmp?.edges?.[t];
             const lift = e && e.lift != null ? ` · ${e.lift}x chance` : '';
@@ -742,7 +801,7 @@ ${profilesHtml(rv)}
                     })()}</p>` : ''}
                     ${rv.winner_profile ? `<p>${esc(rv.winner_profile)}</p>` : ''}
                     ${winnerFacts}
-                    ${traits ? `<div class="fg-traits">${traits}</div>` : ''}
+                    ${traits ? `<p class="fg-label fg-traits-label">Share of past winners with the same trait</p><div class="fg-traits">${traits}</div>` : ''}
                 </div>
                 <div class="fg-profile">
                     <h4>Race profile</h4>
@@ -755,14 +814,14 @@ ${profilesHtml(rv)}
             </div>`;
     }
 
-    async function runReview(btn, box, r) {
+    async function runReview(btn, box, r, analysis) {
         const slot = box.querySelector('.ai-review-slot');
         Puntino.busy(btn, true);
         try {
             const data = await postJson(REVIEW_URL, { source: SOURCE, race: r.id });
             if (!document.body.contains(slot)) return;
-            slot.innerHTML = reviewHtml(data.review);
-            slot.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r));
+            slot.innerHTML = reviewHtml(data.review, analysis);
+            slot.querySelector('[data-ai-review]')?.addEventListener('click', e => runReview(e.currentTarget, box, r, analysis));
             const meta = box.querySelector('.ai-head .muted-cell');
             if (meta && !meta.querySelector('.ai-reviewed-badge')) {
                 meta.insertAdjacentHTML('afterbegin', '<span class="badge ai-reviewed-badge" title="A post-race review of this analysis is available below">✓ Reviewed</span> ');

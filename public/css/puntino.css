@@ -2036,6 +2036,11 @@ button.is-busy::before {
 .ai-rank-why { margin: 2px 0 4px; font-size: .82rem; color: var(--text-muted); }
 .ai-points { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 14px; margin-top: 6px; }
 .ai-points h5 { margin: 0 0 2px; font-family: 'Outfit', system-ui, sans-serif; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+.ai-also { margin-left: 6px; background: rgba(233, 185, 73, .18); color: var(--gold-light); }
+.ai-unused { margin-top: 6px; }
+.ai-unused summary { cursor: pointer; color: var(--text-muted); font-size: .86rem; }
+.ai-unused ul { margin-top: 8px; }
+.fg-traits-label { display: block; margin: 10px 0 0; }
 .ai-points ul { margin: 0; padding-left: 18px; font-size: .86rem; }
 .ai-pros h5 { color: #86EFAC; }
 .ai-cons h5 { color: #FCA5A5; }
