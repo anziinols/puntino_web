@@ -26,6 +26,8 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('analysis/delete', 'Analysis::delete');
     $routes->post('analysis/patterns', 'Analysis::patterns');
     $routes->get('winner-profiles', 'WinnerProfiles::index');
+    $routes->get('variables', 'Variables::index');
+    $routes->post('variables/build', 'Variables::build');
     $routes->get('checklist', 'Checklist::index');
     $routes->post('checklist/score', 'Checklist::score');
     $routes->get('saved-races', 'SavedRaces::index');
@@ -55,6 +57,9 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->post('migrations/rollback-single', 'Migrations::rollbackSingle');
     $routes->post('migrations/refresh', 'Migrations::refresh');
     $routes->post('migrations/backup', 'Migrations::backup');
+
+    // Racing: which variables the race analysis gets
+    $routes->post('variables', '\App\Controllers\Variables::save');
 
     // Racing: guidelines learnt from post-race reviews
     $routes->get('guidelines', 'Guidelines::index');

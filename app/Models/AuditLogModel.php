@@ -15,7 +15,7 @@ class AuditLogModel extends Model
     use HasUlid;
 
     public const MIGRATION_ACTIONS = ['migrate', 'rollback', 'refresh', 'backup'];
-    public const AI_ACTIONS        = ['ai_key', 'ai_models', 'ai_model', 'ai_test', 'ai_feature', 'ai_analysis', 'ai_review', 'ai_insights', 'ai_chat', 'ai_checklist'];
+    public const AI_ACTIONS        = ['ai_key', 'ai_models', 'ai_model', 'ai_test', 'ai_feature', 'ai_analysis', 'ai_review', 'ai_insights', 'ai_chat', 'ai_checklist', 'ai_variables'];
     public const UPDATE_ACTIONS    = ['self_update', 'update_branch', 'git_credential'];
 
     protected $table         = 'admin_audit_logs';
