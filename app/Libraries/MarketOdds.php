@@ -40,6 +40,43 @@ final class MarketOdds
         return array_map(static fn ($v) => $v / $book, $implied);
     }
 
+    /**
+     * chances() with more of the margin taken off the long prices, where bookmakers put more of it: every implied chance is
+     * raised to the one power that makes them sum to 1. Spreading the margin evenly makes favourites look underrated and
+     * outsiders overrated, so a sign that long-priced runners have more often would look bad for that reason alone.
+     *
+     * @return array<string, float>|null null when chances() is
+     */
+    public static function fairChances(array $runners): ?array
+    {
+        $even = self::chances($runners);
+        if ($even === null) {
+            return null;
+        }
+
+        $implied = [];
+        foreach ($runners as $r) {
+            if (isset($even[(string) ($r['number'] ?? '')]) && ($odds = self::odds($r['odds'] ?? null)) !== null) {
+                $implied[(string) $r['number']] = 1 / $odds;
+            }
+        }
+        if (array_sum($implied) <= 1) {
+            return $even; // no margin to take off (some runners without a price)
+        }
+
+        [$low, $high] = [1.0, 10.0];
+        for ($i = 0; $i < 40; $i++) {
+            $k   = ($low + $high) / 2;
+            $sum = array_sum(array_map(static fn ($v) => $v ** $k, $implied));
+            $sum > 1 ? $low = $k : $high = $k;
+        }
+
+        $fair = array_map(static fn ($v) => $v ** $high, $implied);
+        $sum  = array_sum($fair);
+
+        return array_map(static fn ($v) => $v / $sum, $fair);
+    }
+
     /** A usable decimal price (above 1.00), or null. */
     public static function odds(mixed $odds): ?float
     {
