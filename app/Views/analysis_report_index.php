@@ -337,42 +337,49 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
     </section>
 
     <?php /* ---------- By type and by model ---------- */ ?>
-    <?php foreach (['byOdds' => ['With odds or without', 'Odds when analysed'], 'byDiscipline' => ['By race type', 'Type'], 'byModel' => ['By AI model', 'Model']] as $group => [$title, $col]): ?>
+    <?php foreach (['byOdds' => ['With odds or without', 'Odds when analysed'], 'bySize' => ['By number of runners', 'Runners'], 'byDiscipline' => ['By race type', 'Type'], 'byModel' => ['By AI model', 'Model']] as $group => [$title, $col]): ?>
     <section class="an-card">
         <h2 class="an-h"><?= $title ?></h2>
         <?php if ($group === 'byOdds'): ?>
             <p class="an-sub">Without odds the tips are the AI's own estimate from the form. With odds they start from the market.
                 Re-running an analysis once odds are up replaces the one made without. The market hit rate of the races without odds uses the final odds, which the AI did not see.</p>
+        <?php elseif ($group === 'bySize'): ?>
+            <p class="an-sub">Runners that started, scratchings left out. Small fields are easier to get right, but their quinellas and trifectas usually pay less,
+                so a higher hit rate here does not by itself mean a better return.</p>
         <?php endif; ?>
         <div class="table-wrap"><table class="table an-group an-stack">
             <thead><tr>
                 <th><?= $col ?></th><th class="num">Analyses</th>
+                <?php if ($group !== 'bySize'): // kept short, so the exotic bets show without scrolling ?>
                 <th class="num"><i class="an-key an-key-hit" aria-hidden="true"></i>Hits</th>
                 <th class="num"><i class="an-key an-key-miss" aria-hidden="true"></i>Misses</th>
                 <th class="num" title="How much of the first four places all the tips, value and roughie included, filled, in any order; the rest of the average missed">Average hit</th>
                 <th class="num" title="How far all the tips, value and roughie included, missed the first four places, hits included; 100% = all missed">Average missed</th>
+                <?php endif; ?>
                 <th>Hit rate</th><th class="num" title="Hit rate of the market alone: the winner was one of its two shortest-priced runners">Market hit rate</th><th class="num">Top pick won</th>
                 <th class="num" title="Picks 1 and 2 ran first and second, in any order">Quinella</th>
                 <th class="num" title="Picks 1, 2 and 3 ran 1st, 2nd and 3rd in that order">Trifecta</th>
                 <th class="num" title="Picks 1, 2 and 3 filled the first three places in any order">Boxed trifecta</th>
-                <th class="num" title="Median odds of the race winners">Winner odds</th>
+                <?php if ($group !== 'bySize'): ?><th class="num" title="Median odds of the race winners">Winner odds</th><?php endif; ?>
             </tr></thead>
             <tbody>
             <?php foreach ($stats[$group] as $key => $g): ?>
                 <tr>
-                    <th scope="row" class="an-name"><?= esc(match ($group) { 'byDiscipline' => $disc((string) $key), 'byOdds' => AnalysisStats::ODDS[$key], default => (string) $key }) ?></th>
+                    <th scope="row" class="an-name"><?= esc(match ($group) { 'byDiscipline' => $disc((string) $key), 'byOdds' => AnalysisStats::ODDS[$key], 'bySize' => AnalysisStats::SIZES[$key], default => (string) $key }) ?></th>
                     <td class="num" data-label="Analyses"><?= $g['races'] ?></td>
+                    <?php if ($group !== 'bySize'): // kept short, so the exotic bets show without scrolling ?>
                     <td class="num" data-label="Hits"><?= $g['hits'] ?></td>
                     <td class="num" data-label="Misses"><?= $g['misses'] ?></td>
                     <td class="num" data-label="Average hit"><?= $pct(HitRule::hitPct(AnalysisStats::averageMissed($g['missed'])), 1) ?></td>
                     <td class="num" data-label="Average missed"><?= $pct(AnalysisStats::averageMissed($g['missed']), 1) ?></td>
+                    <?php endif; ?>
                     <td data-label="Hit rate"><?= $bar($rate($g['hits'], $g['races'])) ?></td>
                     <td class="num" data-label="Market hit rate"><?= $pct($rate($g['mktHits'], $g['mktRaces'])) ?></td>
                     <td class="num" data-label="Top pick won"><?= $pct($rate($g['topWon'], $g['races'])) ?></td>
                     <?php foreach (['quinella' => ['Quinella', 'quinellaRaces'], 'trifecta' => ['Trifecta', 'trifectaRaces'], 'trifectaBox' => ['Boxed trifecta', 'trifectaRaces']] as $bet => [$label, $of]): ?>
                         <td class="num" data-label="<?= $label ?>"><?= $g['exotics'][$bet] ?> <small class="muted-cell"><?= $pct($rate($g['exotics'][$bet], $g['exotics'][$of])) ?></small></td>
                     <?php endforeach; ?>
-                    <td class="num" data-label="Winner odds"><?= $num($g['odds'], 2) ?></td>
+                    <?php if ($group !== 'bySize'): ?><td class="num" data-label="Winner odds"><?= $num($g['odds'], 2) ?></td><?php endif; ?>
                 </tr>
             <?php endforeach; ?>
             </tbody>

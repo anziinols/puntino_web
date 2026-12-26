@@ -21,6 +21,9 @@ class AnalysisStats
     /** Whether the race had odds when it was analysed (analysis 'baseline'); older analyses did not record it. */
     public const ODDS = ['with' => 'With odds', 'none' => 'No odds', 'unknown' => 'Not recorded (older)'];
 
+    /** Field sizes (runners that started), by the most runners in each group. */
+    public const SIZES = [6 => '6 or fewer', 8 => '7 to 8', 11 => '9 to 11', PHP_INT_MAX => '12 or more'];
+
     public function build(array $rows): array
     {
         $out = [
@@ -30,7 +33,7 @@ class AnalysisStats
             'missed' => ['sum' => 0.0, 'races' => 0],                                // sum of missed %; races = those that could be judged
             'caughtBy' => array_fill_keys(array_keys(self::ROLES), 0),               // which call named the winner
             'tally'    => array_fill_keys(array_keys(self::ROLES), array_fill_keys(array_keys(self::BUCKETS), 0)),
-            'byModel' => [], 'byDiscipline' => [], 'byOdds' => [],
+            'byModel' => [], 'byDiscipline' => [], 'byOdds' => [], 'bySize' => [],
             'profiles' => ['all' => ['hit' => [], 'miss' => []]],
             'recent' => [],
             // Only analyses that had odds. The market alone under the same hit rule: its market order as the picks, so a hit when the winner was one of its top 2
@@ -122,7 +125,13 @@ class AnalysisStats
                 $out['missed']['races']++;
             }
 
-            foreach (['byModel' => $row['model'], 'byDiscipline' => $disc,
+            foreach (array_keys(self::SIZES) as $size) {
+                if ($winner['fieldSize'] <= $size) {
+                    break;
+                }
+            }
+
+            foreach (['byModel' => $row['model'], 'byDiscipline' => $disc, 'bySize' => $size,
                 'byOdds' => $noOdds ? 'none' : (isset($analysis['baseline']) ? 'with' : 'unknown')] as $group => $key) {
                 $g = &$out[$group][$key];
                 $g ??= ['races' => 0, 'hits' => 0, 'misses' => 0, 'topWon' => 0, 'missed' => ['sum' => 0.0, 'races' => 0], 'odds' => [], 'mktRaces' => 0, 'mktHits' => 0, 'exotics' => HitRule::NO_EXOTICS];
@@ -159,13 +168,14 @@ class AnalysisStats
             ];
         }
 
-        foreach (['byModel', 'byDiscipline', 'byOdds'] as $group) {
+        foreach (['byModel', 'byDiscipline', 'byOdds', 'bySize'] as $group) {
             foreach ($out[$group] as &$g) {
                 $g['odds'] = $this->median($g['odds']);
             }
             unset($g);
             uasort($out[$group], static fn ($a, $b) => $b['races'] <=> $a['races']);
         }
+        ksort($out['bySize']); // smallest fields first
 
         foreach ($out['profiles'] as $key => $sides) {
             $out['profiles'][$key] = ['hit' => $this->profile($sides['hit'] ?? []), 'miss' => $this->profile($sides['miss'] ?? [])];

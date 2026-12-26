@@ -1,6 +1,7 @@
 <?php
 
 use App\Libraries\AnalysisStats;
+use App\Libraries\ChatTools;
 use App\Libraries\PastCases;
 use CodeIgniter\Test\CIUnitTestCase;
 
@@ -116,6 +117,24 @@ final class PastCasesTest extends CIUnitTestCase
         $this->assertTrue(AnalysisStats::hadCases('["A"]'));
         $this->assertFalse(AnalysisStats::hadCases('[]'));
         $this->assertFalse(AnalysisStats::hadCases(null));
+    }
+
+    public function testResultsAreGroupedByTheRunnersThatStarted(): void
+    {
+        $row = static fn (int $started, int $scratched, array $picks) => [
+            'id' => 'X', 'source' => 'ladbrokes', 'race_date' => '2026-12-17', 'race_title' => 'R', 'meeting' => 'M', 'discipline' => 'G',
+            'model' => 'm', 'case_ids' => null, 'pre_race' => null,
+            'outcome'  => json_encode(['status' => 'resulted', 'runners' => array_map(
+                static fn ($n) => ['n' => (string) $n] + ($n <= $started ? ['pos' => $n] : ['scr' => 1]), range(1, $started + $scratched))]),
+            'analysis' => json_encode(['picks' => array_map(static fn ($n) => ['number' => (string) $n], $picks)]),
+        ];
+        $stats = (new AnalysisStats())->build([$row(12, 0, [5, 6, 7]), $row(8, 0, [1, 2, 3]), $row(6, 2, [2, 1, 3]), $row(6, 0, [1, 3, 2]), $row(7, 0, [4, 5, 6])]);
+
+        $this->assertSame([6, 8, PHP_INT_MAX], array_keys($stats['bySize'])); // smallest first; no 9 to 11 races
+        $this->assertSame([2, 2, 1], array_column($stats['bySize'], 'races')); // the scratched two do not count
+        $this->assertSame([1, 0, 2], [$stats['bySize'][6]['exotics']['quinella'], $stats['bySize'][6]['exotics']['trifecta'], $stats['bySize'][6]['exotics']['trifectaBox']]);
+        $this->assertSame(1, $stats['bySize'][8]['exotics']['trifecta']);
+        $this->assertSame(['6 or fewer', '7 to 8', '12 or more'], array_keys(ChatTools::statsContext($stats, [])['by_number_of_runners']));
     }
 
     public function testReturnsAndMovesUseThePricesTheAiSaw(): void
