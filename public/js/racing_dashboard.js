@@ -343,7 +343,10 @@
             const noOdds = id && ai.noOdds?.has(id)
                 ? '<span class="badge rc-b-noodds" title="Your analysis of this race was made without odds">No odds</span>'
                 : '';
-            td.innerHTML = main + noOdds + reviewed + more;
+            // Results lists only races with a saved analysis: "AI saved" on every row would push the review mark out of view
+            td.innerHTML = view === 'results'
+                ? reviewed + noOdds
+                : main + noOdds + reviewed + more;
         });
     }
 
@@ -436,7 +439,7 @@
             <h2 class="rc-title">${isResults ? 'Finished races with a saved AI analysis' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
             ${isResults ? tipsSummary(rows) : ''}
             <div class="table-wrap"><table class="table rc-table${isResults ? ' rc-table-results' : ''}">
-                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${isResults ? '<th>Our tips</th>' : ''}<th>AI</th><th><span class="sr-only">${go}</span></th></tr></thead>
+                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${isResults ? '<th>Our tips</th><th>Review</th>' : '<th>AI</th>'}<th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
             </table></div>
             <p id="noTypes" class="rc-empty" hidden>Nothing to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;

@@ -863,7 +863,22 @@ h1 {
 
 /* Results tab: hit or miss, and which pick won */
 .ai-prejump-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .08); }
-.rc-c-verdict { white-space: nowrap; }
+.rc-c-verdict .badge, .rc-pick { white-space: nowrap; }
+/* Every column in view without scrolling sideways, the review mark included */
+@media (min-width: 701px) {
+    .racing .rc-table-results th, .racing .rc-table-results td { padding-left: 10px; padding-right: 10px; }
+    .racing .rc-table-results td.rc-c-verdict, .racing .rc-table-results td.rc-c-ai, .racing .rc-table-results td.rc-course { white-space: normal; line-height: 1.7; }
+    .racing .rc-table-results .rc-ai-reviewed { margin-left: 0; white-space: nowrap; }
+}
+@media (min-width: 701px) and (max-width: 1250px) {
+    /* The whole row opens the result, so the link column can go */
+    .racing .rc-table-results th:nth-child(2), .racing .rc-table-results td.rc-c-country,
+    .racing .rc-table-results th:last-child, .racing .rc-table-results td.rc-go { display: none; }
+    .racing .rc-table-results th, .racing .rc-table-results td { padding-left: 5px; padding-right: 5px; }
+}
+@media (min-width: 701px) and (max-width: 900px) {
+    .racing .rc-table-results th:nth-child(6), .racing .rc-table-results td.rc-c-status { display: none; }
+}
 .rc-pick { margin-left: 8px; font-size: .82rem; font-weight: 600; }
 
 /* Saved-AI-analysis marker */
