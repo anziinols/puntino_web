@@ -78,6 +78,7 @@ $RECYCLE.BIN/
 /writable/update-settings.json
 /writable/ai-settings.json
 /writable/ai-features.json
+/writable/ai-variables.json
 /writable/ai-context/
 /writable/*.tmp
 

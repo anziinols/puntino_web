@@ -2,6 +2,7 @@
 
 namespace App\Libraries;
 
+use App\Models\RaceFactModel;
 use App\Models\RaceProfileModel;
 use InvalidArgumentException;
 use RuntimeException;
@@ -168,6 +169,7 @@ class RaceAnalysisService
         }
 
         $noOdds = is_array($race) && MarketOdds::chances($race['runners'] ?? []) === null;
+        $asSeen = $race; // with its odds, also when they are left out below: kept for measuring the variables
 
         // From here on nothing may see the prices: not the prompt, the profiles, the measured points or the ratings
         $held = [];
@@ -224,6 +226,22 @@ class RaceAnalysisService
             }
         }
 
+        // The variables of each runner, with what past races say about them (Racing → Variables)
+        $variables = ['runners' => [], 'text' => ''];
+        try {
+            $service = new VariableService();
+            if ($service->settings()['enabled']) {
+                $variables = $service->forRace($race, $noOdds, $noOdds ? [] : VariableStats::all());
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'AI race analysis: variables failed: {msg}', ['msg' => $e->getMessage()]);
+        }
+        foreach ($context['runners'] ?? [] as $i => $r) {
+            if (isset($variables['runners'][(string) ($r['number'] ?? '')])) {
+                $context['runners'][$i]['variables'] = $variables['runners'][(string) $r['number']];
+            }
+        }
+
         $userParts = [
             ['type' => 'text', 'text' => "Race data (Ladbrokes), as shown on the form guide:\n"
                 . json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)],
@@ -242,9 +260,10 @@ class RaceAnalysisService
                 . ' or the speed map, and a trait about as common in winners as in the field is no reason to move a runner.']]);
         }
 
-        // Patterns that beat the odds over many races (PatternStats). Usually none: then nothing is added
+        // Patterns that beat the odds over many races (PatternStats). Usually none: then nothing is added. The variables
+        // cover the same signs with more races, so with them the patterns are left out
         try {
-            $patterns = PatternStats::promptBlock((string) ($race['discipline'] ?? ''));
+            $patterns = $variables['text'] !== '' ? '' : PatternStats::promptBlock((string) ($race['discipline'] ?? ''));
         } catch (\Throwable $e) {
             log_message('error', 'AI race analysis: patterns failed: {msg}', ['msg' => $e->getMessage()]);
             $patterns = '';
@@ -252,6 +271,10 @@ class RaceAnalysisService
         if ($patterns !== '') {
             array_splice($userParts, count($userParts) - 1, 0, [['type' => 'text', 'text' => "Proven patterns: over all past races of this type these runners won clearly more or less often than their odds said.\n"
                 . $patterns . "\nWhere a runner's \"measured\" points match one, a small adjustment in that direction is justified; name the pattern in the reason."]]);
+        }
+
+        if ($variables['text'] !== '') {
+            array_splice($userParts, count($userParts) - 1, 0, [['type' => 'text', 'text' => $variables['text']]]);
         }
 
         // Case notes: the reviews of the past races most like this one, with their single-race lessons (weaker evidence)
@@ -306,6 +329,19 @@ class RaceAnalysisService
             'caseIds'     => $cases['ids'],
         ];
 
+        if ($variables['text'] !== '') {
+            $result['analysis'] = VariableService::apply($result['analysis'], $variables['runners'], VariableService::used($data, $variables['runners']));
+        }
+
+        // The facts of this moment, to measure the variables on once the race has run. Without odds there is nothing to compare with
+        if (empty($asSeen['resulted']) && MarketOdds::chances($asSeen['runners']) !== null) {
+            try {
+                (new RaceFactModel())->keep($source, $raceId, $date, $asSeen);
+            } catch (\Throwable $e) {
+                log_message('error', 'Race facts not kept for {race}: {msg}', ['race' => $raceId, 'msg' => $e->getMessage()]);
+            }
+        }
+
         cache()->save($cacheKey, $result, self::CACHE_TTL);
 
         return ['cached' => false] + $result;
@@ -350,7 +386,7 @@ class RaceAnalysisService
         $rules  = "mb6:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
 
         return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $rules,
-            (new ReviewInsightsService())->fingerprint(), ...($withoutOdds ? ['without-odds'] : [])]));
+            (new ReviewInsightsService())->fingerprint(), (new VariableService())->fingerprint(), ...($withoutOdds ? ['without-odds'] : [])]));
     }
 
     private function options(): array

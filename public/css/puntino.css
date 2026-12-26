@@ -2011,6 +2011,15 @@ button.is-busy::before {
 .fg-trait small { opacity: .75; }
 .fg-profile-cmp { grid-column: 1 / -1; margin: 0; font-size: .85rem; }
 
+/* Variables page (Racing → Variables), and the variables of a tip on the form guide */
+.va-what { display: block; margin-top: 2px; font-weight: 400; white-space: normal; }
+.va-save label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.va-table input[type="checkbox"], .va-save input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--gold); cursor: pointer; }
+.ai-vars { margin-top: 8px; font-size: .86rem; }
+.ai-vars summary { cursor: pointer; color: var(--text-muted); }
+.ai-var-used { background: rgba(34, 197, 94, .18); color: #BFF0D2; }
+@media (max-width: 700px) { .va-table .va-none { display: none; } }
+
 /* Winner profiles page (Racing → Winner profiles) */
 .wp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 .wp-bar { display: inline-block; width: 90px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); vertical-align: middle; overflow: hidden; }

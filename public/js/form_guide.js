@@ -533,6 +533,8 @@
                     ${p.rank_reason ? `<p class="ai-rank-why">${esc(p.rank_reason)}</p>` : ''}
                     <p>${esc(p.reason)}</p>
                     ${points(p)}
+                    ${p.variables?.length ? `<details class="ai-vars"><summary>${p.variables.length} variable${p.variables.length > 1 ? 's' : ''}${p.variables.some(v => v.used) ? `, ${p.variables.filter(v => v.used).length} decided the rating` : ''}</summary>
+                        <div class="fg-traits">${p.variables.map(v => `<span class="fg-trait${v.used ? ' ai-var-used' : ''}"${v.used ? ' title="The AI says this decided the rating"' : ''}>${v.used ? '✓ ' : ''}${esc(v.label)}</span>`).join('')}</div></details>` : ''}
                 </div>
             </li>`).join('');
         const special = (label, x, cls) => x ? `<div class="ai-special ${cls}"><span class="fg-label">${label}</span>${runner(x)} ${refChips(x.refs)}<p>${esc(x.reason)}</p>${points(x)}</div>` : '';
