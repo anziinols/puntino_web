@@ -6,7 +6,8 @@ use App\Models\RaceTicketModel;
 use Throwable;
 
 /**
- * Saves the tickets of Racing → Tickets and looks up how their races ended, so their hits can be counted (TicketStats).
+ * Saves the tickets and bankers of Racing → Tickets and looks up how their races ended, so their hits can be counted
+ * (TicketStats).
  * It reads and writes the race_tickets table only: never the analyses, tips, reviews or guidelines.
  *
  * There is no cron: a ticket is saved when the open page reads its race inside the last two minutes, and results are
@@ -52,7 +53,7 @@ class TicketService
     }
 
     /**
-     * Saves a race's tickets, unless better ones are already saved (RaceTicketModel::keep()).
+     * Saves a race's tickets and bankers, unless better ones are already saved (RaceTicketModel::keep()).
      *
      * @param array  $tickets ExoticChances::forRace() of $race
      * @param string $date    the meeting's own date, as the race list gives it
@@ -74,10 +75,12 @@ class TicketService
             'odds_at'         => $time($asOf === null ? time() : strtotime($asOf)),
             'quinella_strong' => (int) $tickets['quinella']['strong'],
             'trifecta_strong' => (int) $tickets['trifecta']['strong'],
+            'bankers'         => count($tickets['bankers']),
             'odds'            => json_encode(array_column($tickets['runners'], 'odds', 'number')),
             'tickets'         => json_encode([
                 'quinella' => array_map($slim, $tickets['quinella']['pairs']),
                 'trifecta' => array_map($slim, $tickets['trifecta']['tickets']),
+                'bankers'  => array_map($slim, $tickets['bankers']),
             ]),
             'check_at'        => $time($start + self::FIRST_LOOK),
         ]);

@@ -3,12 +3,13 @@
 namespace App\Libraries;
 
 /**
- * How the saved tickets of Racing → Tickets did (RaceTicketModel), for their results page. Pure: no database.
+ * How the saved tickets and bankers of Racing → Tickets did (RaceTicketModel), for their results page. Pure: no database.
  *
- * A ticket hits when the winning quinella or trifecta is on it, dead heats included (HitRule::exotics()). Its hits are set
- * against the chances it gave when it was saved, so a run of easy races does not look like an improvement. What it paid
- * back counts only where the tote dividends are known. Not counted: races that were abandoned or have no result, and races
- * that lost a runner after their tickets were saved (bets on it are refunded, and the chances no longer hold).
+ * A ticket hits when the winning quinella or trifecta is on it, a banker when it finishes in the first three, dead heats
+ * included (HitRule::exotics()). Hits are set against the chances given when they were saved, so a run of easy races does
+ * not look like an improvement. What a ticket paid back counts only where the tote dividends are known. Not counted: races
+ * that were abandoned or have no result, and races that lost a runner after their tickets were saved (bets on it are
+ * refunded, and the chances no longer hold).
  */
 final class TicketStats
 {
@@ -25,14 +26,18 @@ final class TicketStats
         't24' => ['name' => 'Trifecta: up to 24 bets', 'bet' => 'trifecta', 'size' => 24, 'past' => ['strong' => [265, 390, .95], 'all' => [667, 1514, .95]]],
     ];
 
-    /** Races needed before hits are judged against the chances given: with fewer, luck decides. */
+    /** Bankers on past races at their final odds: how many finished in the first three, of how many (dev_guide/quinella-trifecta-review.md, section 10). */
+    public const BANKERS_PAST = [1761, 2033];
+
+    /** Races (or bankers) needed before hits are judged against the chances given: with fewer, luck decides. */
     public const MIN_RACES = 30;
 
     private const NOTHING = ['races' => 0, 'hits' => 0, 'expected' => 0.0, 'variance' => 0.0, 'paidRaces' => 0, 'staked' => 0, 'back' => 0.0];
 
     /**
      * Totals of the saved races. Every total has: races, hits, expected (the hits its chances promised) and their variance,
-     * and over the races with known dividends (paidRaces) the $1 bets staked and what came back.
+     * and over the races with known dividends (paidRaces) the $1 bets staked and what came back. The total of the bankers
+     * counts each banker as a race, and has no dividends.
      *
      * @param list<array>                                              $rows RaceTicketModel::saved()
      * @param array{races: string, quinella: string, trifecta: string} $f    races 'strong' = a bet counts only in races where it was
@@ -40,14 +45,15 @@ final class TicketStats
      *
      * @return array{
      *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
-     *     groups: array<string, list<array{label: string, quinella?: array, trifecta?: array}>>
-     * } left = saved but not counted; halves = the earlier and the later half of the races of each bet; groups = by period
-     *     (newest first), type, size and chance
+     *     groups: array<string, list<array{label: string, quinella?: array, trifecta?: array, bankers?: array}>>
+     * } left = saved but not counted; tickets = by ticket (TICKETS), and 'bankers'; halves = the earlier and the later half
+     *     of the races, for 'quinella', 'trifecta' and 'bankers'; groups = by period (newest first), type, size and chance
      */
     public static function build(array $rows, array $f): array
     {
-        $tickets = array_fill_keys(array_keys(self::TICKETS), self::NOTHING);
-        $scores  = ['quinella' => [], 'trifecta' => []];
+        $f['bankers'] = 'bankers'; // broken down like the chosen tickets
+        $tickets = array_fill_keys([...array_keys(self::TICKETS), 'bankers'], self::NOTHING);
+        $scores  = ['quinella' => [], 'trifecta' => [], 'bankers' => []];
         $groups  = ['period' => [], 'type' => [], 'size' => [], 'chance' => []];
         $waiting = $left = 0;
         $dates   = array_column($rows, 'race_date');
@@ -59,11 +65,13 @@ final class TicketStats
                 $row['status'] === null ? $waiting++ : $left++;
                 continue;
             }
+            $counted = array_map(static fn ($banker) => ['bankers', 'bankers', $banker], self::bankers($row));
             foreach (self::TICKETS as $key => ['bet' => $bet]) {
-                $s = $score[$key];
-                if ($f['races'] === 'strong' && ! $s['strong']) {
-                    continue;
+                if ($f['races'] === 'all' || $score[$key]['strong']) {
+                    $counted[] = [$key, $bet, $score[$key]];
                 }
+            }
+            foreach ($counted as [$key, $bet, $s]) {
                 self::add($tickets[$key], $s);
                 if ($key !== $f[$bet]) {
                     continue;
@@ -97,8 +105,8 @@ final class TicketStats
      */
     public static function score(array $row): ?array
     {
-        $result = $row['status'] === 'resulted' ? json_decode($row['result'], true) : null;
-        if ($result === null || $result['scratched'] !== []) {
+        $result = self::result($row);
+        if ($result === null) {
             return null;
         }
         $saved = json_decode($row['tickets'], true);
@@ -121,6 +129,18 @@ final class TicketStats
         }
 
         return $score;
+    }
+
+    /**
+     * The bankers saved with a race. hit = it finished in the first three; null = no result yet, or not counted.
+     *
+     * @return list<array{number: int|string, chance: float, hit: ?bool}>
+     */
+    public static function bankers(array $row): array
+    {
+        $result = self::result($row);
+
+        return array_map(static fn ($b) => $b + ['hit' => $result === null ? null : ($result['places'][$b['number']] ?? 99) <= 3], json_decode($row['tickets'], true)['bankers']);
     }
 
     /**
@@ -185,14 +205,22 @@ final class TicketStats
         };
     }
 
-    /** @param array $s one ticket of score() */
+    /** The result a race is counted with; null = none yet, or not counted. */
+    private static function result(array $row): ?array
+    {
+        $result = $row['status'] === 'resulted' ? json_decode($row['result'], true) : null;
+
+        return $result === null || $result['scratched'] !== [] ? null : $result;
+    }
+
+    /** @param array $s one ticket of score(), or one of bankers() */
     private static function add(array &$total, array $s): void
     {
         $total['races']++;
         $total['hits']     += $s['hit'] ? 1 : 0;
         $total['expected'] += $s['chance'];
         $total['variance'] += $s['chance'] * (1 - $s['chance']);
-        if ($s['back'] !== null) {
+        if (isset($s['back'])) {
             $total['paidRaces']++;
             $total['staked'] += $s['bets'];
             $total['back']   += $s['back'];

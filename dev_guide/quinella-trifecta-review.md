@@ -179,8 +179,9 @@ about 47 KB a race, and nothing else removed them).
   nearly as often as the same number of separate orders (24 bets: 73% against 77%, fresh races 65% against 67%) and needs three
   lines to enter instead of 24.
 - **Timing:** each race is read every 5 minutes, then every 2, then at two minutes before the listed start, then every 20
-  seconds until the feed closes it. *Ready* = strong, on odds from the last two minutes. Races start 0.3 to 1.6 minutes late as a
-  rule (95% within 1.3 minutes for greyhounds, 3.8 harness, 5.8 thoroughbreds). Up to 1 greyhound race in 5 starts a few seconds early.
+  seconds until the feed closes it. *Ready* = strong or with a banker (section 10), on odds from the last two minutes. Races start
+  0.3 to 1.6 minutes late as a rule (95% within 1.3 minutes for greyhounds, 3.8 harness, 5.8 thoroughbreds). Up to 1 greyhound
+  race in 5 starts a few seconds early.
 
 These exact tickets on past races with 5 or more runners, at the final odds. In brackets: what the chances said.
 
@@ -204,8 +205,9 @@ Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app
 `2026-12-27-000025_CreateRaceTickets.php`). Nothing else reads or writes that table.
 
 - **What is saved:** every race of the ticked types, strong or not, as soon as its odds are from the last two minutes: the win
-  odds, the three quinella pairs, the trifecta tickets of up to 6, 12 and 24 bets, and the chance each one gave. The first ticket
-  stays. Only a strong ticket can replace one that was not strong, and nothing changes once the race has a result.
+  odds, the three quinella pairs, the trifecta tickets of up to 6, 12 and 24 bets, the bankers, and the chance each one gave. The
+  first record stays. Only a better kind can replace it: a strong ticket one without, a banker one with neither. Nothing changes
+  once the race has a result.
 - **When:** only while the Tickets page is open. A background tab is enough. With the browser closed or the computer asleep,
   races are missed.
 - **Results:** first looked up 10 minutes after the start, then at about 20, 40, 80 minutes and so on, until the result is
@@ -225,3 +227,45 @@ Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app
 
 Check: the same counting, run over the 1,514 past races, gives the same hits and the same paid-back figures as the table in
 section 8, for the strong races and for all.
+
+## 10. Bankers (same page, added 2026-12-27)
+
+A *banker* is a runner with a chance of 80% or more of finishing in the first three, on the latest odds. Why these runners:
+`pre-jump-indicators-review.md`, section 6. The chance uses the win odds only.
+
+**Own formula.** The ticket formula (section 4) is too sure about places: its runners at 80% or more finished in the first three in
+2,746 of 3,302 cases = 83.2%, it said 87.4%. So bankers have one of their own (`ExoticChances::firstThree()`): v = win chance from
+the odds, to the power 1.14 (thoroughbreds), 1.07 (greyhounds) or 1.05 (harness), and chance = v / (v + k), with k set so that the
+chances in the race add up to 3. The powers come from the 8,157 races of 11 to 27 December with five or more runners. Learned on
+two of three periods and judged on the third: 1,762 of 2,032 = 86.7%, it said 85.3%.
+
+The app's own code on all 8,157 races, at the final odds:
+
+| | Races with a banker | Bankers in the first three | Said | In the first two |
+|---|---|---|---|---|
+| All | 22% | 1,761 of 2,033 = 86.6% | 85.3% | 77.4% |
+| Thoroughbreds | 20% | 755 of 847 = 89.1% | 85.4% | 80.0% |
+| Greyhounds | 26% | 775 of 912 = 85.0% | 85.3% | 74.7% |
+| Harness | 19% | 231 of 274 = 84.3% | 85.1% | 78.5% |
+| 5 to 7 runners | 31% | 1,078 of 1,248 = 86.4% | 85.4% | 75.5% |
+| 8 or more runners | 16% | 683 of 785 = 87.0% | 85.0% | 80.5% |
+
+- **How often:** 22.2% of races have one or more, 2.7% have two. 35.2% have a strong bet or a banker.
+- **Races without a third place in the feed** (9 of 8,166, seven of them small harness fields in Norway and Denmark) are left out
+  here, and the app does not count them either.
+- **On odds really saved before a race** (powers learned without those races): 216 of 248 = 87.1%. Read less than 4 minutes before
+  the start 86 of 93, 4 to 15 minutes 102 of 117, earlier 28 of 38. So only the last two minutes count here too.
+- **Money:** $0.88 back per $1 to win. A place bet pays the first two only with 5 to 7 runners; the page says so on those races.
+- **Trap 1 is left out.** It would give a banker in about 2 more of every 100 British and Irish greyhound races, but it needs the
+  country, and bankers would no longer come from the odds alone.
+- **Page:** the *First 3* column (gold = banker), the *Bankers* tab, and *First 3* for every runner under *Runners and chances*.
+- **Saved** in `race_tickets`: how many in the column `bankers` (migration `2026-12-27-000026_AddBankersToRaceTickets.php`), who and
+  with what chance in the `tickets` field.
+- **Counted:** each banker on its own, a hit = first, second or third, dead heats included. Races that lost a runner after saving are
+  not counted, as with the tickets.
+
+Check: 69 real races of 26 December, saved and settled by the app and compared with the raw feed: every place, hit and dividend the
+same, 29 of 32 bankers in the first three. (Races with a clear favourite were picked on purpose, so this is no hit rate.)
+
+The ticket formula was checked on the same 8,157 races and stays as it is: best pair 40.4% of 1,378 strong races (it said 38.3%), best 3
+pairs 69.4% (67.2%), trifectas of up to 6, 12 and 24 bets 34.3%, 50.7% and 68.5% of 2,089 (32.9%, 48.2%, 65.8%).

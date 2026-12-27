@@ -1,5 +1,6 @@
 <?php
 
+use App\Database\Migrations\AddBankersToRaceTickets;
 use App\Database\Migrations\CreateRaceTickets;
 use App\Libraries\ExoticChances;
 use App\Libraries\RacingFeeds;
@@ -8,21 +9,24 @@ use App\Models\RaceTicketModel;
 use CodeIgniter\Test\CIUnitTestCase;
 
 /**
- * Saving tickets and finding their results, on an in-memory database made by the real migration. The feed is never asked.
+ * Saving tickets and finding their results, on an in-memory database made by the real migrations. The feed is never asked.
  *
  * @internal
  */
 final class TicketServiceTest extends CIUnitTestCase
 {
-    /** Odds of a strong race, and of one that is not. */
+    /** Odds of a strong race with two bankers, of a race with a banker and no strong bet, and of one with neither. */
     private const STRONG = [1 => 1.6, 2 => 3.2, 3 => 9.0, 4 => 21.0, 5 => 34.0];
+    private const BANKER = [1 => 1.5, 2 => 9.0, 3 => 9.5, 4 => 10.0, 5 => 11.0, 6 => 12.0, 7 => 13.0];
     private const WEAK   = [1 => 6.0, 2 => 6.5, 3 => 7.0, 4 => 7.5, 5 => 8.0, 6 => 8.5, 7 => 9.0, 8 => 9.5];
 
     protected function setUp(): void
     {
         parent::setUp();
         require_once APPPATH . 'Database/Migrations/2026-12-27-000025_CreateRaceTickets.php';
+        require_once APPPATH . 'Database/Migrations/2026-12-27-000026_AddBankersToRaceTickets.php';
         (new CreateRaceTickets())->up();
+        (new AddBankersToRaceTickets())->up();
     }
 
     protected function tearDown(): void
@@ -92,6 +96,9 @@ final class TicketServiceTest extends CIUnitTestCase
         $this->assertSame(array_column($shown['trifecta']['tickets'], 'places'), array_column($tickets['trifecta'], 'places'));
         $this->assertSame([6, 12, 24], array_keys($tickets['trifecta']));
         $this->assertEqualsWithDelta($shown['quinella']['pairs'][0]['chance'], $tickets['quinella'][0]['chance'], .00001);
+        $this->assertEquals(2, $row['bankers']);
+        $this->assertSame([1, 2], array_column($tickets['bankers'], 'number'));
+        $this->assertEqualsWithDelta(array_column($shown['bankers'], 'chance'), array_column($tickets['bankers'], 'chance'), .00001);
     }
 
     public function testADateThatCannotBeTheRacesIsReplacedByItsStart(): void
@@ -120,6 +127,26 @@ final class TicketServiceTest extends CIUnitTestCase
         $this->save(self::WEAK, $start);
         $this->assertSame(5, $field()); // what it first said Ready for is the record
         $this->assertSame(1, (new RaceTicketModel())->countAllResults());
+    }
+
+    public function testABankerIsKeptButNeverInPlaceOfAStrongBet(): void
+    {
+        $start = time() + 60;
+        $saved = fn () => array_map('intval', [$this->row()['field'], $this->row()['quinella_strong'], $this->row()['bankers']]);
+
+        $this->save(self::WEAK, $start);
+        $this->save(self::BANKER, $start);
+        $this->assertSame([7, 0, 1], $saved()); // the page says Ready now
+
+        $this->save([8 => 51.0] + self::BANKER, $start);
+        $this->save(self::WEAK, $start);
+        $this->assertSame([7, 0, 1], $saved()); // the first banker stays
+
+        $this->save(self::STRONG, $start);
+        $this->assertSame([5, 1, 2], $saved()); // a strong bet that comes later is still recorded, with the bankers of that moment
+
+        $this->save(self::BANKER, $start);
+        $this->assertSame([5, 1, 2], $saved());
     }
 
     public function testNothingIsReplacedOnceTheRaceHasAResult(): void
@@ -219,12 +246,13 @@ final class TicketServiceTest extends CIUnitTestCase
         $model = new RaceTicketModel();
         $this->save(self::STRONG, strtotime('2026-12-25 03:00:00 UTC'), 'strong');
         $this->save(self::WEAK, strtotime('2026-12-26 03:00:00 UTC'), 'weak');
+        $this->save(self::BANKER, strtotime('2026-12-24 03:00:00 UTC'), 'banker');
         $model->builder()->where('race_id', 'weak')->update(['discipline' => 'T']);
         $ids = static fn (array $f) => array_column($model->saved($f), 'race_id');
 
-        $this->assertSame(['weak', 'strong'], $ids(['races' => 'all']));
-        $this->assertSame(['strong'], $ids(['races' => 'strong', 'discipline' => '', 'from' => '', 'to' => '']));
+        $this->assertSame(['weak', 'strong', 'banker'], $ids(['races' => 'all']));
+        $this->assertSame(['strong', 'banker'], $ids(['races' => 'strong', 'discipline' => '', 'from' => '', 'to' => '']));
         $this->assertSame([], $ids(['races' => 'strong', 'discipline' => 'T']));
-        $this->assertSame([['weak'], ['strong']], [$ids(['from' => '2026-12-26']), $ids(['to' => '2026-12-25'])]);
+        $this->assertSame([['weak'], ['strong', 'banker']], [$ids(['from' => '2026-12-26']), $ids(['to' => '2026-12-25'])]);
     }
 }

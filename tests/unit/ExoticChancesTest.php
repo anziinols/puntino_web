@@ -44,6 +44,26 @@ final class ExoticChancesTest extends CIUnitTestCase
         $this->assertSame([false, true], [$t['quinella']['strong'], $t['trifecta']['strong']]); // under 30%, over 20%
     }
 
+    /** Worked out apart from this code too (dev_guide/pre-jump-indicators-review.md). */
+    public function testFirstThreeChancesAddUpToThreeAndThoseOf80PercentAreBankers(): void
+    {
+        $race = [3 => .15, 1 => .40, 6 => .04, 2 => .25, 5 => .06, 4 => .10];
+        foreach ([
+            'T' => [.7924, .6908, .5551, .4401, .3051, .2166],
+            'G' => [.7785, .6801, .5517, .4436, .3158, .2303],
+            'H' => [.7744, .6770, .5507, .4447, .3190, .2343],
+        ] as $type => $first3) {
+            $t = ExoticChances::forRace(self::race($race, $type));
+            $this->assertEqualsWithDelta($first3, array_column($t['runners'], 'first3'), .0001); // likeliest first
+            $this->assertEqualsWithDelta(3.0, array_sum(array_column($t['runners'], 'first3')), 1e-9);
+            $this->assertSame([], $t['bankers']); // 79% is not enough
+        }
+
+        $two = ExoticChances::forRace(self::race([4 => 1 / 21, 1 => 1 / 1.6, 5 => 1 / 34, 2 => 1 / 3.2, 3 => 1 / 9]));
+        $this->assertSame([1, 2], array_column($two['bankers'], 'number'));
+        $this->assertEqualsWithDelta([.9080, .8247], array_column($two['bankers'], 'chance'), .0001);
+    }
+
     public function testEveryOrderTogetherIsCertain(): void
     {
         foreach (['T', 'G', 'H'] as $type) {

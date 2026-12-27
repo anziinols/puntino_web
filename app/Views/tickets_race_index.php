@@ -30,11 +30,12 @@ $past = static fn (array $p) => round(100 * $p[0] / $p[1]) . '% <small class="mu
     <p class="an-rule">Worked out from the win odds alone: no AI is used, and your tips and analyses are not changed.
         A race is <strong>strong</strong> when its best pair has at least a <?= $mark(ExoticChances::STRONG_QUINELLA) ?> chance of the quinella,
         or its best three at least <?= $mark(ExoticChances::STRONG_TRIFECTA) ?> of the trifecta in any order.
-        Bet on a strong race once it says <strong>Ready</strong>: odds from the last two minutes are as good as the final ones, earlier odds are not.
-        Gold runner numbers mark the bet that is strong. Strong races hit more often, but no profit is proven.</p>
+        A <strong>banker</strong> is a runner with a chance of at least <?= $mark(ExoticChances::BANKER) ?> of finishing in the first three.
+        Gold runner numbers mark strong bets and bankers. Use them once the race says <strong>Ready</strong>: odds from the last two minutes are as good as the final ones, earlier odds are not.
+        They hit more often than the rest, but no profit is proven.</p>
 
     <?php if ($saving): ?>
-        <p class="an-rule"><strong>Tickets are saved while this page is open</strong>, also in a background tab: each race of the types ticked below, strong or not, from the odds of its last two minutes.
+        <p class="an-rule"><strong>Tickets and bankers are saved while this page is open</strong>, also in a background tab: each race of the types ticked below, strong or not, from the odds of its last two minutes.
             Once a race has run, its hits are counted under <a class="link" href="<?= site_url('tickets/results') ?>">Results of saved tickets</a>.</p>
     <?php else: ?>
         <div class="flash flash-error" role="alert">Tickets are not saved yet: an administrator has to run the new database migration first (System → Migrations).</div>
@@ -60,15 +61,16 @@ $past = static fn (array $p) => round(100 * $p[0] / $p[1]) . '% <small class="mu
     </div>
 
     <div id="tkViews" class="rc-tabs" role="tablist" aria-label="Races">
-        <button type="button" role="tab" data-view="strong" aria-selected="true">Strong races <span class="n" data-count="strong">…</span></button>
-        <button type="button" role="tab" data-view="all" aria-selected="false">All races <span class="n" data-count="all">…</span></button>
+        <button type="button" role="tab" data-view="strong" aria-selected="true">Strong <span class="n" data-count="strong">…</span></button>
+        <button type="button" role="tab" data-view="bankers" aria-selected="false">Bankers <span class="n" data-count="bankers">…</span></button>
+        <button type="button" role="tab" data-view="all" aria-selected="false">All <span class="n" data-count="all">…</span></button>
     </div>
 
     <div id="tkErrors" class="flash flash-error rc-error" role="alert" hidden></div>
     <div id="tkRaces" class="tk-list"><p class="rc-empty">Loading the next races…</p></div>
 
     <details class="rc-raw">
-        <summary>How often these tickets hit in past races, and what they paid</summary>
+        <summary>How often tickets and bankers hit in past races, and what they paid</summary>
         <div class="table-wrap tk-past"><table class="table">
             <thead><tr><th>Hits</th><th class="num">Strong races</th><th class="num">All races</th></tr></thead>
             <tbody>
@@ -84,6 +86,8 @@ $past = static fn (array $p) => round(100 * $p[0] / $p[1]) . '% <small class="mu
         <p class="an-sub"><?= number_format($ticket['past']['all'][1]) ?> finished races of 16 to 27 December 2026 with <?= ExoticChances::MIN_RUNNERS ?> or more runners, at their final odds.
             <b>More hits is not more profit:</b> where the tote dividends are known (1,186 races) these tickets paid back 91 to 95 cents for each $1 bet.
             In strong races it was between 82 cents and $1.11, on too few races to call that a profit.</p>
+        <p class="an-sub"><b>Bankers</b> finished in the first three <?= $past(TicketStats::BANKERS_PAST) ?> of the time, in 8,157 finished races of 11 to 27 December 2026. About 2 races in 9 had one.
+            Backed to win they paid back 88 cents for each $1. A place bet pays only the first two when a race has 5 to 7 runners: there 76% of them made that.</p>
     </details>
 </section>
 

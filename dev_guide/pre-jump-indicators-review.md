@@ -225,10 +225,12 @@ repeats.
 A computer search for combinations (boosted trees) found none that matter: with the odds 59.8% hits against 59.6%, quinella 20.8%
 against 20.5%, trifecta 15.5% against 15.6%. Without the odds 48.8%.
 
-## 9. What follows for Puntino (nothing of this is built)
+## 9. What follows for Puntino (only item 1 is built)
 
-1. Show bankers: runners with an 80%+ chance of a first-three finish on the latest odds, trap 1 counted in the UK and Ireland, and
-   save them so that they can be judged.
+1. **Built 2026-12-27:** bankers on the Tickets page, runners with an 80%+ chance of a first-three finish on the latest odds, saved so
+   that they can be judged. Formula and figures: `quinella-trifecta-review.md`, section 10. Trap 1 is not counted there: with that
+   formula it would add a banker in only about 2 of every 100 British and Irish greyhound races (the curve of this study gained
+   more, section 4), and bankers would no longer come from the odds alone.
 2. Rank the picks again on the latest odds until the real start.
 3. Mark clear races: the two shortest odds at 60% or more together.
 4. Keep the pre-jump figures as an explanation of a pick, not as a reason to change it.

@@ -3,18 +3,25 @@
 namespace App\Libraries;
 
 /**
- * Quinella and trifecta chances of a race, worked out from its win odds alone, and the tickets most likely to hit.
+ * Quinella and trifecta chances of a race, worked out from its win odds alone, the tickets most likely to hit, and its
+ * bankers: the runners very likely to finish in the first three.
  * Pure: no AI, no form, no database. Used only by Racing → Tickets; the tips and the hit rule (HitRule) do not use it.
  *
  * The win chance is 1 / odds without the bookmaker's margin (MarketOdds). A runner that does not win runs second or third
  * by its share among the runners left, but favourites fill those places less often than their win chance says, so each
  * place has its own power on the chance ("discounted Harville"). The powers were fitted on 1,107 finished races and
- * checked on 435 others: dev_guide/quinella-trifecta-review.md.
+ * checked on 435 others: dev_guide/quinella-trifecta-review.md. A first-three finish has a formula of its own: firstThree().
  */
 final class ExoticChances
 {
     /** Powers on the win chance for first, second and third place, by race type. */
     private const FIT = ['T' => [1.10, .85, .68], 'G' => [1.27, .60, .46], 'H' => [1.10, .70, .57]];
+
+    /** Power on the win chance for a finish in the first three, by race type: firstThree(). */
+    private const FIRST_THREE = ['T' => 1.14, 'G' => 1.07, 'H' => 1.05];
+
+    /** A runner with at least this chance of finishing in the first three is a banker. */
+    public const BANKER = .80;
 
     /** A race is strong for a quinella when its best pair has at least this chance, for a trifecta when its best three do (any order). */
     public const STRONG_QUINELLA = .30;
@@ -35,10 +42,12 @@ final class ExoticChances
      * @param array $race RacingFeeds::ladbrokesRace()['race']
      *
      * @return array{
-     *     runners: list<array{number: int|string, name: string, odds: float, chance: float}>,
+     *     runners: list<array{number: int|string, name: string, odds: float, chance: float, first3: float}>,
+     *     bankers: list<array{number: int|string, chance: float}>,
      *     quinella: array{strong: bool, pairs: list<array{runners: list<int|string>, chance: float}>},
      *     trifecta: array{strong: bool, box: float, tickets: array<int, array{places: list<list<int|string>>, bets: int, chance: float}>}
-     * }|null runners likeliest first; box = the best three in any order; tickets by the most bets they may hold
+     * }|null runners likeliest first, with their chances of winning (chance) and of a first-three finish (first3), which is
+     *     also a banker's chance; box = the best three in any order; tickets by the most bets they may hold
      */
     public static function forRace(array $race): ?array
     {
@@ -78,9 +87,12 @@ final class ExoticChances
         }
 
         $byNumber = array_column($runners, null, 'number');
+        $first3   = self::firstThree($market, self::FIRST_THREE[$race['discipline']]);
+        $bankers  = array_filter($first3, static fn ($p) => $p >= self::BANKER);
 
         return [
-            'runners'  => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n]], $order),
+            'runners'  => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n], 'first3' => $first3[$n]], $order),
+            'bankers'  => array_map(static fn ($n, $p) => ['number' => $n, 'chance' => $p], array_keys($bankers), $bankers),
             'quinella' => ['strong' => $pairs[0]['chance'] >= self::STRONG_QUINELLA, 'pairs' => array_slice($pairs, 0, self::PAIRS)],
             'trifecta' => ['strong' => $box >= self::STRONG_TRIFECTA, 'box' => $box, 'tickets' => $tickets],
         ];
@@ -107,6 +119,31 @@ final class ExoticChances
     private static function running(array $race): array
     {
         return array_filter((array) ($race['runners'] ?? []), static fn ($r) => empty($r['scratched']) && isset($r['number']));
+    }
+
+    /**
+     * Each runner's chance of finishing in the first three: v / (v + k), with v its win chance to a power, and k the same for
+     * the whole race and such that the chances add up to three. Adding up the trifecta chances instead gives favourites too
+     * much. On 8,157 finished races the runners put at 80% or more that way made it 83% of the time where it said 87%; with
+     * this formula 87% where it said 85%: dev_guide/quinella-trifecta-review.md, section 10.
+     *
+     * @param array<int|string, float> $market runner number => win chance
+     *
+     * @return array<int|string, float> in the same order
+     */
+    private static function firstThree(array $market, float $power): array
+    {
+        $v       = array_map(static fn ($p) => $p ** $power, $market);
+        $chances = static fn (float $k) => array_map(static fn ($x) => $x / ($x + $k), $v);
+        $low     = 0.0;
+        $high    = 1.0; // always too much: the chances add up to less than one with it
+
+        for ($i = 0; $i < 60; $i++) {
+            $k = ($low + $high) / 2;
+            array_sum($chances($k)) > 3 ? $low = $k : $high = $k;
+        }
+
+        return $chances($high);
     }
 
     /**

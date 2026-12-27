@@ -6,7 +6,8 @@ use App\Libraries\TicketStats;
 /** @var array $filters @var bool $saving @var int $pending @var array $stats @var int $total @var array $rows @var int $page @var int $pages */
 
 $strong  = $filters['races'] === 'strong';
-$chosen  = ['Quinella' => $filters['quinella'], 'Trifecta' => $filters['trifecta']];
+$bets    = ['Quinella' => $filters['quinella'], 'Trifecta' => $filters['trifecta']]; // the chosen ticket of each
+$chosen  = $bets + ['Bankers' => 'bankers'];                                         // what the tables below split up
 $totals  = $stats['tickets'];
 $counted = $total - $stats['waiting'] - $stats['left'];
 $pageUrl = static fn (int $p) => site_url('tickets/results') . '?' . http_build_query(array_filter($filters + ['page' => $p > 1 ? $p : null]));
@@ -24,24 +25,25 @@ $bar = static fn (array $t) => '<span class="an-bar tk-bar"><span class="an-bar-
 
 // The same with its numbers under it
 $cell = static fn (?array $t) => $t === null ? '<span class="muted-cell">—</span>'
-    : $bar($t) . '<small class="muted-cell tk-of">' . $t['hits'] . ' of ' . $t['races'] . ' · said ' . $pct($said($t)) . '</small>';
+    : $bar($t) . '<small class="muted-cell tk-of">' . $t['hits'] . '&nbsp;of&nbsp;' . $t['races'] . ', said&nbsp;' . $pct($said($t)) . '</small>';
+
+// Each ticket and the bankers: name, and in the past test the hits, the races and what $1 paid back
+$list = array_map(static fn ($t) => [$t['name'], ...$t['past'][$filters['races']]], TicketStats::TICKETS)
+    + ['bankers' => ['Bankers: in the first three', ...TicketStats::BANKERS_PAST, null]];
 
 $verdicts = [
-    'few'    => ['rc-b-closed', 'Too few races'],
+    'few'    => ['rc-b-closed', 'Too few yet'],
     'same'   => ['badge-user', 'No clear difference'],
     'better' => ['badge-success', 'Better than expected'],
     'worse'  => ['badge-error', 'Worse than expected'],
 ];
 $changes = [
-    'few'    => 'too few races to tell yet. It takes ' . TicketStats::MIN_RACES . ' in each half.',
+    'few'    => 'too few to tell yet. It takes ' . TicketStats::MIN_RACES . ' in each half.',
     'same'   => 'no clear change. Luck alone can explain the difference.',
     'better' => 'better than before, by more than luck explains.',
     'worse'  => 'worse than before, by more than luck explains.',
 ];
-$columns = [ // of the tables that split the races up, side by side when there is room
-    ['type' => ['By race type', 'Type'], 'size' => ['By number of runners', 'Runners']],
-    ['chance' => ['By the chance the ticket gave', 'Chance given']],
-];
+$splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners', 'Runners'], 'chance' => ['By the chance given', 'Chance given']];
 $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
 ?>
 <?= $this->extend('templates/main_template') ?>
@@ -59,9 +61,9 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
         <a class="btn-ghost btn-inline" href="<?= site_url('tickets') ?>">Coming races</a>
     </div>
 
-    <p class="an-rule">The <a class="link" href="<?= site_url('tickets') ?>">Tickets page</a> saves each race's tickets from the odds of its last two minutes, and they are never changed after the race.
-        A ticket is a <strong>hit</strong> when the winning quinella or trifecta was on it.
-        <strong>Said</strong> = how often the tickets themselves said they would hit. Compare the two: a week of easy races has more hits without the tickets being any better.</p>
+    <p class="an-rule">The <a class="link" href="<?= site_url('tickets') ?>">Tickets page</a> saves each race's tickets and bankers from the odds of its last two minutes, and they are never changed after the race.
+        A ticket is a <strong>hit</strong> when the winning quinella or trifecta was on it, a banker when it finished in the first three.
+        <strong>Said</strong> = how often they should hit by the chances they were given. Compare the two: a week of easy races has more hits without the tickets being any better.</p>
 
     <?php if (! $saving): ?>
         <div class="flash flash-error" role="alert">Tickets are not saved yet: an administrator has to run the new database migration first (System → Migrations).</div>
@@ -70,7 +72,7 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
     <form method="get" action="<?= site_url('tickets/results') ?>" class="rc-controls an-filters tk-filters" id="anFilters" data-no-ajax>
         <label class="an-field"><span class="an-label">Races</span>
             <select name="races">
-                <option value="strong">Strong bets only</option>
+                <option value="strong">Strong or banker</option>
                 <option value="all" <?= $strong ? '' : 'selected' ?>>All races</option>
             </select>
         </label>
@@ -82,7 +84,7 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
                 <?php endforeach; ?>
             </select>
         </label>
-        <?php foreach ($chosen as $label => $key): $bet = strtolower($label); ?>
+        <?php foreach ($bets as $label => $key): $bet = strtolower($label); ?>
             <label class="an-field"><span class="an-label"><?= $label ?></span>
                 <select name="<?= $bet ?>">
                     <?php foreach (TicketStats::TICKETS as $k => $t): if ($t['bet'] !== $bet) { continue; } ?>
@@ -109,7 +111,7 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
     <?php if ($total === 0): ?>
         <div class="an-empty">
             <p><strong>No saved tickets here yet.</strong></p>
-            <p>Keep the <a class="link" href="<?= site_url('tickets') ?>">Tickets page</a> open, in a background tab if you like. Each race's tickets are saved two minutes before its start and counted here once it has run.</p>
+            <p>Keep the <a class="link" href="<?= site_url('tickets') ?>">Tickets page</a> open, in a background tab if you like. Each race's tickets and bankers are saved two minutes before its start and counted here once it has run.</p>
             <?php if ($strong || $filters['discipline'] . $filters['from'] . $filters['to'] !== ''): ?>
                 <p class="muted-cell">Races that do not match the choices above are left out. <a class="link" href="<?= site_url('tickets/results?races=all') ?>">Show every saved race</a></p>
             <?php endif; ?>
@@ -117,15 +119,15 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
     <?php else: ?>
 
     <?php /* ---------- Headline ---------- */ ?>
-    <div class="an-tiles">
+    <div class="an-tiles tk-tiles">
         <?php foreach ($chosen as $label => $key): $t = $totals[$key]; ?>
             <div class="an-tile an-tile-rate">
                 <span class="an-tile-label"><?= $label ?> hit rate</span>
                 <span class="an-tile-value"><?= $t['races'] ? $pct($rate($t)) : '—' ?></span>
-                <span class="an-tile-note"><?= $t['races'] ? $t['hits'] . ' of ' . $count($t['races'], 'race') . ' · the tickets said ' . $pct($said($t)) : 'no finished race yet' ?></span>
+                <span class="an-tile-note"><?= $t['races'] ? $t['hits'] . ' of ' . $count($t['races'], $key === 'bankers' ? 'banker' : 'race') . ' · said ' . $pct($said($t)) : 'none has finished yet' ?></span>
             </div>
         <?php endforeach; ?>
-        <?php foreach ($chosen as $label => $key): $t = $totals[$key]; ?>
+        <?php foreach ($bets as $label => $key): $t = $totals[$key]; ?>
             <div class="an-tile">
                 <span class="an-tile-label"><?= $label ?> paid back</span>
                 <span class="an-tile-value"><?= $t['staked'] ? $money($t['back'] / $t['staked']) : '—' ?></span>
@@ -133,7 +135,7 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
             </div>
         <?php endforeach; ?>
         <div class="an-tile">
-            <span class="an-tile-label"><?= $strong ? 'Strong races saved' : 'Races saved' ?></span>
+            <span class="an-tile-label"><?= $strong ? 'Strong or banker races' : 'Races saved' ?></span>
             <span class="an-tile-value"><?= number_format($total) ?></span>
             <span class="an-tile-note"><?= number_format($counted) ?> counted · <?= number_format($stats['waiting']) ?> waiting for a result<?= $stats['left'] ? ' · ' . number_format($stats['left']) . ' not counted' : '' ?></span>
         </div>
@@ -141,24 +143,24 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
 
     <?php if ($counted > 0): ?>
     <section class="an-card">
-        <h2 class="an-h">How each ticket did</h2>
+        <h2 class="an-h">How tickets and bankers did</h2>
         <p class="an-sub">Gold bar: how often it hit. White line: how often it said it would.
             Verdict: better or worse only when the gap is too big for luck.
-            Past test: the same ticket on races of 16 to 27 December 2026, all types, at their final odds.
+            Past test: the same on races of 16 to 27 December 2026 (bankers: from 11 December), all types, at their final odds.
             Paid back: what each $1 bet returned at the average tote dividend. Under $1.00 is a loss, however often it hits.</p>
-        <div class="table-wrap"><table class="table an-group an-stack">
-            <thead><tr><th>Ticket</th><th>Hit rate</th><th>Verdict</th><th class="num">Past test</th><th class="num">Paid back</th><th class="num">Past test</th></tr></thead>
+        <div class="table-wrap"><table class="table an-group an-stack tk-each">
+            <thead><tr><th>Bet</th><th>Hit rate</th><th>Verdict</th><th class="num">Past test</th><th class="num">Paid back</th><th class="num">Past test</th></tr></thead>
             <tbody>
-            <?php foreach (TicketStats::TICKETS as $key => $ticket): $t = $totals[$key]; if (! $t['races']) { continue; } ?>
-                <?php [$pastHits, $pastRaces, $pastPaid] = $ticket['past'][$filters['races']]; [$cls, $verdict] = $verdicts[TicketStats::verdict($t)]; ?>
+            <?php foreach ($list as $key => [$name, $pastHits, $pastRaces, $pastPaid]): $t = $totals[$key]; if (! $t['races']) { continue; } ?>
+                <?php [$cls, $verdict] = $verdicts[TicketStats::verdict($t)]; ?>
                 <tr>
-                    <th scope="row" class="an-name"><?= $ticket['name'] ?></th>
+                    <th scope="row" class="an-name"><?= $name ?></th>
                     <td data-label="Hit rate"><?= $cell($t) ?></td>
                     <td data-label="Verdict"><span class="badge <?= $cls ?>"><?= $verdict ?></span></td>
                     <td class="num muted-cell" data-label="Past test"><?= $pct(100 * $pastHits / $pastRaces) ?></td>
                     <td class="num" data-label="Paid back"><?= $t['staked'] ? $money($t['back'] / $t['staked']) : '—' ?>
-                        <?php if ($t['staked']): ?><small class="muted-cell tk-of"><?= $money($t['back'] - $t['staked'], 0) ?> on <?= $money($t['staked'], 0) ?></small><?php endif; ?></td>
-                    <td class="num muted-cell" data-label="Past test paid"><?= $money($pastPaid) ?></td>
+                        <?php if ($t['staked']): ?><small class="muted-cell tk-of"><?= $money($t['back'] - $t['staked'], 0) ?> on&nbsp;<?= $money($t['staked'], 0) ?></small><?php endif; ?></td>
+                    <td class="num muted-cell" data-label="Past test paid"><?= $pastPaid === null ? '—' : $money($pastPaid) ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
@@ -167,7 +169,7 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
 
     <section class="an-card">
         <h2 class="an-h">Are they getting better?</h2>
-        <p class="an-sub">The first half of these races against the second half. The tickets follow fixed rules, so expect no real change until the rules are changed.</p>
+        <p class="an-sub">The first half of these races against the second half. Tickets and bankers follow fixed rules, so expect no real change until the rules are changed.</p>
         <?php foreach ($chosen as $label => $key): [$earlier, $later] = $stats['halves'][strtolower($label)]; $change = TicketStats::change($earlier, $later); ?>
             <p class="an-sub tk-change"><strong><?= $label ?>:</strong> <?= $changes[$change] ?>
                 <?php if ($change !== 'few'): ?>
@@ -178,36 +180,32 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
             <thead><tr><th>Races of</th><?php foreach ($chosen as $label => $key): ?><th><?= $label ?></th><?php endforeach; ?></tr></thead>
             <tbody>
             <?php foreach ($stats['groups']['period'] as $g): ?>
-                <tr><th scope="row"><?= $g['label'] ?></th><td><?= $cell($g['quinella'] ?? null) ?></td><td><?= $cell($g['trifecta'] ?? null) ?></td></tr>
+                <tr><th scope="row"><?= $g['label'] ?></th><?php foreach ($chosen as $label => $key): ?><td><?= $cell($g[strtolower($label)] ?? null) ?></td><?php endforeach; ?></tr>
             <?php endforeach; ?>
             </tbody>
         </table></div>
     </section>
 
-    <div class="tk-groups">
-        <?php foreach ($columns as $groups): ?><div>
-        <?php foreach ($groups as $by => [$title, $head]): ?>
-            <section class="an-card">
-                <h2 class="an-h"><?= $title ?></h2>
-                <div class="table-wrap"><table class="table an-group tk-split">
-                    <thead><tr><th><?= $head ?></th><?php foreach ($chosen as $label => $key): ?><th><?= $label ?></th><?php endforeach; ?></tr></thead>
-                    <tbody>
-                    <?php foreach ($stats['groups'][$by] as $g): ?>
-                        <tr><th scope="row"><?= $g['label'] ?></th><td><?= $cell($g['quinella'] ?? null) ?></td><td><?= $cell($g['trifecta'] ?? null) ?></td></tr>
-                    <?php endforeach; ?>
-                    </tbody>
-                </table></div>
-            </section>
-        <?php endforeach; ?>
-        </div><?php endforeach; ?>
-    </div>
+    <?php foreach ($splits as $by => [$title, $head]): ?>
+        <section class="an-card">
+            <h2 class="an-h"><?= $title ?></h2>
+            <div class="table-wrap"><table class="table an-group tk-split">
+                <thead><tr><th><?= $head ?></th><?php foreach ($chosen as $label => $key): ?><th><?= $label ?></th><?php endforeach; ?></tr></thead>
+                <tbody>
+                <?php foreach ($stats['groups'][$by] as $g): ?>
+                    <tr><th scope="row"><?= $g['label'] ?></th><?php foreach ($chosen as $label => $key): ?><td><?= $cell($g[strtolower($label)] ?? null) ?></td><?php endforeach; ?></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+        </section>
+    <?php endforeach; ?>
     <?php endif; ?>
 
     <section class="an-card">
         <h2 class="an-h">Race by race <span class="rc-count"><?= $count($total, 'race') ?></span></h2>
-        <p class="an-sub">Under each result: the bets that were on the ticket. A trifecta reads first / second / third.</p>
+        <p class="an-sub">Under each result: the bets that were on the ticket. A trifecta reads first / second / third. A banker is given by its runner number, with its chance of finishing in the first three.</p>
         <div class="table-wrap"><table class="table an-group an-stack tk-races">
-            <thead><tr><th>Race</th><th>First three</th><th>Quinella</th><th>Trifecta</th></tr></thead>
+            <thead><tr><th>Race</th><th>First three</th><th>Quinella</th><th>Trifecta</th><th>Bankers</th></tr></thead>
             <tbody>
             <?php foreach ($rows as $r): ?>
                 <?php
@@ -223,7 +221,7 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
                             <?= esc(implode(', ', array_keys(array_filter($result['places'], static fn ($p) => $p <= 3)))) ?>
                             <?php if ($score === null): ?><small class="muted-cell tk-of">Not counted (scratched late: <?= esc(implode(', ', $result['scratched'])) ?>)</small><?php endif; ?>
                         <?php else: ?><span class="muted-cell"><?= $noResult[$r['status']] ?? 'Waiting…' ?></span><?php endif; ?></td>
-                    <?php foreach ($chosen as $label => $key): $bet = strtolower($label); $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; ?>
+                    <?php foreach ($bets as $label => $key): $bet = strtolower($label); $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; ?>
                         <td data-label="<?= $label ?>"><?php if ($strong && ! $r["{$bet}_strong"]): ?><span class="muted-cell">Not strong</span><?php else: ?>
                             <?php if ($s !== null): ?><span class="badge an-b-<?= $s['hit'] ? 'hit' : 'miss' ?>"><?= $s['hit'] ? 'Hit' : 'Miss' ?></span><?php endif; ?>
                             <?php if (! $strong && $r["{$bet}_strong"]): ?><span class="badge badge-pending">Strong</span><?php endif; ?>
@@ -233,6 +231,10 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
                                 : implode(' / ', array_map(static fn ($place) => implode(',', $place), $ticket['runners']))) ?></small>
                         <?php endif; ?></td>
                     <?php endforeach; ?>
+                    <td data-label="Bankers"><?php foreach ($bankers = TicketStats::bankers($r) as $b): ?>
+                            <div class="tk-banker"><?php if ($b['hit'] !== null): ?><span class="badge an-b-<?= $b['hit'] ? 'hit' : 'miss' ?>"><?= $b['hit'] ? 'Hit' : 'Miss' ?></span><?php endif; ?>
+                                <b class="tk-num"><?= esc($b['number']) ?></b> <?= $pct(100 * $b['chance']) ?></div>
+                        <?php endforeach; ?><?php if (! $bankers): ?><span class="muted-cell">None</span><?php endif; ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

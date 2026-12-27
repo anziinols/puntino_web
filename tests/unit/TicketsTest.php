@@ -1,6 +1,7 @@
 <?php
 
 use App\Controllers\Tickets;
+use App\Database\Migrations\AddBankersToRaceTickets;
 use App\Database\Migrations\CreateRaceTickets;
 use App\Models\RaceTicketModel;
 use CodeIgniter\Test\CIUnitTestCase;
@@ -19,11 +20,16 @@ final class TicketsTest extends CIUnitTestCase
     /** The table of saved tickets, in the in-memory database; without it nothing can be saved. */
     private ?CreateRaceTickets $table = null;
 
-    private function makeTable(): void
+    private function makeTable(bool $complete = true): void
     {
         require_once APPPATH . 'Database/Migrations/2026-12-27-000025_CreateRaceTickets.php';
+        require_once APPPATH . 'Database/Migrations/2026-12-27-000026_AddBankersToRaceTickets.php';
         $this->table = new CreateRaceTickets();
         $this->table->up();
+        if ($complete) {
+            (new AddBankersToRaceTickets())->up();
+        }
+        db_connect()->resetDataCache(); // the tests share one connection, which remembers the columns of the last table
     }
 
     protected function tearDown(): void
@@ -67,6 +73,8 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame([1, 3, 4, 5, 6], array_column($d['tickets']['runners'], 'number')); // scratched #2 is in no ticket
         $this->assertSame([1, 3], $d['tickets']['quinella']['pairs'][0]['runners']);
         $this->assertSame([6, 12, 24], array_keys($d['tickets']['trifecta']['tickets']));
+        $this->assertSame([1], array_column($d['tickets']['bankers'], 'number'));
+        $this->assertEqualsWithDelta([.8185, .7231, .6285, .5230, .3069], array_column($d['tickets']['runners'], 'first3'), .0001);
         $this->assertSame([true, false], [$d['late'], $d['saved']]); // no table yet: the page works, and says that nothing is saved
     }
 
@@ -83,6 +91,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame([true, true], [$late['late'], $late['saved']]);
         $this->assertSame([self::RACE, '2026-12-27', 'Sandown', 'R5 Cup', '2026-12-27 03:00:05'], [$row['race_id'], $row['race_date'], $row['meeting'], $row['race_title'], $row['odds_at']]);
         $this->assertSame([1, 3], json_decode($row['tickets'], true)['quinella'][0]['runners']);
+        $this->assertSame([1, [1]], [(int) $row['bankers'], array_column(json_decode($row['tickets'], true)['bankers'], 'number')]);
     }
 
     public function testARaceWithoutEveryPriceHasNoTicket(): void
@@ -112,12 +121,22 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('href="' . site_url('tickets') . '"', $html);
         $this->assertStringContainsString('<option value="24" selected>', $html);
         $this->assertStringContainsString('41% <small class="muted-cell">120 of 293</small>', $html); // the past test
+        $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
+        $this->assertStringContainsString('87% <small class="muted-cell">1,761 of 2,033</small>', $html);
     }
 
     public function testWithoutItsTableThePagesWorkAndSayThatNothingIsSaved(): void
     {
         $this->assertStringContainsString('data-settle-url=""', $html = $this->page('index'));
         $this->assertStringContainsString('Tickets are not saved yet', $html);
+        $this->assertStringContainsString('Tickets are not saved yet', $this->page('results'));
+    }
+
+    public function testATableWithoutTheBankersIsNotReadyEither(): void
+    {
+        $this->makeTable(false);
+
+        $this->assertStringContainsString('data-settle-url=""', $this->page('index'));
         $this->assertStringContainsString('Tickets are not saved yet', $this->page('results'));
     }
 
@@ -139,16 +158,19 @@ final class TicketsTest extends CIUnitTestCase
         $this->makeTable();
         $this->assertStringContainsString('No saved tickets here yet', $this->page('results'));
 
-        $this->race([1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]); // strong for both bets
+        $this->race([1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]); // strong for both bets, with 1 and 3 as bankers
         $waiting = $this->page('results');
         $this->assertStringContainsString('data-pending="' . (time() > 1798340520 + 600 ? 1 : 0) . '"', $waiting);
         $this->assertStringContainsString('Waiting…', $waiting);
-        $this->assertStringNotContainsString('How each ticket did', $waiting);
+        $this->assertMatchesRegularExpression('~<div class="tk-banker">\s*<b class="tk-num">1</b> 91%</div>~', $waiting); // no hit or miss yet
+        $this->assertStringNotContainsString('How tickets and bankers did', $waiting);
 
         (new RaceTicketModel())->where('race_id', self::RACE)->set(['status' => 'resulted', 'check_at' => null, 'result' => '{"places":{"3":1,"1":2,"6":3},"scratched":[]}',
             'dividends' => '{"quinella":{"1-3":2.5},"trifecta":{"3-1-6":80}}'])->update();
         $html = $this->page('results');
-        $this->assertStringContainsString('How each ticket did', $html);
+        $this->assertStringContainsString('How tickets and bankers did', $html);
+        $this->assertStringContainsString('2 of 2 bankers · said 87%', $html);
+        $this->assertMatchesRegularExpression('~<span class="badge an-b-hit">Hit</span>\s*<b class="tk-num">3</b> 82%</div>~', $html);
         $this->assertStringContainsString('R5 Cup', $html);
         $this->assertStringContainsString('3, 1, 6', $html);
         $this->assertStringContainsString('with 3 bets, paid $2.50', $html);

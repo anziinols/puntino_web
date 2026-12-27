@@ -1,5 +1,5 @@
 /**
- * Racing → Tickets: the races of the next hour with their quinella and trifecta chances and tickets.
+ * Racing → Tickets: the races of the next hour with their quinella and trifecta chances and tickets, and their bankers.
  * The race list comes from racing/feed, each race's tickets from tickets/race (app/Controllers/Tickets.php), which works
  * them out from the odds of that moment and saves them when the odds are from the last two minutes. Races are read again as
  * their start nears, on their own. A background tab reads only what is still to be saved.
@@ -160,23 +160,34 @@
     }
 
     // --- Render ---
+    const isStrong  = r => !!r.tickets && (r.tickets.quinella.strong || r.tickets.trifecta.strong);
+    const hasBanker = r => !!r.tickets && r.tickets.bankers.length > 0;
+    const isReady   = r => r.late && (isStrong(r) || hasBanker(r));
+    const VIEWS     = { strong: isStrong, bankers: hasBanker, all: () => true }; // the tabs, and the races each shows
+
     function shown() {
         const types = typeBoxes.filter(b => b.checked).map(b => b.value);
         return [...races.values()].filter(r => types.includes(r.type)).sort((a, b) => a.startMs - b.startMs || a.name.localeCompare(b.name));
     }
 
-    const isStrong = r => !!r.tickets && (r.tickets.quinella.strong || r.tickets.trifecta.strong);
-    const isReady  = r => r.late && isStrong(r);
+    function bet(name, mark, body) {
+        return `<section class="tk-bet"><h3 class="an-label">${name}${mark ? ` <span class="badge badge-pending">${mark}</span>` : ''}</h3>${body}</section>`;
+    }
 
-    function bet(name, strong, body) {
-        return `<section class="tk-bet${strong ? ' is-strong' : ''}">
-            <h3 class="an-label">${name}${strong ? ' <span class="badge badge-pending">Strong</span>' : ''}</h3>${body}</section>`;
+    const gold = on => (on ? ' is-gold' : ''); // the runner numbers inside are gold
+
+    // The likeliest three, each with its own chance of finishing in the first three: every banker is among them
+    function firstThree({ runners, bankers }) {
+        const isBanker = x => bankers.some(b => b.number === x.number);
+        return bet('First 3', bankers.length ? `Banker${bankers.length > 1 ? 's' : ''}` : '', `
+            <ul class="tk-lines">${runners.slice(0, 3).map(x => `<li class="${gold(isBanker(x))}">${nums([x.number])}<span class="tk-pct">${pct(x.first3)}</span></li>`).join('')}</ul>
+            ${bankers.length && runners.length < 8 ? '<p class="tk-sum">A place bet pays only the first two</p>' : ''}`);
     }
 
     function quinella(q) {
         const all = q.pairs.reduce((sum, p) => sum + p.chance, 0);
-        return bet('Quinella', q.strong, `
-            <ul class="tk-lines">${q.pairs.map(p => `<li>${nums(p.runners)}<span class="tk-pct">${pct(p.chance)}</span></li>`).join('')}</ul>
+        return bet('Quinella', q.strong ? 'Strong' : '', `
+            <ul class="tk-lines${gold(q.strong)}">${q.pairs.map(p => `<li>${nums(p.runners)}<span class="tk-pct">${pct(p.chance)}</span></li>`).join('')}</ul>
             ${q.pairs.length > 1 ? `<p class="tk-sum"><b>${pct(all)}</b> with all ${q.pairs.length} bets</p>` : ''}`);
     }
 
@@ -184,15 +195,15 @@
         const { places, bets, chance } = t.tickets[betsInput.value];
         const boxed = places[0].length === places[2].length; // the same runners in every place
         const lines = boxed ? [['Box', places[0]]] : [['1st', places[0]], ['2nd', places[1]], ['3rd', places[2]]];
-        return bet('Trifecta', t.strong, `
-            <ul class="tk-lines">${lines.map(([label, numbers]) => `<li><span class="tk-place">${label}</span>${nums(numbers)}</li>`).join('')}</ul>
+        return bet('Trifecta', t.strong ? 'Strong' : '', `
+            <ul class="tk-lines${gold(t.strong)}">${lines.map(([label, numbers]) => `<li><span class="tk-place">${label}</span><span class="tk-set">${nums(numbers)}</span></li>`).join('')}</ul>
             <p class="tk-sum"><b>${pct(chance)}</b> with ${bets} bets</p>`);
     }
 
     function runners(rows) {
-        return `<details class="tk-runners"><summary>Runners and win chances</summary>
-            <table class="table"><thead><tr><th class="num">#</th><th>Runner</th><th class="num">Odds</th><th class="num">Win chance</th></tr></thead>
-            <tbody>${rows.map(x => `<tr><td class="num">${esc(x.number)}</td><td>${esc(x.name)}</td><td class="num">$${x.odds.toFixed(2)}</td><td class="num">${(100 * x.chance).toFixed(1)}%</td></tr>`).join('')}</tbody></table></details>`;
+        return `<details class="tk-runners"><summary>Runners and chances</summary>
+            <table class="table"><thead><tr><th class="num">#</th><th>Runner</th><th class="num">Odds</th><th class="num">To win</th><th class="num">First 3</th></tr></thead>
+            <tbody>${rows.map(x => `<tr><td class="num">${esc(x.number)}</td><td>${esc(x.name)}</td><td class="num">$${x.odds.toFixed(2)}</td><td class="num">${(100 * x.chance).toFixed(1)}%</td><td class="num">${pct(x.first3)}</td></tr>`).join('')}</tbody></table></details>`;
     }
 
     // The times are left empty here and filled in every second by tick()
@@ -201,7 +212,7 @@
             : !r.tickets ? `<span class="badge badge-error">${r.failed ? 'Not loaded' : 'No ticket'}</span>`
             : `<span class="badge ${isReady(r) ? 'badge-success' : 'rc-b-closed'}">${isReady(r) ? 'Ready' : r.late ? 'Not strong' : 'Early odds'}</span> <span class="tk-age" data-as-of="${r.asOf}"></span>${
                 r.late && SETTLE_URL ? ` <span class="tk-info">· ${r.saved ? 'saved' : 'not saved'}</span>` : ''}`;
-        const body = r.tickets ? quinella(r.tickets.quinella) + trifecta(r.tickets.trifecta) + runners(r.tickets.runners)
+        const body = r.tickets ? `<div class="tk-bets">${firstThree(r.tickets)}${quinella(r.tickets.quinella)}${trifecta(r.tickets.trifecta)}</div>${runners(r.tickets.runners)}`
             : `<p class="tk-wait">${!r.seen ? '' : r.failed ? 'The odds could not be loaded. They are asked for again on their own.' : esc(r.reason)}</p>`;
         return `<header class="tk-head">
                 <span class="countdown tk-time" data-start="${r.startMs}"></span>
@@ -229,16 +240,14 @@
         if (!listed.length) return 'No races in the next hour.';
         const unread = listed.filter(r => !r.seen).length;
         return unread ? `Reading the odds of ${unread} race${unread === 1 ? '' : 's'}…`
-            : 'No strong race in the next hour so far. The odds are read again as each race comes closer. All races shows every ticket.';
+            : `No ${view === 'bankers' ? 'banker' : 'strong race'} in the next hour so far. The odds are read again as each race comes closer. Every race is under All.`;
     }
 
     function render() {
         const listed = shown();
-        const strong = listed.filter(isStrong);
-        const rows   = view === 'strong' ? strong : listed;
+        const rows   = listed.filter(VIEWS[view]);
 
-        viewTabs.querySelector('[data-count="strong"]').textContent = strong.length;
-        viewTabs.querySelector('[data-count="all"]').textContent = listed.length;
+        viewTabs.querySelectorAll('[data-count]').forEach(el => { el.textContent = listed.filter(VIEWS[el.dataset.count]).length; });
         root.querySelectorAll('[data-n]').forEach(el => { el.textContent = [...races.values()].filter(r => r.type === el.dataset.n).length; });
         if (loaded) status.textContent = `${listed.filter(r => r.tickets).length} of ${listed.length} races have a ticket`;
 
