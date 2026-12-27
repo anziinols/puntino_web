@@ -2083,19 +2083,20 @@ button.is-busy::before {
     border-radius: var(--radius);
     background: rgba(255, 255, 255, .03);
 }
-.tk-race.is-ready { border-color: rgba(15, 165, 82, .7); background: rgba(15, 165, 82, .1); }
+.tk-race.is-ready, .tk-race.is-hit { border-color: rgba(15, 165, 82, .7); background: rgba(15, 165, 82, .1); }
+.tk-race.is-miss { border-color: rgba(220, 80, 60, .5); background: rgba(220, 80, 60, .05); }
 .tk-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .tk-time { font-family: 'Outfit', system-ui, sans-serif; font-size: 1.5rem; line-height: 1.15; }
 .tk-name { color: #fff; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .tk-name:hover, .tk-name:focus-visible { color: var(--gold); text-decoration: underline; }
 .tk-info, .tk-age { color: var(--text-muted); font-size: .85rem; }
 .tk-state { margin-top: 4px; }
-.tk-info .rc-ai, .tk-races .rc-ai { margin-top: 5px; }
+.tk-info .rc-ai { margin-top: 5px; }
 /* Side by side as far as there is room; the trifecta is the first to go to a line of its own */
 .tk-bets { display: flex; flex-wrap: wrap; gap: 14px 24px; }
 .tk-bet { flex: 1 1 140px; }
 .tk-bet:last-child { flex: 2 1 270px; }
-.tk-bet h3 { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0 0 8px; }
+.tk-bet h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 24px; margin: 0 0 8px; }
 .tk-bet h3 .badge { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
 .tk-lines { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .tk-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
@@ -2114,7 +2115,27 @@ button.is-busy::before {
 .tk-runners .table th, .tk-runners .table td { padding: 7px 12px; }
 .tk-runners .table td:nth-child(2) { white-space: normal; } /* long names */
 .tk-past { margin: 14px 0 12px; }
-/* Results of saved tickets: a line on the hit-rate bar where the tickets said it would end; numbers under the bar */
+/* Results of saved tickets, race by race: the same cards. Green number = finished where the bet needed it; the other picks fade */
+.tk-body { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.tk-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 0; padding-bottom: 14px; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.tk-finish { display: inline-flex; align-items: center; gap: 7px; color: var(--text-muted); font-size: .88rem; }
+.tk-finish .tk-num { font-size: 1.1rem; }
+.tk-num.is-placed { display: inline-block; background: var(--green-bright); color: var(--green-night); }
+.is-settled .tk-bets .tk-num:not(.is-placed) { opacity: .6; }
+/* Room for a second badge beside each heading, so the lines of the three bets stay level */
+@media (min-width: 1221px) { .tk-race:has(.tk-body) { grid-template-columns: minmax(180px, .85fr) minmax(0, 3.4fr); } }
+.tk-body .tk-bets { gap: 14px 16px; }
+.tk-body .tk-bet { flex: 1 1 198px; }
+.tk-body .tk-bet:last-child { flex: 8 1 300px; }
+.tk-body .tk-bet h3 { gap: 6px; }
+.tk-body .tk-bet h3 .badge { padding-left: 8px; padding-right: 8px; }
+.tk-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; font-size: .78rem; font-weight: 800; line-height: 1; }
+.tk-mark.is-hit { background: var(--green-bright); color: var(--green-night); }
+.tk-mark.is-miss { background: rgba(220, 80, 60, .25); color: #FFD4CC; }
+.tk-pct + .tk-mark { margin-left: 4px; }
+.tk-place + .tk-mark { margin-right: 4px; }
+.tk-mark + .tk-place { width: auto; }
+/* A line on the hit-rate bar where the tickets said it would end; numbers under the bar */
 .tk-bar .an-bar-track { overflow: visible; }
 .tk-said { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 2px var(--green-night); }
 .tk-of { display: block; margin-top: 3px; font-weight: 400; }
@@ -2125,8 +2146,6 @@ button.is-busy::before {
 .tk-split th, .tk-split td { white-space: normal; }
 .tk-split .an-bar { min-width: 0; width: 100%; max-width: 260px; }
 .tk-split .an-bar-track { min-width: 18px; }
-.tk-banker { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.tk-banker + .tk-banker { margin-top: 6px; }
 @media (max-width: 700px) {
     .tk-tiles .an-tile:first-child { grid-column: auto; } /* six tiles: three rows of two */
     .tk-split th:first-child { width: 33%; }
@@ -2145,10 +2164,8 @@ button.is-busy::before {
 @media (min-width: 701px) {
     .tk-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .tk-filters .an-field select { min-width: 190px; } /* the dates share the second row */
-    .tk-races th, .tk-races td, .tk-each th, .tk-each td { white-space: normal; }
+    .tk-each th, .tk-each td { white-space: normal; }
     .tk-each th, .tk-each td { padding-left: 8px; padding-right: 8px; }
-    .tk-races th:first-child { width: 31%; }
-    .tk-races td:nth-child(2) { max-width: 170px; }
 }
 @media (max-width: 1220px) {
     .tk-race { grid-template-columns: minmax(0, 1fr); }

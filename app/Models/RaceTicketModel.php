@@ -61,7 +61,7 @@ class RaceTicketModel extends Model
      */
     public function saved(array $f): array
     {
-        $q = $this->select('id, race_id, race_date, race_start, meeting, race_title, discipline, field, quinella_strong, trifecta_strong, tickets, status, result, dividends');
+        $q = $this->select('id, race_id, race_date, race_start, meeting, race_title, discipline, field, quinella_strong, trifecta_strong, odds, tickets, status, result, dividends');
 
         if (($f['races'] ?? '') === 'strong') {
             $q->groupStart()->where('quinella_strong', 1)->orWhere('trifecta_strong', 1)->orWhere('bankers >', 0)->groupEnd();

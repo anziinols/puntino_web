@@ -183,7 +183,8 @@ final class TicketsTest extends CIUnitTestCase
         $waiting = $this->page('results');
         $this->assertStringContainsString('data-pending="' . (time() > 1798340520 + 600 ? 1 : 0) . '"', $waiting);
         $this->assertStringContainsString('Waiting…', $waiting);
-        $this->assertMatchesRegularExpression('~<div class="tk-banker">\s*<b class="tk-num">1</b> 91%</div>~', $waiting); // no hit or miss yet
+        $this->assertStringContainsString('<b class="tk-num">1</b><span class="tk-pct">90%</span>', $waiting);
+        $this->assertDoesNotMatchRegularExpression('~<li[^>]*>.*?class="tk-mark|<article class="[^"]*is-|✓ Hit|✕ Miss~', $waiting); // nothing is marked yet
         $this->assertStringNotContainsString('How tickets and bankers did', $waiting);
 
         (new RaceTicketModel())->where('race_id', self::RACE)->set(['status' => 'resulted', 'check_at' => null, 'result' => '{"places":{"3":1,"1":2,"6":3},"scratched":[]}',
@@ -191,11 +192,18 @@ final class TicketsTest extends CIUnitTestCase
         $html = $this->page('results');
         $this->assertStringContainsString('How tickets and bankers did', $html);
         $this->assertStringContainsString('2 of 2 bankers · said 87%', $html);
-        $this->assertMatchesRegularExpression('~<span class="badge an-b-hit">Hit</span>\s*<b class="tk-num">3</b> 82%</div>~', $html);
+        $this->assertMatchesRegularExpression('~<b class="tk-num is-placed">3</b><span class="tk-pct">8\d%</span><span class="tk-mark is-hit">.*?</span>\s*<span class="tk-place">1st</span>~', $html);
         $this->assertStringContainsString('R5 Cup', $html);
-        $this->assertStringContainsString('3, 1, 6', $html);
+        $this->assertMatchesRegularExpression('~1st <b class="tk-num is-placed">3</b></span>\s*<span class="tk-finish">2nd <b class="tk-num is-placed">1</b></span>\s*<span class="tk-finish">3rd <b class="tk-num is-placed">6</b>~', $html);
+        $this->assertStringContainsString('<article class="tk-race is-settled is-', $html);
         $this->assertStringContainsString('with 3 bets, paid $2.50', $html);
         $this->assertStringContainsString('form-guide?source=ladbrokes&date=2026-12-27&category=G&race=' . self::RACE, $html);
+
+        // A bet that was not strong is shown and marked, but the strong view does not count it
+        (new RaceTicketModel())->where('race_id', self::RACE)->set(['trifecta_strong' => 0])->update();
+        $this->assertStringContainsString('3 of 3 hit', $this->page('results'));
+        $this->assertStringContainsString('Not strong, so not counted', $this->page('results'));
+        $this->assertStringNotContainsString('Not strong, so not counted', $this->page('results', ['races' => 'all']));
 
         // Other tickets, and choices that do not exist
         $this->assertStringContainsString('with 1 bet, paid $2.50', $this->page('results', ['quinella' => 'q1', 'trifecta' => 't6']));

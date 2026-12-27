@@ -15,6 +15,7 @@ final class TicketStatsTest extends CIUnitTestCase
     {
         return $more + [
             'race_date' => '2026-12-27', 'discipline' => 'G', 'field' => '8', 'quinella_strong' => '1', 'trifecta_strong' => '1', 'status' => 'resulted',
+            'odds'      => json_encode([4 => 1.6, 7 => 3.2, 2 => 9.0, 5 => 15.0, 8 => 21.0, 1 => 34.0]),
             'tickets'   => json_encode([
                 'quinella' => [['chance' => .34, 'runners' => [7, 4]], ['chance' => .17, 'runners' => [4, 2]], ['chance' => .12, 'runners' => [7, 2]]],
                 'trifecta' => [
@@ -62,6 +63,56 @@ final class TicketStatsTest extends CIUnitTestCase
 
         $third = self::row([4 => 1, 7 => 2, 8 => 3, 9 => 3], ['dividends' => json_encode(['quinella' => ['4-7' => 3.0], 'trifecta' => ['4-7-8' => 10.0, '4-7-9' => 90.0]])]);
         $this->assertSame(['q1' => 3.0, 'q3' => 3.0, 't6' => 0.0, 't12' => 10.0, 't24' => 10.0], self::each($third, 'back'));
+    }
+
+    /** The lines of a ticket, each as: label, runners, those that finished where it needed them, hit. */
+    private static function lines(array $row, string $key): array
+    {
+        return array_map(static fn ($l) => [$l['label'], implode(',', $l['runners']), implode(',', $l['placed']), $l['hit']], TicketStats::lines($row, $key));
+    }
+
+    public function testEachLineOfATicketIsSetAgainstTheResult(): void
+    {
+        $row = self::row([4 => 1, 2 => 2, 8 => 3, 7 => 4]);
+        $this->assertSame([['', '7,4', '4', false], ['', '4,2', '4,2', true], ['', '7,2', '2', false]], self::lines($row, 'q3'));
+        $this->assertSame([.34, .17, .12], array_column(TicketStats::lines($row, 'q3'), 'chance'));
+        $this->assertSame([['', '7,4', '4', false]], self::lines($row, 'q1'));
+        $this->assertSame([['Box', '4,7,2', '4,2', false]], self::lines($row, 't6'));
+        $this->assertSame([['1st', '4,7', '4', true], ['2nd', '4,7,2', '2', true], ['3rd', '4,7,2,5,8', '8', true]], self::lines($row, 't12'));
+
+        $this->assertSame([['1st', '4,7', '', false], ['2nd', '4,7,2', '4', true], ['3rd', '4,7,2,5,8', '7', true]], self::lines(self::row([2 => 1, 4 => 2, 7 => 3]), 't12'));
+
+        // Not run yet, or not counted
+        foreach ([['status' => null, 'result' => null], ['result' => json_encode(['places' => [4 => 1, 7 => 2, 2 => 3], 'scratched' => [5]])]] as $more) {
+            $this->assertSame([['1st', '4,7', '', null], ['2nd', '4,7,2', '', null], ['3rd', '4,7,2,5,8', '', null]], self::lines(self::row([], $more), 't12'));
+            $this->assertSame([null, null, null], array_column(TicketStats::lines(self::row([], $more), 'q3'), 'hit'));
+        }
+    }
+
+    public function testAllLinesOfATrifectaHitOnlyWhenTheTicketDid(): void
+    {
+        $results = [
+            [4 => 1, 7 => 2, 2 => 2], [4 => 1, 9 => 2, 7 => 2], [4 => 1, 7 => 1, 9 => 3], [4 => 1, 7 => 2, 8 => 3, 9 => 3], [9 => 1, 4 => 1, 7 => 1],
+            [4 => 1, 7 => 2, 2 => 3], [2 => 1, 4 => 2, 7 => 3], [9 => 1, 10 => 2, 11 => 3], [7 => 1, 5 => 2, 1 => 3],
+        ];
+        foreach ($results as $places) {
+            foreach (['t6', 't12', 't24'] as $key) {
+                $row = self::row($places);
+                $this->assertSame(TicketStats::score($row)[$key]['hit'], ! in_array(false, array_column(TicketStats::lines($row, $key), 'hit'), true), $key . json_encode($places));
+            }
+        }
+    }
+
+    public function testTheRunnersComeWithTheirChancesAndPlaces(): void
+    {
+        $runners = TicketStats::runners(self::row([4 => 1, 2 => 2, 8 => 3, 7 => 4]));
+
+        $this->assertSame([4, 7, 2, 5, 8, 1], array_column($runners, 'number')); // likeliest first
+        $this->assertSame([.92, .81], array_slice(array_column($runners, 'first3'), 0, 2)); // the bankers' saved chances
+        $this->assertSame([true, true, false, false, false, false], array_column($runners, 'banker'));
+        $this->assertSame([1, 4, 2, null, 3, null], array_column($runners, 'place'));
+        $this->assertSame([true, false, true, false, true, false], array_column($runners, 'hit'));
+        $this->assertSame([null], array_values(array_unique(array_column(TicketStats::runners(self::row([], ['status' => null, 'result' => null])), 'hit'))));
     }
 
     public function testABankerHitsWhenItFinishesInTheFirstThree(): void

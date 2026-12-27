@@ -44,7 +44,6 @@ $changes = [
     'worse'  => 'worse than before, by more than luck explains.',
 ];
 $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners', 'Runners'], 'chance' => ['By the chance given', 'Chance given']];
-$noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
 ?>
 <?= $this->extend('templates/main_template') ?>
 
@@ -203,43 +202,15 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
 
     <section class="an-card">
         <h2 class="an-h">Race by race <span class="rc-count"><?= $count($total, 'race') ?></span></h2>
-        <p class="an-sub">Under each result: the bets that were on the ticket. A trifecta reads first / second / third. A banker is given by its runner number, with its chance of finishing in the first three.</p>
-        <div class="table-wrap"><table class="table an-group an-stack tk-races">
-            <thead><tr><th>Race</th><th>First three</th><th>Quinella</th><th>Trifecta</th><th>Bankers</th></tr></thead>
-            <tbody>
+        <p class="an-sub">The same cards as on the Tickets page, now with the result.
+            <span class="tk-mark is-hit" aria-hidden="true">✓</span> hit, <span class="tk-mark is-miss" aria-hidden="true">✕</span> missed.
+            A green number <b class="tk-num is-placed">4</b> finished where the bet needed it, a faded one did not.
+            For a trifecta, all three places must be ticked. In the first three, only bankers are counted.</p>
+        <div class="tk-list">
             <?php foreach ($rows as $r): ?>
-                <?php
-                $saved  = json_decode($r['tickets'], true);
-                $score  = TicketStats::score($r);
-                $result = json_decode((string) $r['result'], true);
-                $link   = site_url('form-guide') . '?' . http_build_query(['source' => 'ladbrokes', 'date' => $r['race_date'], 'category' => $r['discipline'], 'race' => $r['race_id']]);
-                ?>
-                <tr>
-                    <th scope="row"><a class="link" href="<?= esc($link, 'attr') ?>"><?= esc("{$r['meeting']} {$r['race_title']}") ?></a>
-                        <small class="muted-cell tk-of"><?= date('j M Y', strtotime($r['race_date'])) ?> · <span class="rc-type rc-type-<?= esc($r['discipline'], 'attr') ?>"><?= esc(AnalysisStats::DISCIPLINES[$r['discipline']] ?? '') ?></span> · <?= $count((int) $r['field'], 'runner') ?></small>
-                        <?php if (in_array($r['race_id'], $aiSaved, true)): ?><span class="rc-ai rc-ai-on" title="You have a saved AI analysis for this race"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>AI saved</span><?php endif; ?></th>
-                    <td data-label="First three"><?php if ($result): ?>
-                            <?= esc(implode(', ', array_keys(array_filter($result['places'], static fn ($p) => $p <= 3)))) ?>
-                            <?php if ($score === null): ?><small class="muted-cell tk-of">Not counted (scratched late: <?= esc(implode(', ', $result['scratched'])) ?>)</small><?php endif; ?>
-                        <?php else: ?><span class="muted-cell"><?= $noResult[$r['status']] ?? 'Waiting…' ?></span><?php endif; ?></td>
-                    <?php foreach ($bets as $label => $key): $bet = strtolower($label); $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; ?>
-                        <td data-label="<?= $label ?>"><?php if ($strong && ! $r["{$bet}_strong"]): ?><span class="muted-cell">Not strong</span><?php else: ?>
-                            <?php if ($s !== null): ?><span class="badge an-b-<?= $s['hit'] ? 'hit' : 'miss' ?>"><?= $s['hit'] ? 'Hit' : 'Miss' ?></span><?php endif; ?>
-                            <?php if (! $strong && $r["{$bet}_strong"]): ?><span class="badge badge-pending">Strong</span><?php endif; ?>
-                            <?= $pct(100 * $ticket['chance']) ?> with <?= $count($ticket['bets'], 'bet') ?><?= $s !== null && $s['hit'] && $s['back'] !== null ? ', paid&nbsp;' . $money($s['back']) : '' ?>
-                            <small class="muted-cell tk-of"><?= esc($bet === 'quinella'
-                                ? implode(' · ', array_map(static fn ($pair) => implode('-', $pair), $ticket['runners']))
-                                : implode(' / ', array_map(static fn ($place) => implode(',', $place), $ticket['runners']))) ?></small>
-                        <?php endif; ?></td>
-                    <?php endforeach; ?>
-                    <td data-label="Bankers"><?php foreach ($bankers = TicketStats::bankers($r) as $b): ?>
-                            <div class="tk-banker"><?php if ($b['hit'] !== null): ?><span class="badge an-b-<?= $b['hit'] ? 'hit' : 'miss' ?>"><?= $b['hit'] ? 'Hit' : 'Miss' ?></span><?php endif; ?>
-                                <b class="tk-num"><?= esc($b['number']) ?></b> <?= $pct(100 * $b['chance']) ?></div>
-                        <?php endforeach; ?><?php if (! $bankers): ?><span class="muted-cell">None</span><?php endif; ?></td>
-                </tr>
+                <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'ai' => in_array($r['race_id'], $aiSaved, true)]) ?>
             <?php endforeach; ?>
-            </tbody>
-        </table></div>
+        </div>
 
         <?php if ($pages > 1): ?>
             <nav class="sr-pager" aria-label="Pages">

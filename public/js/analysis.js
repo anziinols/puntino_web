@@ -14,6 +14,13 @@
     const form = document.getElementById('anFilters');
     form?.addEventListener('change', () => form.submit());
 
+    // --- Start times, in the browser's own time ---
+    root.querySelectorAll('time[data-utc]').forEach(el => {
+        const start = new Date(el.dataset.utc);
+        el.textContent = start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        el.title = `Listed start ${start.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, your time`;
+    });
+
     // --- Profile tabs ---
     const tabs = [...root.querySelectorAll('[data-profile]')];
     tabs.forEach(tab => tab.addEventListener('click', () => {

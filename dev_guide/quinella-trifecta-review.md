@@ -223,6 +223,10 @@ Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app
   *Are they getting better?* compares the later half of the races with the earlier half in the same way, with 30 needed in each.
 - **Improving them:** the tickets follow fixed rules, so their figures only change when the rules do. Each race's odds are saved
   with it, so a new rule can be tried on the races already saved before it goes live.
+- **Race by race** (`app/Views/tickets_results_card.php`): the cards of the Tickets page with the result on top. Each pick is ticked
+  or crossed: a runner number is green when it finished where the bet needed it. In a strong race a bet that was not strong is shown
+  and marked too, but not counted. A banker keeps the chance it was saved with. The other chances to win and to finish in the first
+  three are worked out again from the saved odds, so they follow the formulas if those change.
 - **Not counted:** abandoned races, races without a result, and races that lost a runner after the ticket was saved.
 - **Paid back:** what each $1 bet returned at the average tote dividend, only for races whose dividends are known. Overseas
   dividends often come 2.5 to 3 hours after the race, and those of some countries never do.

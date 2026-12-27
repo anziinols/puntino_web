@@ -164,6 +164,75 @@ final class TicketStats
         return ['chance' => array_sum(array_column($pairs, 'chance')), 'bets' => count($pairs), 'runners' => array_column($pairs, 'runners')];
     }
 
+    /**
+     * One of a race's saved tickets as the lines its card shows, each set against the result: a quinella has a line for each
+     * pair, a trifecta one for each place, or a single one (Box) when every place has the same runners. After a dead heat a
+     * trifecta is set against the winning order it comes closest to, so all its lines hit only when the ticket did.
+     *
+     * @return list<array{label: string, runners: list<int|string>, chance: ?float, placed: list<int|string>, hit: ?bool}>
+     *     placed = the runners that finished where the line needed them; hit = the line has all it needed, null = no result
+     *     yet, or not counted
+     */
+    public static function lines(array $row, string $key): array
+    {
+        $saved   = json_decode($row['tickets'], true);
+        $result  = self::result($row);
+        $won     = $result === null ? null : self::winners($result['places']);
+        $runners = self::ticket($saved, $key)['runners'];
+        $line    = static fn (string $label, array $runners, array $needed, callable $hit, ?float $chance = null): array => [
+            'label' => $label, 'runners' => $runners, 'chance' => $chance,
+            'placed' => $placed = array_values(array_intersect($runners, $needed)),
+            'hit'    => $won === null ? null : $hit($placed),
+        ];
+
+        if (self::TICKETS[$key]['bet'] === 'quinella') {
+            $winning = $won['quinella'] ?? [];
+
+            return array_map(static fn ($pair, $p) => $line('', $pair, array_merge(...$winning),
+                static fn () => array_filter($winning, static fn ($order) => self::holds([$pair], 'quinella', $order)) !== [], $p['chance']),
+                $runners, array_slice($saved['quinella'], 0, count($runners)));
+        }
+
+        $closest = [];
+        $most    = -1;
+        foreach ($won['trifecta'] ?? [] as $order) {
+            $filled = count(array_filter([0, 1, 2], static fn ($i) => in_array($order[$i], $runners[$i])));
+            if ($filled > $most) {
+                [$closest, $most] = [$order, $filled];
+            }
+        }
+        if (count($runners[0]) === count($runners[2])) {
+            return [$line('Box', $runners[0], $closest, static fn ($placed) => count($placed) === 3)];
+        }
+
+        return array_map(static fn ($i, $label) => $line($label, $runners[$i], array_slice($closest, $i, 1), static fn ($placed) => $placed !== []), [0, 1, 2], ['1st', '2nd', '3rd']);
+    }
+
+    /**
+     * The runners of a saved race, likeliest first, with their chances and where they finished. The chances are worked out
+     * again from the saved odds, but a banker keeps the chance it was saved with.
+     *
+     * @return list<array{number: int|string, odds: float, chance: float, first3: float, banker: bool, place: ?int, hit: ?bool}>
+     *     hit = it finished in the first three; place and hit are null without a result, or when the race is not counted
+     */
+    public static function runners(array $row): array
+    {
+        $odds    = json_decode($row['odds'], true);
+        $race    = ['discipline' => $row['discipline'], 'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'odds' => $o], array_keys($odds), $odds)];
+        $bankers = array_column(self::bankers($row), 'chance', 'number');
+        $result  = self::result($row);
+
+        return array_map(static fn ($x) => [
+            'number' => $x['number'],
+            'odds'   => $x['odds'],
+            'chance' => $x['chance'],
+            'first3' => $bankers[$x['number']] ?? $x['first3'],
+            'banker' => isset($bankers[$x['number']]),
+            'place'  => $place = $result['places'][$x['number']] ?? null,
+            'hit'    => $result === null ? null : ($place ?? 99) <= 3,
+        ], ExoticChances::forRace($race)['runners'] ?? []);
+    }
+
     /** A bet's runners as one key: a quinella in number order ("2-4"), since it wins either way round, a trifecta as it finished ("4-2-6"). */
     public static function combination(string $bet, array $runners): string
     {
