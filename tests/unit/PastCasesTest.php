@@ -84,6 +84,27 @@ final class PastCasesTest extends CIUnitTestCase
         $this->assertNull(AnalysisStats::marketPicks($pre, $field, 0));
     }
 
+    public function testARunnerAlreadyScratchedIsNotAMarketPick(): void
+    {
+        // The feed keeps a scratched runner's last price, so the snapshot has it too, but the AI could not pick it
+        $pre = ['runners' => [['n' => '1', 'odd' => 1.8, 'scr' => 1], ['n' => '2', 'odd' => 3.0], ['n' => '3', 'odd' => 4.0], ['n' => '4', 'odd' => 9.0]]];
+
+        $m = AnalysisStats::marketPicks($pre, [], 3);
+        $this->assertSame(['2', '3', '4'], $m['picks']);
+        $this->assertSame(['2'], $m['favourites']);
+        $this->assertTrue($m['preRace']);
+
+        // The market gets the quinella and the favourite's bet it would really have had
+        $market = (new AnalysisStats())->build([[
+            'id' => 'A', 'race_date' => '2026-12-20', 'race_title' => 'R1', 'meeting' => 'M', 'discipline' => 'G', 'model' => 'm', 'source' => 'ladbrokes', 'case_ids' => null,
+            'analysis' => json_encode(['picks' => [['number' => '4'], ['number' => '2'], ['number' => '3']]]),
+            'pre_race' => json_encode($pre),
+            'outcome'  => json_encode(['status' => 'resulted', 'runners' => [['n' => '1', 'scr' => 1], ['n' => '2', 'pos' => 1], ['n' => '3', 'pos' => 2], ['n' => '4', 'pos' => 3]]]),
+        ]])['market'];
+        $this->assertSame([1, 1, 1], [$market['hits'], $market['mktExotics']['quinella'], $market['mktExotics']['trifecta']]);
+        $this->assertSame(['bets' => 1, 'back' => 3.0], $market['bets']['fav']);
+    }
+
     public function testAnalysisPageComparesTheAiWithTheMarketAndCasesAreCountedApart(): void
     {
         $outcome = static fn (array $pos) => json_encode(['status' => 'resulted', 'runners' => array_map(

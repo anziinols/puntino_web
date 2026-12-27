@@ -228,8 +228,9 @@ class AnalysisStats
 
     /**
      * The market's top $n runners, shortest price first (ties by runner number), and its favourite(s). Uses the odds
-     * the analysis was made on (pre-race snapshot) when it has them, else the final odds in the result. Null when
-     * there are no odds or no picks to match.
+     * the analysis was made on (pre-race snapshot) when it has them, else the final odds in the result. Runners already
+     * scratched then are left out: they keep their last price, but the AI could not pick them. Null when there are no
+     * odds or no picks to match.
      *
      * @return array{picks: list<string>, favourites: list<string>, preRace: bool}|null
      */
@@ -241,7 +242,7 @@ class AnalysisStats
 
         $odds = [];
         foreach ((array) ($preRace['runners'] ?? []) as $r) {
-            if (is_array($r) && isset($r['n']) && is_numeric($r['odd'] ?? null) && $r['odd'] > 0) {
+            if (is_array($r) && isset($r['n']) && empty($r['scr']) && is_numeric($r['odd'] ?? null) && $r['odd'] > 0) {
                 $odds[(string) $r['n']] = (float) $r['odd'];
             }
         }

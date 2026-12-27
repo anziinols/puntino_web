@@ -135,11 +135,20 @@ Average tote dividend, $1 per bet. Ranges are 95%.
 
 Easy races pay small dividends. No ticket type here has a proven profit.
 
-## 6. Bug found
+## 6. Bug found and fixed
 
-`AnalysisStats::marketPicks()` (app/Libraries/AnalysisStats.php:243-247) does not skip runners already scratched when the
-analysis was made. In 78 races a scratched runner sits in the market's top 3, so the Analysis page shows the odds at 214
-quinellas instead of 221 and makes the AI look ahead of the market. The favourite figures in the review report are not affected.
+`AnalysisStats::marketPicks()` did not skip runners already scratched when the analysis was made. In 78 races a scratched
+runner sat in the market's top 3, which made the AI look ahead of the market on the Analysis page. The favourite figures in the
+review report were not affected. Same 1,107 races:
+
+| Odds only | Before | After | AI (unchanged) |
+|---|---|---|---|
+| Hits | 667 | 672 | 670 |
+| Quinella | 214 | 221 | 218 |
+| Trifecta, exact order | 48 | 50 | 45 |
+| Trifecta, any order | 191 | 199 | 197 |
+
+The page went from "the AI had 3 more hits" to "the market alone had 2 more hits". Both are small enough to be chance.
 
 ## 7. Limits
 
