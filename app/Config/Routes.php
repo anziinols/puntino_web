@@ -16,6 +16,8 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('dashboard', 'Dashboard::index');
     $routes->get('form-guide', 'FormGuide::index');
     $routes->get('racing/feed', 'RacingFeed::index');
+    $routes->get('tickets', 'Tickets::index');
+    $routes->get('tickets/race', 'Tickets::race');
     $routes->post('racing/ai-analysis', 'RaceAnalysis::create');
     $routes->get('racing/ai-analysis/saved', 'RaceAnalysis::show');
     $routes->get('racing/ai-analysis/saved-ids', 'RaceAnalysis::savedIds');

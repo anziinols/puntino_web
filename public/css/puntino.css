@@ -2072,6 +2072,59 @@ button.is-busy::before {
 .cl-key li { padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
 .cl-key li .muted-cell { margin-top: 3px; font-size: .84rem; }
 
+/* Tickets page (Racing → Tickets, public/js/tickets.js): one card per race. Gold runner numbers = that bet is strong */
+.tk-list { display: grid; gap: 12px; }
+.tk-race {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) minmax(170px, .9fr) minmax(220px, 1.35fr);
+    gap: 14px 26px;
+    padding: 18px 20px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, .03);
+}
+.tk-race.is-ready { border-color: rgba(15, 165, 82, .7); background: rgba(15, 165, 82, .1); }
+.tk-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.tk-time { font-family: 'Outfit', system-ui, sans-serif; font-size: 1.5rem; line-height: 1.15; }
+.tk-name { color: #fff; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.tk-name:hover, .tk-name:focus-visible { color: var(--gold); text-decoration: underline; }
+.tk-info, .tk-age { color: var(--text-muted); font-size: .85rem; }
+.tk-state { margin-top: 4px; }
+.tk-bet h3 { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0 0 8px; }
+.tk-bet h3 .badge { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
+.tk-lines { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tk-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.tk-num { min-width: 30px; padding: 3px 6px; border-radius: 7px; background: rgba(255, 255, 255, .09); text-align: center; font-variant-numeric: tabular-nums; }
+.is-strong .tk-num { background: rgba(233, 185, 73, .2); color: var(--gold-light); }
+.tk-place { width: 2.3em; color: var(--text-muted); font-size: .85rem; }
+.tk-pct { margin-left: 6px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tk-sum { margin: 10px 0 0; color: var(--text-muted); font-size: .88rem; }
+.tk-sum b { color: #fff; font-size: 1.05rem; }
+.tk-wait { grid-column: 2 / -1; align-self: center; margin: 0; color: var(--text-muted); }
+.tk-runners { grid-column: 1 / -1; }
+.tk-runners summary { width: fit-content; color: var(--text-muted); font-size: .85rem; cursor: pointer; }
+.tk-runners summary:hover { color: var(--gold); }
+.tk-runners .table { max-width: 560px; margin-top: 10px; font-size: .9rem; }
+.tk-runners .table th, .tk-runners .table td { padding: 7px 12px; }
+.tk-past { margin: 14px 0 12px; }
+@media (max-width: 1100px) {
+    .tk-race { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); }
+    .tk-head { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; width: 100%; }
+    .tk-time, .tk-state { grid-column: 2; justify-self: end; }
+    .tk-name { grid-area: 1 / 1; font-size: 1.05rem; }
+    .tk-info { grid-area: 2 / 1; }
+    .tk-time { grid-row: 1; font-size: 1.2rem; }
+    .tk-state { grid-row: 2; margin: 0; }
+    .tk-wait { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+    .tk-race { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .tk-info, .tk-state { grid-column: 1 / -1; justify-self: start; }
+    .tk-state { grid-row: 3; }
+    .tk-past .table th, .tk-past .table td { padding: 11px 12px; white-space: normal; }
+    .tk-past small { display: block; }
+}
+
 /* Form guide: floating buttons to the review and to the top, stacked above the chat button */
 .fg-jump { position: fixed; right: 22px; bottom: 92px; z-index: 59; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 .fg-jump-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 46px; height: 46px; padding: 0 12px; border: 1px solid var(--gold); border-radius: 999px; background: var(--green-deep); color: var(--gold-light); font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 8px 22px rgba(0, 0, 0, .45); }

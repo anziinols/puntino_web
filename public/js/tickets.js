@@ -1,0 +1,284 @@
+/**
+ * Racing → Tickets: the races of the next hour with their quinella and trifecta chances and tickets.
+ * The race list comes from racing/feed, each race's tickets from tickets/race (app/Controllers/Tickets.php), which works
+ * them out from the odds of that moment. Races are read again as their start nears, on their own.
+ */
+(() => {
+    const root = document.getElementById('tickets');
+    if (!root) return;
+
+    const { feedUrl: FEED_URL, raceUrl: RACE_URL, formUrl: FORM_URL } = root.dataset;
+    const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
+    const CLOSED     = /closed|interim|final|resulted|abandon|annul/i;
+
+    const MIN        = 60000;
+    const AHEAD      = 60 * MIN; // listed: races starting within the hour
+    const LATE       = 8 * MIN;  // most start a little late: listed this long after their time, unless the feed closes them first
+    const READY      = 2 * MIN;  // odds from this close to the start are as good as the final ones
+    const LIST_EVERY = 3 * MIN;
+
+    const list      = document.getElementById('tkRaces');
+    const status    = document.getElementById('tkStatus');
+    const errorBox  = document.getElementById('tkErrors');
+    const betsInput = document.getElementById('tkBets');
+    const viewTabs  = document.getElementById('tkViews');
+    const typeBoxes = [...document.querySelectorAll('#tkTypes input')];
+
+    const races  = new Map(); // id => { id, type, name, title, href, startMs, el, next, asOf, field, tickets, reason, seen, failed }
+    const closed = new Set(); // ids the feed has closed: the race list can be a minute behind and still have them
+    let view = 'strong';
+    let listAt = 0;           // when the race list was last asked for
+    let loaded = false;
+    let checking = false;
+
+    // Restore the choices (per browser)
+    try {
+        const saved = JSON.parse(localStorage.getItem('puntino_tickets') || 'null');
+        if (Array.isArray(saved?.types)) typeBoxes.forEach(b => { b.checked = saved.types.includes(b.value); });
+        if ([...betsInput.options].some(o => o.value === saved?.bets)) betsInput.value = saved.bets;
+    } catch {}
+
+    function saveChoices() {
+        try { localStorage.setItem('puntino_tickets', JSON.stringify({ types: typeBoxes.filter(b => b.checked).map(b => b.value), bets: betsInput.value })); } catch {}
+    }
+
+    // --- Helpers ---
+    function esc(v) {
+        return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // Rounded down, so a race just under a mark never shows the mark itself
+    const pct  = chance => `${Math.floor(100 * chance + 1e-9)}%`;
+    const nums = numbers => numbers.map(n => `<b class="tk-num">${esc(n)}</b>`).join('');
+
+    async function getJson(url, params) {
+        const res = await fetch(`${url}?${new URLSearchParams(params)}`, {
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        let data;
+        try {
+            data = await res.json();
+        } catch {
+            throw new Error('the server did not answer as expected. Your session may have expired: reload the page and sign in again.');
+        }
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+    }
+
+    // --- The races of the next hour ---
+    async function loadList() {
+        listAt = Date.now();
+        const types   = Object.keys(TYPE_LABEL);
+        const replies = await Promise.allSettled(types.map(t => getJson(FEED_URL, { source: 'lad_meetings', hours: 1, category: t })));
+        const now     = Date.now();
+        const errors  = [];
+
+        replies.forEach((reply, i) => {
+            const type = types[i];
+            if (reply.status === 'rejected') { // keep what is listed; asked again at the next round
+                errors.push(`${TYPE_LABEL[type]} races could not be loaded: ${reply.reason.message}`);
+                return;
+            }
+            const listed = new Set();
+            (reply.value.meetings || []).forEach(m => (m.races || []).forEach(x => {
+                const startMs = Date.parse(x.start);
+                if (!x.id || closed.has(x.id) || CLOSED.test(x.status) || !(startMs > now - LATE && startMs <= now + AHEAD)) return;
+                listed.add(x.id);
+                const r = races.get(x.id) || { id: x.id, type, el: document.createElement('article'), next: 0, tickets: null };
+                r.startMs = startMs;
+                r.name    = `${m.name} R${x.number}`;
+                r.title   = x.name || '';
+                r.href    = `${FORM_URL}?${new URLSearchParams({ source: 'ladbrokes', date: m.date || '', meeting: m.id, category: type, race: x.id })}`;
+                races.set(x.id, r);
+                paint(r);
+            }));
+            races.forEach((r, id) => { if (r.type === type && !listed.has(id)) races.delete(id); });
+        });
+
+        loaded = true;
+        errorBox.textContent = errors.join('\n');
+        errorBox.hidden = !errors.length;
+        render();
+    }
+
+    // --- One race's odds and tickets ---
+    // When to read a race again, from the time left. The server keeps a reply for a minute, so the last read before the
+    // two-minute mark is well ahead of it: the one at the mark then gets fresh odds
+    function wait(left) {
+        if (left <= READY) return 20000;
+        const step = left > 15 * MIN ? 5 * MIN : 2 * MIN;
+        return left - step < 3.5 * MIN ? left - READY : step;
+    }
+
+    async function read(r) {
+        const at = Date.now();
+        try {
+            const d = await getJson(RACE_URL, { id: r.id });
+            if (CLOSED.test(d.status)) {
+                closed.add(r.id);
+                races.delete(r.id);
+            }
+            r.startMs = Date.parse(d.start) || r.startMs;
+            r.asOf    = Date.parse(d.as_of) || at;
+            r.field   = d.field;
+            r.tickets = d.tickets;
+            r.reason  = d.reason;
+            r.failed  = false;
+        } catch (err) {
+            console.warn('[Tickets]', err);
+            r.failed = true; // the tickets it had stay, with the age of their odds
+        }
+        r.seen = true;
+        r.next = at + Math.min(wait(r.startMs - at), r.failed ? MIN / 2 : Infinity);
+        paint(r);
+        render();
+    }
+
+    async function check() {
+        const now = Date.now();
+        const due = checking ? [] : shown().filter(r => r.next <= now); // soonest start first
+        if (!due.length) return;
+        checking = true;
+        const worker = async () => { for (let r; (r = due.shift());) await read(r); };
+        try { await Promise.all([worker(), worker(), worker(), worker()]); } finally { checking = false; }
+    }
+
+    // --- Render ---
+    function shown() {
+        const types = typeBoxes.filter(b => b.checked).map(b => b.value);
+        return [...races.values()].filter(r => types.includes(r.type)).sort((a, b) => a.startMs - b.startMs || a.name.localeCompare(b.name));
+    }
+
+    const isStrong = r => !!r.tickets && (r.tickets.quinella.strong || r.tickets.trifecta.strong);
+    const isLate   = r => !!r.tickets && r.asOf >= r.startMs - READY - MIN / 2; // two minutes, to the nearest minute
+    const isReady  = r => isLate(r) && isStrong(r);
+
+    function bet(name, strong, body) {
+        return `<section class="tk-bet${strong ? ' is-strong' : ''}">
+            <h3 class="an-label">${name}${strong ? ' <span class="badge badge-pending">Strong</span>' : ''}</h3>${body}</section>`;
+    }
+
+    function quinella(q) {
+        const all = q.pairs.reduce((sum, p) => sum + p.chance, 0);
+        return bet('Quinella', q.strong, `
+            <ul class="tk-lines">${q.pairs.map(p => `<li>${nums(p.runners)}<span class="tk-pct">${pct(p.chance)}</span></li>`).join('')}</ul>
+            ${q.pairs.length > 1 ? `<p class="tk-sum"><b>${pct(all)}</b> with all ${q.pairs.length} bets</p>` : ''}`);
+    }
+
+    function trifecta(t) {
+        const { places, bets, chance } = t.tickets[betsInput.value];
+        const boxed = places[0].length === places[2].length; // the same runners in every place
+        const lines = boxed ? [['Box', places[0]]] : [['1st', places[0]], ['2nd', places[1]], ['3rd', places[2]]];
+        return bet('Trifecta', t.strong, `
+            <ul class="tk-lines">${lines.map(([label, numbers]) => `<li><span class="tk-place">${label}</span>${nums(numbers)}</li>`).join('')}</ul>
+            <p class="tk-sum"><b>${pct(chance)}</b> with ${bets} bets</p>`);
+    }
+
+    function runners(rows) {
+        return `<details class="tk-runners"><summary>Runners and win chances</summary>
+            <table class="table"><thead><tr><th class="num">#</th><th>Runner</th><th class="num">Odds</th><th class="num">Win chance</th></tr></thead>
+            <tbody>${rows.map(x => `<tr><td class="num">${esc(x.number)}</td><td>${esc(x.name)}</td><td class="num">$${x.odds.toFixed(2)}</td><td class="num">${(100 * x.chance).toFixed(1)}%</td></tr>`).join('')}</tbody></table></details>`;
+    }
+
+    // The times are left empty here and filled in every second by tick()
+    function card(r) {
+        const state = !r.seen ? '<span class="muted-cell">Reading the odds…</span>'
+            : !r.tickets ? `<span class="badge badge-error">${r.failed ? 'Not loaded' : 'No ticket'}</span>`
+            : `<span class="badge ${isReady(r) ? 'badge-success' : 'rc-b-closed'}">${isReady(r) ? 'Ready' : isLate(r) ? 'Not strong' : 'Early odds'}</span> <span class="tk-age" data-as-of="${r.asOf}"></span>`;
+        const body = r.tickets ? quinella(r.tickets.quinella) + trifecta(r.tickets.trifecta) + runners(r.tickets.runners)
+            : `<p class="tk-wait">${!r.seen ? '' : r.failed ? 'The odds could not be loaded. They are asked for again on their own.' : esc(r.reason)}</p>`;
+        return `<header class="tk-head">
+                <span class="countdown tk-time" data-start="${r.startMs}"></span>
+                <a class="tk-name" href="${esc(r.href)}" title="${esc(r.title ? `${r.title}: open the form guide` : 'Open the form guide')}">${esc(r.name)}</a>
+                <span class="tk-info"><span class="rc-type rc-type-${esc(r.type)}">${esc(TYPE_LABEL[r.type])}</span>${r.field ? ` · ${r.field} runners` : ''}</span>
+                <span class="tk-state">${state}</span>
+            </header>${body}`;
+    }
+
+    // Redraws a race only when something changed, and keeps its runners open
+    function paint(r) {
+        const html = card(r);
+        if (html === r.html) return;
+        const open = r.el.querySelector('details')?.open;
+        r.html = html;
+        r.el.className = `tk-race${isReady(r) ? ' is-ready' : ''}`;
+        r.el.innerHTML = html;
+        if (open && r.tickets) r.el.querySelector('details').open = true;
+        times(r.el);
+    }
+
+    function emptyText(listed) {
+        if (!loaded) return 'Loading the next races…';
+        if (!typeBoxes.some(b => b.checked)) return 'Nothing to show. Tick Thoroughbred, Greyhound or Harness above.';
+        if (!listed.length) return 'No races in the next hour.';
+        const unread = listed.filter(r => !r.seen).length;
+        return unread ? `Reading the odds of ${unread} race${unread === 1 ? '' : 's'}…`
+            : 'No strong race in the next hour so far. The odds are read again as each race comes closer. All races shows every ticket.';
+    }
+
+    function render() {
+        const listed = shown();
+        const strong = listed.filter(isStrong);
+        const rows   = view === 'strong' ? strong : listed;
+
+        viewTabs.querySelector('[data-count="strong"]').textContent = strong.length;
+        viewTabs.querySelector('[data-count="all"]').textContent = listed.length;
+        root.querySelectorAll('[data-n]').forEach(el => { el.textContent = [...races.values()].filter(r => r.type === el.dataset.n).length; });
+        if (loaded) status.textContent = `${listed.filter(r => r.tickets).length} of ${listed.length} races have a ticket`;
+
+        if (!rows.length) {
+            list.innerHTML = `<p class="rc-empty">${emptyText(listed)}</p>`;
+        } else if (rows.length !== list.children.length || rows.some((r, i) => r.el !== list.children[i])) {
+            list.replaceChildren(...rows.map(r => r.el));
+            times(list); // tick() leaves out the races that were not in the page
+        }
+    }
+
+    // --- Times: every second ---
+    const clock = ms => `${Math.floor(ms / MIN)}m ${String(Math.floor(ms % MIN / 1000)).padStart(2, '0')}s`;
+
+    function times(scope) {
+        const now = Date.now();
+        scope.querySelectorAll('.countdown[data-start]').forEach(el => {
+            const start = Number(el.dataset.start);
+            const left  = start - now;
+            el.textContent = left > 0 ? clock(left) : 'Due now';
+            el.title = `Listed start ${new Date(start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Most races start a little late.`;
+            el.classList.toggle('cd-imminent', left <= 5 * MIN);
+            el.classList.toggle('cd-soon', left > 5 * MIN && left <= 15 * MIN);
+        });
+        scope.querySelectorAll('.tk-age[data-as-of]').forEach(el => {
+            const s = Math.max(0, Math.floor((now - Number(el.dataset.asOf)) / 1000));
+            el.textContent = `odds ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`} old`;
+        });
+    }
+
+    function tick() {
+        if (!root.isConnected) { // another page was swapped in (app.js)
+            clearInterval(timer);
+            return;
+        }
+        times(root);
+        if (document.hidden) return; // nobody is looking: leave the feed alone
+
+        const now = Date.now();
+        const gone = [...races.values()].filter(r => r.startMs < now - LATE);
+        gone.forEach(r => races.delete(r.id));
+        if (gone.length) render();
+        if (now - listAt >= LIST_EVERY) loadList();
+        check();
+    }
+
+    // --- Events ---
+    typeBoxes.forEach(b => b.addEventListener('change', () => { saveChoices(); render(); check(); }));
+    betsInput.addEventListener('change', () => { saveChoices(); races.forEach(paint); });
+    viewTabs.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+        view = b.dataset.view;
+        viewTabs.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+        render();
+    }));
+    document.addEventListener('visibilitychange', tick);
+
+    const timer = setInterval(tick, 1000);
+    tick();
+})();

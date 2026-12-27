@@ -1,0 +1,108 @@
+<?php
+
+use App\Libraries\ExoticChances;
+use CodeIgniter\Test\CIUnitTestCase;
+
+/**
+ * @internal
+ */
+final class ExoticChancesTest extends CIUnitTestCase
+{
+    /** A race whose win chances are exactly the given ones: runner number => chance. */
+    private static function race(array $chances, string $type = 'G'): array
+    {
+        return ['discipline' => $type, 'runners' => array_map(
+            static fn ($n, $p) => ['number' => $n, 'name' => "Runner {$n}", 'odds' => 1 / $p, 'scratched' => false], array_keys($chances), $chances)];
+    }
+
+    /** Every order a ticket covers. */
+    private static function orders(array $places): array
+    {
+        $out = [];
+        foreach ($places[0] as $x) {
+            foreach ($places[1] as $y) {
+                foreach ($places[2] as $z) {
+                    if (count(array_unique([$x, $y, $z])) === 3) {
+                        $out[] = "{$x}-{$y}-{$z}";
+                    }
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** Worked out apart from this code, in the study the powers come from (dev_guide/quinella-trifecta-review.md). */
+    public function testChancesMatchTheWorkedExample(): void
+    {
+        $t = ExoticChances::forRace(self::race([3 => .15, 1 => .40, 6 => .04, 2 => .25, 5 => .06, 4 => .10]));
+
+        $this->assertSame([1, 2, 3, 4, 5, 6], array_column($t['runners'], 'number')); // likeliest first
+        $this->assertSame([[1, 2], [1, 3], [1, 4]], array_column($t['quinella']['pairs'], 'runners'));
+        $this->assertEqualsWithDelta([.283, .168, .115], array_column($t['quinella']['pairs'], 'chance'), .0005);
+        $this->assertEqualsWithDelta(.216, $t['trifecta']['box'], .0005);
+        $this->assertSame([false, true], [$t['quinella']['strong'], $t['trifecta']['strong']]); // under 30%, over 20%
+    }
+
+    public function testEveryOrderTogetherIsCertain(): void
+    {
+        foreach (['T', 'G', 'H'] as $type) {
+            // A fifth runner with next to no chance: a ticket on the other four has every order that can happen
+            $t = ExoticChances::forRace(self::race([1 => .4, 2 => .3, 3 => .2, 4 => .1 - 1e-12, 5 => 1e-12], $type));
+            $this->assertEqualsWithDelta(1.0, array_sum(array_column($t['runners'], 'chance')), 1e-9);
+            $this->assertSame([[1, 2, 3, 4], 24], [$t['trifecta']['tickets'][24]['places'][2], $t['trifecta']['tickets'][24]['bets']]);
+            $this->assertEqualsWithDelta(1.0, $t['trifecta']['tickets'][24]['chance'], .001);
+        }
+    }
+
+    public function testATicketIsOneBetWithinItsSize(): void
+    {
+        $t = ExoticChances::forRace(self::race([1 => .30, 2 => .20, 3 => .15, 4 => .12, 5 => .09, 6 => .07, 7 => .04, 8 => .03], 'T'))['trifecta']['tickets'];
+
+        $this->assertSame(ExoticChances::TRIFECTA_BETS, array_keys($t));
+        foreach ($t as $most => $ticket) {
+            [$first, $second, $third] = $ticket['places'];
+            $this->assertLessThanOrEqual($most, $ticket['bets']);
+            $this->assertCount($ticket['bets'], self::orders($ticket['places']));
+            $this->assertSame($first, array_slice($second, 0, count($first)));   // the runners for first are in second and third too
+            $this->assertSame($second, array_slice($third, 0, count($second)));
+        }
+        $this->assertGreaterThan($t[6]['chance'], $t[12]['chance']);
+        $this->assertGreaterThan($t[12]['chance'], $t[24]['chance']);
+        $this->assertGreaterThanOrEqual(ExoticChances::forRace(self::race([1 => .30, 2 => .20, 3 => .15, 4 => .12, 5 => .09, 6 => .07, 7 => .04, 8 => .03], 'T'))['trifecta']['box'], $t[6]['chance']);
+    }
+
+    public function testAScratchedRunnerIsLeftOutAndTheOthersAreRepriced(): void
+    {
+        $five = self::race([1 => .4, 2 => .25, 3 => .2, 4 => .1, 5 => .05]);
+        $race = $five;
+        $race['runners'][] = ['number' => 9, 'name' => 'Gone', 'odds' => 1.5, 'scratched' => true]; // the feed keeps its last price
+
+        $this->assertNotNull(ExoticChances::forRace($race));
+        $this->assertEquals(ExoticChances::forRace($five), ExoticChances::forRace($race));
+    }
+
+    public function testARaceWithoutATicketSaysWhy(): void
+    {
+        $six = self::race([1 => .3, 2 => .2, 3 => .2, 4 => .1, 5 => .1, 6 => .1]);
+        $this->assertNull(ExoticChances::unavailableReason($six));
+
+        $part = $none = $small = $six;
+        $part['runners'][5]['odds'] = null; // 5 of 6 priced would do for MarketOdds, not for a ticket
+        foreach (array_keys($none['runners']) as $i) {
+            $none['runners'][$i]['odds'] = null;
+        }
+        $small['runners'][0]['scratched'] = $small['runners'][1]['scratched'] = true; // 4 left: a ticket would cover every order
+
+        foreach ([
+            '5 of 6 runners have a price now'  => $part,
+            'No prices yet'                    => $none,
+            'Only 4 runners'                   => $small,
+            'The feed has no runners'          => ['discipline' => 'T', 'runners' => []],
+            'thoroughbred, greyhound and harn' => ['discipline' => ''] + $six,
+        ] as $why => $race) {
+            $this->assertNull(ExoticChances::forRace($race));
+            $this->assertStringContainsString($why, (string) ExoticChances::unavailableReason($race));
+        }
+    }
+}

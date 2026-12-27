@@ -1,0 +1,148 @@
+<?php
+
+namespace App\Libraries;
+
+/**
+ * Quinella and trifecta chances of a race, worked out from its win odds alone, and the tickets most likely to hit.
+ * Pure: no AI, no form, no database. Used only by Racing → Tickets; the tips and the hit rule (HitRule) do not use it.
+ *
+ * The win chance is 1 / odds without the bookmaker's margin (MarketOdds). A runner that does not win runs second or third
+ * by its share among the runners left, but favourites fill those places less often than their win chance says, so each
+ * place has its own power on the chance ("discounted Harville"). The powers were fitted on 1,107 finished races and
+ * checked on 435 others: dev_guide/quinella-trifecta-review.md.
+ */
+final class ExoticChances
+{
+    /** Powers on the win chance for first, second and third place, by race type. */
+    private const FIT = ['T' => [1.10, .85, .68], 'G' => [1.27, .60, .46], 'H' => [1.10, .70, .57]];
+
+    /** A race is strong for a quinella when its best pair has at least this chance, for a trifecta when its best three do (any order). */
+    public const STRONG_QUINELLA = .30;
+    public const STRONG_TRIFECTA = .20;
+
+    /** Fewest runners for a ticket: with 3 or 4 it can hold every order, so it always hits and still loses the tote's cut. */
+    public const MIN_RUNNERS = 5;
+
+    /** Quinella pairs given for each race. */
+    public const PAIRS = 3;
+
+    /** Trifecta ticket sizes: the most bets each may hold. */
+    public const TRIFECTA_BETS = [6, 12, 24];
+
+    /**
+     * Chances are fractions. Null when the race has no ticket: unavailableReason() says why.
+     *
+     * @param array $race RacingFeeds::ladbrokesRace()['race']
+     *
+     * @return array{
+     *     runners: list<array{number: int|string, name: string, odds: float, chance: float}>,
+     *     quinella: array{strong: bool, pairs: list<array{runners: list<int|string>, chance: float}>},
+     *     trifecta: array{strong: bool, box: float, tickets: array<int, array{places: list<list<int|string>>, bets: int, chance: float}>}
+     * }|null runners likeliest first; box = the best three in any order; tickets by the most bets they may hold
+     */
+    public static function forRace(array $race): ?array
+    {
+        if (self::unavailableReason($race) !== null) {
+            return null;
+        }
+        $runners = self::running($race);
+        $market  = MarketOdds::chances($runners);
+        uksort($market, static fn ($a, $b) => $market[$b] <=> $market[$a] ?: $a <=> $b);
+        $order = array_keys($market); // likeliest first
+
+        [$first, $second, $third] = self::FIT[$race['discipline']];
+        $win  = array_map(static fn ($p) => $p ** $first, $market);
+        $sum  = array_sum($win);
+        $win  = array_map(static fn ($w) => $w / $sum, $win);
+        $w2   = array_map(static fn ($w) => $w ** $second, $win);
+        $w3   = array_map(static fn ($w) => $w ** $third, $win);
+        $sum2 = array_sum($w2);
+        $sum3 = array_sum($w3);
+
+        // $x first and $y second; then $z third
+        $two   = static fn ($x, $y) => $win[$x] * $w2[$y] / ($sum2 - $w2[$x]);
+        $three = static fn ($x, $y, $z) => $two($x, $y) * $w3[$z] / ($sum3 - $w3[$x] - $w3[$y]);
+
+        $pairs = [];
+        foreach ($order as $i => $x) {
+            foreach (array_slice($order, $i + 1) as $y) {
+                $pairs[] = ['runners' => [$x, $y], 'chance' => $two($x, $y) + $two($y, $x)];
+            }
+        }
+        usort($pairs, static fn ($a, $b) => $b['chance'] <=> $a['chance']);
+
+        $box     = self::ticket(array_slice($order, 0, 3), $three, 6)['chance'];
+        $tickets = [];
+        foreach (self::TRIFECTA_BETS as $most) {
+            $tickets[$most] = self::ticket($order, $three, $most);
+        }
+
+        $byNumber = array_column($runners, null, 'number');
+
+        return [
+            'runners'  => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n]], $order),
+            'quinella' => ['strong' => $pairs[0]['chance'] >= self::STRONG_QUINELLA, 'pairs' => array_slice($pairs, 0, self::PAIRS)],
+            'trifecta' => ['strong' => $box >= self::STRONG_TRIFECTA, 'box' => $box, 'tickets' => $tickets],
+        ];
+    }
+
+    /** Why a race has no ticket, for people; null when it has one. */
+    public static function unavailableReason(array $race): ?string
+    {
+        $field  = self::running($race);
+        $count  = count($field);
+        $priced = count(array_filter($field, static fn ($r) => MarketOdds::odds($r['odds'] ?? null) !== null));
+
+        return match (true) {
+            ! isset(self::FIT[$race['discipline'] ?? '']) => 'Tickets cover thoroughbred, greyhound and harness races only.',
+            $count === 0                                  => 'The feed has no runners for this race yet.',
+            $count < self::MIN_RUNNERS                    => "Only {$count} runner" . ($count === 1 ? '' : 's') . ': too few for a ticket worth betting.',
+            $priced === 0                                 => 'No prices yet. Some races get them only minutes before the start.',
+            $priced < $count                              => "{$priced} of {$count} runners have a price now. A ticket needs them all.",
+            default                                       => null,
+        };
+    }
+
+    /** The runners still in the race. */
+    private static function running(array $race): array
+    {
+        return array_filter((array) ($race['runners'] ?? []), static fn ($r) => empty($r['scratched']) && isset($r['number']));
+    }
+
+    /**
+     * The likeliest trifecta ticket of at most $most bets, written as one bet: the best $a runners for first, the best $b
+     * for second and the best $c for third (each place has the runners of the one before, so it holds a × (b − 1) × (c − 2)
+     * orders). It hits nearly as often as the same number of single orders, which would have to be entered one by one.
+     *
+     * @param list<int|string>                                         $order runners, likeliest first
+     * @param callable(int|string, int|string, int|string): float $three chance of a first, second and third
+     *
+     * @return array{places: list<list<int|string>>, bets: int, chance: float}
+     */
+    private static function ticket(array $order, callable $three, int $most): array
+    {
+        $best = ['places' => [], 'bets' => 0, 'chance' => 0.0];
+        $n    = count($order);
+
+        for ($a = 1; $a <= $n; $a++) {
+            for ($b = max($a, 2); $b <= $n; $b++) {
+                for ($c = max($b, 3); $c <= $n && $a * ($b - 1) * ($c - 2) <= $most; $c++) {
+                    $places = [array_slice($order, 0, $a), array_slice($order, 0, $b), array_slice($order, 0, $c)];
+                    $chance = 0.0;
+                    foreach ($places[0] as $x) {
+                        foreach (array_diff($places[1], [$x]) as $y) {
+                            foreach (array_diff($places[2], [$x, $y]) as $z) {
+                                $chance += $three($x, $y, $z);
+                            }
+                        }
+                    }
+                    if ($chance > $best['chance']) {
+                        $best = ['places' => $places, 'bets' => $a * ($b - 1) * ($c - 2), 'chance' => $chance];
+                    }
+                }
+            }
+        }
+
+        return $best;
+    }
+}

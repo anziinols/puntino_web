@@ -5,7 +5,10 @@ trifecta hits?
 
 **Data.** 1,107 settled races analysed with odds (16-26 Dec), plus 48 analysed without odds. Each race was joined with
 the Ladbrokes feed (dividends, place odds, price history, form flags). Everything was then tested again on 435 races of
-22 Dec that the system never analysed ("fresh races"). No app code or saved data was changed.
+22 Dec that the system never analysed ("fresh races"). No saved data was changed.
+
+**Built since (27 Dec):** the Tickets page (section 8) and the fix of the bug in section 6. The AI tips, prompts, reviews and
+guidelines are as they were.
 
 ## 1. Bottom line
 
@@ -94,10 +97,15 @@ Among the 435 not analysed, 86 qualified for the quinella at 30%+. Three pairs e
 
 ## 4. Changes to the app, in order
 
-1. **Exotic chance per race** (new small library): the chance of the best pair and best three, worked out from the odds.
-   Show it on the dashboard and form guide, and sort by it. No AI call.
-2. **System-built tickets**: best pairs, and likeliest trifecta orders for a chosen number of bets. Replaces the AI's `bets` text.
-3. **Refresh at 2 minutes**: work out the ticket again from current odds and scratchings.
+Done, on a page of their own instead of inside the dashboard and form guide (section 8):
+
+1. **Exotic chance per race**: the chance of the best pair and best three, worked out from the odds. No AI call.
+2. **System-built tickets**: best pairs, and a trifecta ticket for a chosen number of bets. The AI's `bets` text is still shown
+   with the tips.
+3. **Refresh at 2 minutes**: the ticket is worked out again from current odds and scratchings.
+
+Not built:
+
 4. **Save the dividends** with the result (`RaceOutcomeService::snapshot()`; `RacingFeeds::ladbrokesRace()` already reads them),
    so the return on each ticket type is known.
 5. **Measure the aim**: the hit rule (`HitRule::TOP`) and the reviews look at the winner only. Add quinella and trifecta
@@ -105,8 +113,7 @@ Among the 435 not analysed, 86 qualified for the quinella at 30%+. Three pairs e
 6. **Stop the AI reordering the picks** (`Config\Ai::$raceAnalysisMaxAdjust` = 0) and keep it for explanations. Small gain,
    no cost.
 
-This is arithmetic on the odds, not the Benter model that was removed: no form, no training on runners. Like earlier trials
-it can live on its own page, away from the current tips.
+This is arithmetic on the odds, not the Benter model that was removed: no form, no training on runners.
 
 ### The formula
 
@@ -156,3 +163,35 @@ The page went from "the AI had 3 more hits" to "the market alone had 2 more hits
 - "Final odds" are the last prices in the feed. The returns use odds from the time of the analysis.
 - The statement check reads the AI's text with patterns, so a few of the 167 may be misread.
 - Swapped runner details could not be counted. Data the feed does not have (sectionals, past runs in full) could not be tested.
+
+## 8. The Tickets page (Racing → Tickets)
+
+Files: `app/Libraries/ExoticChances.php` (chances and tickets), `app/Controllers/Tickets.php`, `app/Views/tickets_race_index.php`,
+`public/js/tickets.js`. It calls no AI and saves nothing. The tips, analyses, reviews and hit rule do not use it. Opening it
+clears old feed replies from `writable/cache` (each is good for one minute, about 47 KB a race, and nothing else removed them).
+
+- **Races:** the next hour, all three types. *Strong* = best pair 30%+ for the quinella, or best three 20%+ for the trifecta
+  in any order.
+- **No ticket** while a runner has no price, or with fewer than 5 runners. With 3 or 4 runners a ticket can hold every order: it
+  always hits and still loses the tote's cut.
+- **Trifecta ticket:** one bet with the best few runners for 1st, more for 2nd and more for 3rd, up to 6, 12 or 24 bets. It hits
+  nearly as often as the same number of separate orders (24 bets: 73% against 77%, fresh races 65% against 67%) and needs three
+  lines to enter instead of 24.
+- **Timing:** each race is read every 5 minutes, then every 2, then at two minutes before the listed start, then every 20
+  seconds until the feed closes it. *Ready* = strong, on odds from the last two minutes. Races start 0.3 to 1.6 minutes late as a
+  rule (95% within 1.3 minutes for greyhounds, 3.8 harness, 5.8 thoroughbreds). Up to 1 greyhound race in 5 starts a few seconds early.
+
+These exact tickets on past races with 5 or more runners, at the final odds. In brackets: what the chances said.
+
+| Ticket | Strong races | All 1,514 races | Strong, fresh day only | Paid back per $1, strong / all |
+|---|---|---|---|---|
+| Quinella, best pair | 120 of 293 = 41% (38) | 20% (22) | 33 of 79 = 42% | $1.01 / $0.92 |
+| Quinella, best 3 pairs | 195 of 293 = 67% (67) | 46% (47) | 49 of 79 = 62% | $0.82 / $0.93 |
+| Trifecta, up to 6 bets | 143 of 390 = 37% (33) | 19% (19) | 43 of 133 = 32% | $1.11 / $0.91 |
+| Trifecta, up to 12 bets | 201 of 390 = 52% (48) | 30% (29) | 59 of 133 = 44% | $0.96 / $0.91 |
+| Trifecta, up to 24 bets | 265 of 390 = 68% (65) | 44% (42) | 83 of 133 = 62% | $0.95 / $0.95 |
+
+Dividends were known for 1,186 of the 1,514 races. The strong races are too few to call any of these a profit.
+
+The powers in section 4 were fitted on the analysed races, so the fresh day is the fairer test. The page does not keep its tickets,
+so its own hits are not counted.
