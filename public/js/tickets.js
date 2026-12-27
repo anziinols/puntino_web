@@ -1,13 +1,14 @@
 /**
  * Racing → Tickets: the races of the next hour with their quinella and trifecta chances and tickets.
  * The race list comes from racing/feed, each race's tickets from tickets/race (app/Controllers/Tickets.php), which works
- * them out from the odds of that moment. Races are read again as their start nears, on their own.
+ * them out from the odds of that moment and saves them when the odds are from the last two minutes. Races are read again as
+ * their start nears, on their own. A background tab reads only what is still to be saved.
  */
 (() => {
     const root = document.getElementById('tickets');
     if (!root) return;
 
-    const { feedUrl: FEED_URL, raceUrl: RACE_URL, formUrl: FORM_URL } = root.dataset;
+    const { feedUrl: FEED_URL, raceUrl: RACE_URL, formUrl: FORM_URL, settleUrl: SETTLE_URL } = root.dataset; // no settle URL: tickets cannot be saved
     const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
     const CLOSED     = /closed|interim|final|resulted|abandon|annul/i;
 
@@ -24,7 +25,7 @@
     const viewTabs  = document.getElementById('tkViews');
     const typeBoxes = [...document.querySelectorAll('#tkTypes input')];
 
-    const races  = new Map(); // id => { id, type, name, title, href, startMs, el, next, asOf, field, tickets, reason, seen, failed }
+    const races  = new Map(); // id => { id, type, name, title, date, href, startMs, el, next, asOf, field, tickets, reason, late, saved, seen, failed }
     const closed = new Set(); // ids the feed has closed: the race list can be a minute behind and still have them
     let view = 'strong';
     let listAt = 0;           // when the race list was last asked for
@@ -88,7 +89,8 @@
                 r.startMs = startMs;
                 r.name    = `${m.name} R${x.number}`;
                 r.title   = x.name || '';
-                r.href    = `${FORM_URL}?${new URLSearchParams({ source: 'ladbrokes', date: m.date || '', meeting: m.id, category: type, race: x.id })}`;
+                r.date    = m.date || '';
+                r.href    = `${FORM_URL}?${new URLSearchParams({ source: 'ladbrokes', date: r.date, meeting: m.id, category: type, race: x.id })}`;
                 races.set(x.id, r);
                 paint(r);
             }));
@@ -99,6 +101,18 @@
         errorBox.textContent = errors.join('\n');
         errorBox.hidden = !errors.length;
         render();
+        settle();
+    }
+
+    // With every list: look for the results of a few saved tickets whose races should have run
+    async function settle() {
+        if (!SETTLE_URL) return;
+        try {
+            const res = await fetch(SETTLE_URL, { method: 'POST', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...Puntino.csrfHeaders() } });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        } catch (err) {
+            console.warn('[Tickets] results not checked', err); // tried again with the next list
+        }
     }
 
     // --- One race's odds and tickets ---
@@ -113,7 +127,7 @@
     async function read(r) {
         const at = Date.now();
         try {
-            const d = await getJson(RACE_URL, { id: r.id });
+            const d = await getJson(RACE_URL, { id: r.id, date: r.date });
             if (CLOSED.test(d.status)) {
                 closed.add(r.id);
                 races.delete(r.id);
@@ -123,6 +137,8 @@
             r.field   = d.field;
             r.tickets = d.tickets;
             r.reason  = d.reason;
+            r.late    = d.late; // odds from the last two minutes
+            r.saved   = d.saved;
             r.failed  = false;
         } catch (err) {
             console.warn('[Tickets]', err);
@@ -136,7 +152,7 @@
 
     async function check() {
         const now = Date.now();
-        const due = checking ? [] : shown().filter(r => r.next <= now); // soonest start first
+        const due = checking ? [] : shown().filter(r => r.next <= now && (!document.hidden || (r.startMs - now <= READY && !r.saved))); // soonest start first
         if (!due.length) return;
         checking = true;
         const worker = async () => { for (let r; (r = due.shift());) await read(r); };
@@ -150,8 +166,7 @@
     }
 
     const isStrong = r => !!r.tickets && (r.tickets.quinella.strong || r.tickets.trifecta.strong);
-    const isLate   = r => !!r.tickets && r.asOf >= r.startMs - READY - MIN / 2; // two minutes, to the nearest minute
-    const isReady  = r => isLate(r) && isStrong(r);
+    const isReady  = r => r.late && isStrong(r);
 
     function bet(name, strong, body) {
         return `<section class="tk-bet${strong ? ' is-strong' : ''}">
@@ -184,7 +199,8 @@
     function card(r) {
         const state = !r.seen ? '<span class="muted-cell">Reading the odds…</span>'
             : !r.tickets ? `<span class="badge badge-error">${r.failed ? 'Not loaded' : 'No ticket'}</span>`
-            : `<span class="badge ${isReady(r) ? 'badge-success' : 'rc-b-closed'}">${isReady(r) ? 'Ready' : isLate(r) ? 'Not strong' : 'Early odds'}</span> <span class="tk-age" data-as-of="${r.asOf}"></span>`;
+            : `<span class="badge ${isReady(r) ? 'badge-success' : 'rc-b-closed'}">${isReady(r) ? 'Ready' : r.late ? 'Not strong' : 'Early odds'}</span> <span class="tk-age" data-as-of="${r.asOf}"></span>${
+                r.late && SETTLE_URL ? ` <span class="tk-info">· ${r.saved ? 'saved' : 'not saved'}</span>` : ''}`;
         const body = r.tickets ? quinella(r.tickets.quinella) + trifecta(r.tickets.trifecta) + runners(r.tickets.runners)
             : `<p class="tk-wait">${!r.seen ? '' : r.failed ? 'The odds could not be loaded. They are asked for again on their own.' : esc(r.reason)}</p>`;
         return `<header class="tk-head">
@@ -258,8 +274,8 @@
             clearInterval(timer);
             return;
         }
+        if (document.hidden && !SETTLE_URL) return; // nobody is looking and nothing can be saved: leave the feed alone
         times(root);
-        if (document.hidden) return; // nobody is looking: leave the feed alone
 
         const now = Date.now();
         const gone = [...races.values()].filter(r => r.startMs < now - LATE);

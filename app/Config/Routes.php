@@ -18,6 +18,8 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('racing/feed', 'RacingFeed::index');
     $routes->get('tickets', 'Tickets::index');
     $routes->get('tickets/race', 'Tickets::race');
+    $routes->get('tickets/results', 'Tickets::results');
+    $routes->post('tickets/settle', 'Tickets::settle');
     $routes->post('racing/ai-analysis', 'RaceAnalysis::create');
     $routes->get('racing/ai-analysis/saved', 'RaceAnalysis::show');
     $routes->get('racing/ai-analysis/saved-ids', 'RaceAnalysis::savedIds');

@@ -1,5 +1,6 @@
 /**
- * Analysis page (app/Views/analysis_report_index.php).
+ * Analysis page (app/Views/analysis_report_index.php). The filters and the settle part also serve the results of saved
+ * tickets (app/Views/tickets_results_index.php), whose root and fields have the same ids.
  * - Filters: a plain GET form, submitted as soon as a field changes.
  * - Profile tabs: All / Thoroughbred / Greyhound / Harness.
  * - Pending races: asks the server to check them for results a few at a time,

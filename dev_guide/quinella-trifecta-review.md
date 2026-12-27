@@ -3,7 +3,7 @@
 Question: are the six suggestions from the review analysis right, and how does the system get more quinella and
 trifecta hits?
 
-**Data.** 1,107 settled races analysed with odds (16-26 Dec), plus 48 analysed without odds. Each race was joined with
+**Data.** 1,107 settled races analysed with odds (16-27 Dec), plus 48 analysed without odds. Each race was joined with
 the Ladbrokes feed (dividends, place odds, price history, form flags). Everything was then tested again on 435 races of
 22 Dec that the system never analysed ("fresh races"). No saved data was changed.
 
@@ -167,8 +167,9 @@ The page went from "the AI had 3 more hits" to "the market alone had 2 more hits
 ## 8. The Tickets page (Racing → Tickets)
 
 Files: `app/Libraries/ExoticChances.php` (chances and tickets), `app/Controllers/Tickets.php`, `app/Views/tickets_race_index.php`,
-`public/js/tickets.js`. It calls no AI and saves nothing. The tips, analyses, reviews and hit rule do not use it. Opening it
-clears old feed replies from `writable/cache` (each is good for one minute, about 47 KB a race, and nothing else removed them).
+`public/js/tickets.js`. It calls no AI. The tips, analyses, reviews and hit rule do not use it, and it does not change them. It
+saves its own tickets (section 9). While it is open it clears old feed replies from `writable/cache` (each is good for one minute,
+about 47 KB a race, and nothing else removed them).
 
 - **Races:** the next hour, all three types. *Strong* = best pair 30%+ for the quinella, or best three 20%+ for the trifecta
   in any order.
@@ -193,5 +194,34 @@ These exact tickets on past races with 5 or more runners, at the final odds. In 
 
 Dividends were known for 1,186 of the 1,514 races. The strong races are too few to call any of these a profit.
 
-The powers in section 4 were fitted on the analysed races, so the fresh day is the fairer test. The page does not keep its tickets,
-so its own hits are not counted.
+The powers in section 4 were fitted on the analysed races, so the fresh day is the fairer test. The saved tickets are fairer still:
+they are fixed before the race.
+
+## 9. Saved tickets and their results (Tickets → Results of saved tickets)
+
+Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app/Libraries/TicketStats.php` (counts them),
+`app/Models/RaceTicketModel.php`, `app/Views/tickets_results_index.php`, and the table `race_tickets` (migration
+`2026-12-27-000025_CreateRaceTickets.php`). Nothing else reads or writes that table.
+
+- **What is saved:** every race of the ticked types, strong or not, as soon as its odds are from the last two minutes: the win
+  odds, the three quinella pairs, the trifecta tickets of up to 6, 12 and 24 bets, and the chance each one gave. The first ticket
+  stays. Only a strong ticket can replace one that was not strong, and nothing changes once the race has a result.
+- **When:** only while the Tickets page is open. A background tab is enough. With the browser closed or the computer asleep,
+  races are missed.
+- **Results:** first looked up 10 minutes after the start, then at about 20, 40, 80 minutes and so on, until the result is
+  official and the dividends are in (12 hours at most for dividends, 14 days for a result). The Tickets page does this while it is
+  open, and the results page when it opens.
+- **Hits:** a ticket hits when the winning quinella or trifecta was on it. Hits are set against the chances the tickets gave
+  ("said"), so a week of easy races does not look like progress.
+- **Verdict:** needs 30 races, and calls a difference real only when it is more than three standard deviations. With two, someone
+  who looks every day would be told "better" or "worse" by luck alone at least once in half of all fortnights; with three, in 4%
+  of them (simulated on the past races). A real gap of 10 points shows after about 200 races, one of 5 points after about 800.
+  *Are they getting better?* compares the later half of the races with the earlier half in the same way, with 30 needed in each.
+- **Improving them:** the tickets follow fixed rules, so their figures only change when the rules do. Each race's odds are saved
+  with it, so a new rule can be tried on the races already saved before it goes live.
+- **Not counted:** abandoned races, races without a result, and races that lost a runner after the ticket was saved.
+- **Paid back:** what each $1 bet returned at the average tote dividend, only for races whose dividends are known. Overseas
+  dividends often come 2.5 to 3 hours after the race, and those of some countries never do.
+
+Check: the same counting, run over the 1,514 past races, gives the same hits and the same paid-back figures as the table in
+section 8, for the strong races and for all.

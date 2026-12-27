@@ -1,6 +1,8 @@
 <?php
 
 use App\Controllers\Tickets;
+use App\Database\Migrations\CreateRaceTickets;
+use App\Models\RaceTicketModel;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\ControllerTestTrait;
 use CodeIgniter\Test\TestResponse;
@@ -14,16 +16,42 @@ final class TicketsTest extends CIUnitTestCase
 
     private const RACE = '00111b72-2d0f-48eb-961a-d1ca3ba4c449';
 
-    /** GET tickets/race, with the feed's reply already in the (mock) cache: the real feed is never asked. */
-    private function race(array $odds, array $scratched = [], string $id = self::RACE): TestResponse
+    /** The table of saved tickets, in the in-memory database; without it nothing can be saved. */
+    private ?CreateRaceTickets $table = null;
+
+    private function makeTable(): void
+    {
+        require_once APPPATH . 'Database/Migrations/2026-12-27-000025_CreateRaceTickets.php';
+        $this->table = new CreateRaceTickets();
+        $this->table->up();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->table?->down();
+        parent::tearDown();
+    }
+
+    /** GET a page of the controller: its HTML, with the entities decoded and every space a plain one. */
+    private function page(string $method, array $query = []): string
+    {
+        session()->set(['user_id' => 'X', 'name' => 'Test', 'role' => 'user']);
+        $this->request->setGlobal('get', $query);
+        $this->response->setBody(''); // within a test each page is put in front of the reply before it
+
+        return str_replace("\u{A0}", ' ', html_entity_decode($this->controller(Tickets::class)->execute($method)->response()->getBody(), ENT_QUOTES | ENT_HTML5));
+    }
+
+    /** GET tickets/race, with the feed's reply already in the (mock) cache: the real feed is never asked. The odds are from two minutes before the start. */
+    private function race(array $odds, array $scratched = [], string $id = self::RACE, int $start = 1798340520): TestResponse
     {
         $runners = array_map(static fn ($n, $o) => ['entrant_id' => "e{$n}", 'runner_number' => $n, 'name' => "Runner {$n}",
             'odds' => ['fixed_win' => $o], 'is_scratched' => in_array($n, $scratched, true)], array_keys($odds), $odds);
         cache()->save('racing_feed_' . md5('https://api.ladbrokes.com.au/affiliates/v1/racing/events/' . self::RACE), [
             'header' => ['generated_time' => '2026-12-27T03:00:05.832116977Z'],
-            'data'   => ['race' => ['type' => 'G', 'status' => 'Open', 'advertised_start' => gmmktime(3, 2, 0, 12, 27, 2026)], 'runners' => $runners],
+            'data'   => ['race' => ['type' => 'G', 'status' => 'Open', 'advertised_start' => $start, 'meeting_name' => 'Sandown', 'race_number' => 5, 'description' => 'Cup'], 'runners' => $runners],
         ], 60);
-        $this->request->setGlobal('get', ['id' => $id]);
+        $this->request->setGlobal('get', ['id' => $id, 'date' => '2026-12-27']);
 
         return $this->controller(Tickets::class)->execute('race');
     }
@@ -39,6 +67,22 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame([1, 3, 4, 5, 6], array_column($d['tickets']['runners'], 'number')); // scratched #2 is in no ticket
         $this->assertSame([1, 3], $d['tickets']['quinella']['pairs'][0]['runners']);
         $this->assertSame([6, 12, 24], array_keys($d['tickets']['trifecta']['tickets']));
+        $this->assertSame([true, false], [$d['late'], $d['saved']]); // no table yet: the page works, and says that nothing is saved
+    }
+
+    public function testATicketFromTheLastOddsIsSaved(): void
+    {
+        $this->makeTable();
+        $odds = [1 => 2.4, 3 => 4.0, 4 => 6.0, 5 => 9.0, 6 => 21.0];
+
+        $early = json_decode((string) $this->race($odds, start: 1798340520 + 60)->getJSON(), true);
+        $this->assertSame([false, false, 0], [$early['late'], $early['saved'], (new RaceTicketModel())->countAllResults()]);
+
+        $late = json_decode((string) $this->race($odds)->getJSON(), true);
+        $row  = (new RaceTicketModel())->first();
+        $this->assertSame([true, true], [$late['late'], $late['saved']]);
+        $this->assertSame([self::RACE, '2026-12-27', 'Sandown', 'R5 Cup', '2026-12-27 03:00:05'], [$row['race_id'], $row['race_date'], $row['meeting'], $row['race_title'], $row['odds_at']]);
+        $this->assertSame([1, 3], json_decode($row['tickets'], true)['quinella'][0]['runners']);
     }
 
     public function testARaceWithoutEveryPriceHasNoTicket(): void
@@ -46,7 +90,7 @@ final class TicketsTest extends CIUnitTestCase
         $d = json_decode((string) $this->race([1 => 2.4, 2 => null, 3 => 4.0, 4 => 6.0, 5 => 9.0])->getJSON(), true);
 
         $this->assertNull($d['tickets']);
-        $this->assertSame([5, '4 of 5 runners have a price now. A ticket needs them all.'], [$d['field'], $d['reason']]);
+        $this->assertSame([5, '4 of 5 runners have a price now. A ticket needs them all.', false, false], [$d['field'], $d['reason'], $d['late'], $d['saved']]);
     }
 
     public function testABadRaceIdIsRefused(): void
@@ -59,17 +103,60 @@ final class TicketsTest extends CIUnitTestCase
 
     public function testThePageLoadsItsRacesFromTheAppAndIsInTheMenu(): void
     {
-        session()->set(['user_id' => 'X', 'name' => 'Test', 'role' => 'user']);
-        cache()->save('racing_feed_old', ['data' => []], 60);
-        cache()->save('something_else', 'kept', 60);
-        $html = $this->controller(Tickets::class)->execute('index')->getBody();
+        $this->makeTable();
+        $html = $this->page('index');
 
-        $this->assertSame([null, 'kept'], [cache('racing_feed_old'), cache('something_else')]); // only old feed replies are cleared
-
-        // (the test response gives the HTML with its entities decoded)
         $this->assertStringContainsString('data-race-url="' . site_url('tickets/race') . '"', $html);
+        $this->assertStringContainsString('data-settle-url="' . site_url('tickets/settle') . '"', $html);
         $this->assertStringContainsString('public/js/tickets.js', $html);
         $this->assertStringContainsString('href="' . site_url('tickets') . '"', $html);
         $this->assertStringContainsString('<option value="24" selected>', $html);
+        $this->assertStringContainsString('41% <small class="muted-cell">120 of 293</small>', $html); // the past test
+    }
+
+    public function testWithoutItsTableThePagesWorkAndSayThatNothingIsSaved(): void
+    {
+        $this->assertStringContainsString('data-settle-url=""', $html = $this->page('index'));
+        $this->assertStringContainsString('Tickets are not saved yet', $html);
+        $this->assertStringContainsString('Tickets are not saved yet', $this->page('results'));
+    }
+
+    public function testLookingForResultsClearsOldFeedReplies(): void
+    {
+        $this->makeTable();
+        session()->set('user_id', 'X');
+        cache()->save('racing_feed_old', ['data' => []], 60);
+        cache()->save('something_else', 'kept', 60);
+        $d = json_decode((string) $this->controller(Tickets::class)->execute('settle')->getJSON(), true);
+
+        $this->assertSame([0, 0, 0], [$d['checked'], $d['settled'], $d['remaining']]);
+        $this->assertArrayHasKey('csrf_token', $d);
+        $this->assertSame([null, 'kept'], [cache('racing_feed_old'), cache('something_else')]);
+    }
+
+    public function testTheResultsPageCountsTheSavedTickets(): void
+    {
+        $this->makeTable();
+        $this->assertStringContainsString('No saved tickets here yet', $this->page('results'));
+
+        $this->race([1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]); // strong for both bets
+        $waiting = $this->page('results');
+        $this->assertStringContainsString('data-pending="' . (time() > 1798340520 + 600 ? 1 : 0) . '"', $waiting);
+        $this->assertStringContainsString('Waiting…', $waiting);
+        $this->assertStringNotContainsString('How each ticket did', $waiting);
+
+        (new RaceTicketModel())->where('race_id', self::RACE)->set(['status' => 'resulted', 'check_at' => null, 'result' => '{"places":{"3":1,"1":2,"6":3},"scratched":[]}',
+            'dividends' => '{"quinella":{"1-3":2.5},"trifecta":{"3-1-6":80}}'])->update();
+        $html = $this->page('results');
+        $this->assertStringContainsString('How each ticket did', $html);
+        $this->assertStringContainsString('R5 Cup', $html);
+        $this->assertStringContainsString('3, 1, 6', $html);
+        $this->assertStringContainsString('with 3 bets, paid $2.50', $html);
+        $this->assertStringContainsString('form-guide?source=ladbrokes&date=2026-12-27&category=G&race=' . self::RACE, $html);
+
+        // Other tickets, and choices that do not exist
+        $this->assertStringContainsString('with 1 bet, paid $2.50', $this->page('results', ['quinella' => 'q1', 'trifecta' => 't6']));
+        $this->assertStringContainsString('with 3 bets, paid $2.50', $this->page('results', ['quinella' => 't6', 'trifecta' => '<b>', 'races' => ['x'], 'discipline' => 'Z', 'from' => 'x', 'page' => '-3']));
+        $this->assertStringContainsString('No saved tickets here yet', $this->page('results', ['discipline' => 'T']));
     }
 }

@@ -2107,6 +2107,24 @@ button.is-busy::before {
 .tk-runners .table { max-width: 560px; margin-top: 10px; font-size: .9rem; }
 .tk-runners .table th, .tk-runners .table td { padding: 7px 12px; }
 .tk-past { margin: 14px 0 12px; }
+/* Results of saved tickets: a line on the hit-rate bar where the tickets said it would end; numbers under the bar */
+.tk-bar .an-bar-track { overflow: visible; }
+.tk-said { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 2px var(--green-night); }
+.tk-of { display: block; margin-top: 3px; font-weight: 400; }
+.tk-change { max-width: 90ch; }
+.tk-change strong { color: var(--text); }
+.tk-split { table-layout: fixed; }
+.tk-split th:first-child { width: 32%; }
+.tk-split th, .tk-split td { white-space: normal; }
+.tk-split .an-bar { min-width: 0; width: 100%; max-width: 260px; }
+.tk-split .an-bar-track { min-width: 18px; }
+.tk-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 24px; }
+@media (min-width: 701px) {
+    .tk-filters .an-field select { min-width: 190px; } /* the dates share the second row */
+    .tk-races th, .tk-races td { white-space: normal; }
+    .tk-races th:first-child { width: 31%; }
+    .tk-races td:nth-child(2) { max-width: 170px; }
+}
 @media (max-width: 1100px) {
     .tk-race { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); }
     .tk-head { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; width: 100%; }

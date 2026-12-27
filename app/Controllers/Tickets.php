@@ -2,49 +2,128 @@
 
 namespace App\Controllers;
 
+use App\Libraries\AnalysisStats;
 use App\Libraries\ExoticChances;
 use App\Libraries\RacingFeeds;
+use App\Libraries\TicketService;
+use App\Libraries\TicketStats;
+use App\Models\RaceTicketModel;
 use RuntimeException;
+use Throwable;
 
 /**
  * Racing → Tickets: how likely a quinella and a trifecta are in each coming race, worked out from the current odds
- * (ExoticChances), and the tickets most likely to hit. On a page of its own: it calls no AI, saves nothing, and neither
- * uses nor changes the tips, the analyses and their hit rule.
- * GET tickets            the page; its script lists the races (racing/feed) and asks for the tickets of each
- * GET tickets/race?id=   one race's chances and tickets now (JSON)
+ * (ExoticChances), and the tickets most likely to hit. Each race's tickets are saved from its last odds (TicketService) and
+ * counted once it has run (TicketStats). On pages of their own: they call no AI, and neither use nor change the tips, the
+ * analyses and their hit rule.
+ * GET tickets             the page; its script lists the races (racing/feed) and asks for the tickets of each
+ * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date)
+ * GET tickets/results     how the saved tickets did (filters in the query string)
+ * POST tickets/settle     look for the results of saved tickets, a few at a time (JSON)
  */
 class Tickets extends BaseController
 {
+    /** Saved races listed on one page of the results. */
+    private const PER_PAGE = 25;
+
     public function index()
     {
-        // Each race read leaves a file that is good for one minute and then stays on disk: clear them when the page opens
-        cache()->deleteMatching('racing_feed_*');
-
-        return view('tickets_race_index');
+        return view('tickets_race_index', ['saving' => (new RaceTicketModel())->ready()]);
     }
 
     public function race()
     {
         session()->close(); // the page asks for several races at once: do not hold the session lock
-        $this->response->setHeader('Cache-Control', 'no-store');
+        $id = (string) $this->request->getGet('id');
 
         try {
-            $feed = (new RacingFeeds())->ladbrokesRace((string) $this->request->getGet('id'));
+            $feed = (new RacingFeeds())->ladbrokesRace($id);
         } catch (RuntimeException $e) {
-            $code = $e->getCode() >= 400 && $e->getCode() < 600 ? $e->getCode() : 500;
-
-            return $this->response->setStatusCode($code)->setJSON(['error' => $e->getMessage()]);
+            return $this->reply($e->getCode() >= 400 && $e->getCode() < 600 ? $e->getCode() : 500, ['error' => $e->getMessage()]);
         }
 
-        $race = $feed['race'];
+        $race    = $feed['race'];
+        $tickets = ExoticChances::forRace($race);
+        $late    = $tickets !== null && TicketService::isLate($race, $feed['as_of']);
 
-        return $this->response->setJSON([
+        return $this->reply(200, [
             'status'  => $race['status'],
             'start'   => $race['start'],
             'as_of'   => $feed['as_of'],
             'field'   => count(array_filter($race['runners'], static fn ($r) => empty($r['scratched']))),
-            'tickets' => ExoticChances::forRace($race),
+            'tickets' => $tickets,
             'reason'  => ExoticChances::unavailableReason($race), // why there is no ticket
+            'late'    => $late,
+            'saved'   => $late && $this->save($id, $feed, $tickets),
         ]);
+    }
+
+    public function results()
+    {
+        $model   = new RaceTicketModel();
+        $filters = $this->filters();
+        $rows    = $model->ready() ? $model->saved($filters) : [];
+        $pages   = max(1, (int) ceil(count($rows) / self::PER_PAGE));
+        $page    = min($pages, max(1, (int) $this->request->getGet('page')));
+
+        return view('tickets_results_index', [
+            'filters' => $filters,
+            'saving'  => $model->ready(),
+            'pending' => $model->ready() ? $model->countDue() : 0,
+            'stats'   => TicketStats::build($rows, $filters),
+            'total'   => count($rows),
+            'rows'    => array_slice($rows, ($page - 1) * self::PER_PAGE, self::PER_PAGE),
+            'page'    => $page,
+            'pages'   => $pages,
+        ]);
+    }
+
+    public function settle()
+    {
+        if ($this->throttled('tickets-settle', 30)) {
+            return $this->reply(429, ['error' => 'Checking too often. Wait a moment and try again.']);
+        }
+        session()->close(); // the feed can be slow: do not hold the session lock
+
+        // Each race read leaves a file that is good for one minute and then stays on disk: clear them while the page is open
+        cache()->deleteMatching('racing_feed_*');
+
+        return $this->reply(200, (new TicketService())->settle() + ['csrf_token' => csrf_hash()]);
+    }
+
+    /** False when the ticket could not be saved: the page still shows it. */
+    private function save(string $id, array $feed, array $tickets): bool
+    {
+        try {
+            (new TicketService())->save($id, $feed['race'], $feed['as_of'], $tickets, (string) $this->request->getGet('date'));
+
+            return true;
+        } catch (Throwable $e) {
+            log_message('error', 'Tickets: race {race} was not saved: {msg}', ['race' => $id, 'msg' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /** The choices of the results page, checked; anything unknown becomes the default. */
+    private function filters(): array
+    {
+        $val    = fn (string $k) => is_scalar($v = $this->request->getGet($k)) ? trim((string) $v) : '';
+        $date   = static fn (string $v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) ? $v : '';
+        $ticket = static fn (string $bet, string $default) => (TicketStats::TICKETS[$val($bet)]['bet'] ?? '') === $bet ? $val($bet) : $default;
+
+        return [
+            'races'      => $val('races') === 'all' ? 'all' : 'strong',
+            'discipline' => isset(AnalysisStats::DISCIPLINES[$val('discipline')]) ? $val('discipline') : '',
+            'quinella'   => $ticket('quinella', 'q3'),
+            'trifecta'   => $ticket('trifecta', 't24'),
+            'from'       => $date($val('from')),
+            'to'         => $date($val('to')),
+        ];
+    }
+
+    private function reply(int $status, array $body)
+    {
+        return $this->response->setStatusCode($status)->setHeader('Cache-Control', 'no-store')->setJSON($body);
     }
 }

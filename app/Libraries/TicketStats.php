@@ -1,0 +1,272 @@
+<?php
+
+namespace App\Libraries;
+
+/**
+ * How the saved tickets of Racing → Tickets did (RaceTicketModel), for their results page. Pure: no database.
+ *
+ * A ticket hits when the winning quinella or trifecta is on it, dead heats included (HitRule::exotics()). Its hits are set
+ * against the chances it gave when it was saved, so a run of easy races does not look like an improvement. What it paid
+ * back counts only where the tote dividends are known. Not counted: races that were abandoned or have no result, and races
+ * that lost a runner after their tickets were saved (bets on it are refunded, and the chances no longer hold).
+ */
+final class TicketStats
+{
+    /**
+     * The five tickets of a race. size = how many quinella pairs it holds, or the most trifecta bets. past = the same ticket
+     * on past races at their final odds, in the strong ones and in all: hits, races, and what each $1 paid back
+     * (dev_guide/quinella-trifecta-review.md).
+     */
+    public const TICKETS = [
+        'q1'  => ['name' => 'Quinella: best pair',     'bet' => 'quinella', 'size' => 1,  'past' => ['strong' => [120, 293, 1.01], 'all' => [308, 1514, .92]]],
+        'q3'  => ['name' => 'Quinella: best 3 pairs',  'bet' => 'quinella', 'size' => 3,  'past' => ['strong' => [195, 293, .82], 'all' => [698, 1514, .93]]],
+        't6'  => ['name' => 'Trifecta: up to 6 bets',  'bet' => 'trifecta', 'size' => 6,  'past' => ['strong' => [143, 390, 1.11], 'all' => [287, 1514, .91]]],
+        't12' => ['name' => 'Trifecta: up to 12 bets', 'bet' => 'trifecta', 'size' => 12, 'past' => ['strong' => [201, 390, .96], 'all' => [453, 1514, .91]]],
+        't24' => ['name' => 'Trifecta: up to 24 bets', 'bet' => 'trifecta', 'size' => 24, 'past' => ['strong' => [265, 390, .95], 'all' => [667, 1514, .95]]],
+    ];
+
+    /** Races needed before hits are judged against the chances given: with fewer, luck decides. */
+    public const MIN_RACES = 30;
+
+    private const NOTHING = ['races' => 0, 'hits' => 0, 'expected' => 0.0, 'variance' => 0.0, 'paidRaces' => 0, 'staked' => 0, 'back' => 0.0];
+
+    /**
+     * Totals of the saved races. Every total has: races, hits, expected (the hits its chances promised) and their variance,
+     * and over the races with known dividends (paidRaces) the $1 bets staked and what came back.
+     *
+     * @param list<array>                                              $rows RaceTicketModel::saved()
+     * @param array{races: string, quinella: string, trifecta: string} $f    races 'strong' = a bet counts only in races where it was
+     *                                                                       strong; quinella and trifecta = the tickets (TICKETS) broken down
+     *
+     * @return array{
+     *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
+     *     groups: array<string, list<array{label: string, quinella?: array, trifecta?: array}>>
+     * } left = saved but not counted; halves = the earlier and the later half of the races of each bet; groups = by period
+     *     (newest first), type, size and chance
+     */
+    public static function build(array $rows, array $f): array
+    {
+        $tickets = array_fill_keys(array_keys(self::TICKETS), self::NOTHING);
+        $scores  = ['quinella' => [], 'trifecta' => []];
+        $groups  = ['period' => [], 'type' => [], 'size' => [], 'chance' => []];
+        $waiting = $left = 0;
+        $dates   = array_column($rows, 'race_date');
+        $days    = $dates === [] ? 0 : (strtotime(max($dates)) - strtotime(min($dates))) / DAY;
+
+        foreach ($rows as $row) {
+            $score = self::score($row);
+            if ($score === null) {
+                $row['status'] === null ? $waiting++ : $left++;
+                continue;
+            }
+            foreach (self::TICKETS as $key => ['bet' => $bet]) {
+                $s = $score[$key];
+                if ($f['races'] === 'strong' && ! $s['strong']) {
+                    continue;
+                }
+                self::add($tickets[$key], $s);
+                if ($key !== $f[$bet]) {
+                    continue;
+                }
+                $scores[$bet][] = $s;
+                foreach (self::groupsOf($row, $s, $days) as $by => [$order, $label]) {
+                    $groups[$by][$order]['label'] = $label;
+                    $groups[$by][$order][$bet] ??= self::NOTHING;
+                    self::add($groups[$by][$order][$bet], $s);
+                }
+            }
+        }
+
+        array_walk($groups, static fn (&$rows) => ksort($rows));
+        krsort($groups['period']);
+
+        return [
+            'waiting' => $waiting,
+            'left'    => $left,
+            'tickets' => $tickets,
+            'halves'  => array_map(self::halves(...), $scores),
+            'groups'  => array_map(array_values(...), $groups),
+        ];
+    }
+
+    /**
+     * What each ticket of a saved race did, by ticket (TICKETS). Null = no result yet, or not counted.
+     *
+     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float}>|null
+     *     back = what $1 on each of its bets returned; null = the dividends are not known
+     */
+    public static function score(array $row): ?array
+    {
+        $result = $row['status'] === 'resulted' ? json_decode($row['result'], true) : null;
+        if ($result === null || $result['scratched'] !== []) {
+            return null;
+        }
+        $saved = json_decode($row['tickets'], true);
+        $won   = self::winners($result['places']);
+        $paid  = json_decode((string) $row['dividends'], true);
+        $score = [];
+
+        foreach (self::TICKETS as $key => ['bet' => $bet]) {
+            $ticket = self::ticket($saved, $key);
+            $hits   = array_filter($won[$bet], static fn ($order) => self::holds($ticket['runners'], $bet, $order));
+            $back   = array_map(static fn ($order) => $paid[$bet][self::combination($bet, $order)] ?? null, $hits);
+
+            $score[$key] = [
+                'strong' => (bool) $row["{$bet}_strong"],
+                'chance' => $ticket['chance'],
+                'bets'   => $ticket['bets'],
+                'hit'    => $hits !== [],
+                'back'   => isset($paid[$bet]) && ! in_array(null, $back, true) ? (float) array_sum($back) : null,
+            ];
+        }
+
+        return $score;
+    }
+
+    /**
+     * One of a race's saved tickets. runners = the quinella's pairs, or the trifecta's runners for first, second and third.
+     *
+     * @param array $saved the row's tickets, decoded
+     *
+     * @return array{chance: float, bets: int, runners: list<list<int|string>>}
+     */
+    public static function ticket(array $saved, string $key): array
+    {
+        ['bet' => $bet, 'size' => $size] = self::TICKETS[$key];
+
+        if ($bet === 'trifecta') {
+            ['chance' => $chance, 'bets' => $bets, 'places' => $places] = $saved[$bet][$size];
+
+            return ['chance' => $chance, 'bets' => $bets, 'runners' => $places];
+        }
+        $pairs = array_slice($saved[$bet], 0, $size);
+
+        return ['chance' => array_sum(array_column($pairs, 'chance')), 'bets' => count($pairs), 'runners' => array_column($pairs, 'runners')];
+    }
+
+    /** A bet's runners as one key: a quinella in number order ("2-4"), since it wins either way round, a trifecta as it finished ("4-2-6"). */
+    public static function combination(string $bet, array $runners): string
+    {
+        if ($bet === 'quinella') {
+            sort($runners, SORT_NATURAL);
+        }
+
+        return implode('-', $runners);
+    }
+
+    /** Do the hits fit the chances given? few = too few races to tell, same = luck can explain the difference, else better or worse. */
+    public static function verdict(array $t): string
+    {
+        return self::judge($t['races'], $t['hits'] - $t['expected'], $t['variance']);
+    }
+
+    /** Did the later races do better than the earlier ones, each against the chances given? Answers as verdict(). */
+    public static function change(array $earlier, array $later): string
+    {
+        if (min($earlier['races'], $later['races']) === 0) {
+            return 'few';
+        }
+        $gap      = static fn (array $t) => ($t['hits'] - $t['expected']) / $t['races'];
+        $variance = static fn (array $t) => $t['variance'] / $t['races'] ** 2;
+
+        return self::judge(min($earlier['races'], $later['races']), $gap($later) - $gap($earlier), $variance($earlier) + $variance($later));
+    }
+
+    /**
+     * Luck = within three standard deviations. With two, someone who looks at the five tickets every day would be told
+     * better or worse by luck alone at least once in half of all fortnights; with three, in one of 25.
+     */
+    private static function judge(int $races, float $difference, float $variance): string
+    {
+        return match (true) {
+            $races < self::MIN_RACES         => 'few',
+            $difference ** 2 < 9 * $variance => 'same',
+            default                          => $difference > 0 ? 'better' : 'worse',
+        };
+    }
+
+    /** @param array $s one ticket of score() */
+    private static function add(array &$total, array $s): void
+    {
+        $total['races']++;
+        $total['hits']     += $s['hit'] ? 1 : 0;
+        $total['expected'] += $s['chance'];
+        $total['variance'] += $s['chance'] * (1 - $s['chance']);
+        if ($s['back'] !== null) {
+            $total['paidRaces']++;
+            $total['staked'] += $s['bets'];
+            $total['back']   += $s['back'];
+        }
+    }
+
+    /** The earlier and the later half of a bet's races, given newest first. */
+    private static function halves(array $scores): array
+    {
+        $halves = [self::NOTHING, self::NOTHING];
+        $later  = intdiv(count($scores), 2);
+        foreach ($scores as $i => $s) {
+            self::add($halves[$i < $later ? 1 : 0], $s);
+        }
+
+        return $halves;
+    }
+
+    /** The groups a race's bet counts in: group => [its place in the list, its label]. $days = how many days all the races span. */
+    private static function groupsOf(array $row, array $s, float $days): array
+    {
+        $date  = strtotime($row['race_date']);
+        $types = array_keys(AnalysisStats::DISCIPLINES);
+        $size  = min(array_filter(array_keys(AnalysisStats::SIZES), static fn ($most) => $row['field'] <= $most));
+        $tens  = min(9, (int) floor(10 * $s['chance'] + 1e-9));
+
+        if ($days <= 14) {
+            [$from, $period] = [$date, date('j M Y', $date)];
+        } elseif ($days <= 182) {
+            $from   = strtotime('-' . (date('N', $date) - 1) . ' days', $date); // Monday
+            $period = date('j M', $from) . ' to ' . date('j M Y', strtotime('+6 days', $from));
+        } else {
+            [$from, $period] = [strtotime(date('Y-m-01', $date)), date('F Y', $date)];
+        }
+
+        return [
+            'period' => [$from, $period],
+            'type'   => [array_search($row['discipline'], $types, true), AnalysisStats::DISCIPLINES[$row['discipline']]],
+            'size'   => [$size, AnalysisStats::SIZES[$size]],
+            'chance' => [$tens, (10 * $tens) . ' to ' . (10 * $tens + 10) . '%'],
+        ];
+    }
+
+    /** Every winning order of a result, by bet: one of each, more after a dead heat. A quinella is given one way round only. */
+    private static function winners(array $places): array
+    {
+        $placed = array_keys(array_filter($places, static fn ($place) => $place <= 3));
+        $won    = ['quinella' => [], 'trifecta' => []];
+        foreach ($placed as $i => $x) {
+            foreach ($placed as $j => $y) {
+                if ($i === $j || $places[$x] > $places[$y]) {
+                    continue; // not an order they can have finished in
+                }
+                if (($places[$x] < $places[$y] || $i < $j) && HitRule::exotics([$x, $y], $places)['quinella']) {
+                    $won['quinella'][] = [$x, $y];
+                }
+                foreach ($placed as $k => $z) {
+                    if ($i !== $k && $j !== $k && $places[$y] <= $places[$z] && HitRule::exotics([$x, $y, $z], $places)['trifecta']) {
+                        $won['trifecta'][] = [$x, $y, $z];
+                    }
+                }
+            }
+        }
+
+        return $won;
+    }
+
+    /** Is this finishing order on the ticket? $runners as ticket() gives them. */
+    private static function holds(array $runners, string $bet, array $order): bool
+    {
+        if ($bet === 'quinella') {
+            return in_array(self::combination($bet, $order), array_map(static fn ($pair) => self::combination($bet, $pair), $runners), true);
+        }
+
+        return in_array($order[0], $runners[0]) && in_array($order[1], $runners[1]) && in_array($order[2], $runners[2]);
+    }
+}
