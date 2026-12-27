@@ -17,6 +17,7 @@ $past = static fn (array $p) => round(100 * $p[0] / $p[1]) . '% <small class="mu
 <section class="panel racing" id="tickets"
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
          data-race-url="<?= esc(site_url('tickets/race'), 'attr') ?>"
+         data-ai-ids-url="<?= esc(site_url('racing/ai-analysis/saved-ids'), 'attr') ?>"
          data-settle-url="<?= $saving ? esc(site_url('tickets/settle'), 'attr') : '' ?>"
          data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>">
     <div class="panel-head db-head">
@@ -32,7 +33,8 @@ $past = static fn (array $p) => round(100 * $p[0] / $p[1]) . '% <small class="mu
         or its best three at least <?= $mark(ExoticChances::STRONG_TRIFECTA) ?> of the trifecta in any order.
         A <strong>banker</strong> is a runner with a chance of at least <?= $mark(ExoticChances::BANKER) ?> of finishing in the first three.
         Gold runner numbers mark strong bets and bankers. Use them once the race says <strong>Ready</strong>: odds from the last two minutes are as good as the final ones, earlier odds are not.
-        They hit more often than the rest, but no profit is proven.</p>
+        They hit more often than the rest, but no profit is proven.
+        <strong>AI saved</strong> marks a race you have a saved AI analysis for in the form guide.</p>
 
     <?php if ($saving): ?>
         <p class="an-rule"><strong>Tickets and bankers are saved while this page is open</strong>, also in a background tab: each race of the types ticked below, strong or not, from the odds of its last two minutes.

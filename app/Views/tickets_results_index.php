@@ -3,7 +3,7 @@
 use App\Libraries\AnalysisStats;
 use App\Libraries\TicketStats;
 
-/** @var array $filters @var bool $saving @var int $pending @var array $stats @var int $total @var array $rows @var int $page @var int $pages */
+/** @var array $filters @var bool $saving @var int $pending @var array $stats @var int $total @var array $rows @var list<string> $aiSaved ids of the races with a saved AI analysis @var int $page @var int $pages */
 
 $strong  = $filters['races'] === 'strong';
 $bets    = ['Quinella' => $filters['quinella'], 'Trifecta' => $filters['trifecta']]; // the chosen ticket of each
@@ -216,7 +216,8 @@ $noResult = ['abandoned' => 'Abandoned', 'unavailable' => 'No result'];
                 ?>
                 <tr>
                     <th scope="row"><a class="link" href="<?= esc($link, 'attr') ?>"><?= esc("{$r['meeting']} {$r['race_title']}") ?></a>
-                        <small class="muted-cell tk-of"><?= date('j M Y', strtotime($r['race_date'])) ?> · <span class="rc-type rc-type-<?= esc($r['discipline'], 'attr') ?>"><?= esc(AnalysisStats::DISCIPLINES[$r['discipline']] ?? '') ?></span> · <?= $count((int) $r['field'], 'runner') ?></small></th>
+                        <small class="muted-cell tk-of"><?= date('j M Y', strtotime($r['race_date'])) ?> · <span class="rc-type rc-type-<?= esc($r['discipline'], 'attr') ?>"><?= esc(AnalysisStats::DISCIPLINES[$r['discipline']] ?? '') ?></span> · <?= $count((int) $r['field'], 'runner') ?></small>
+                        <?php if (in_array($r['race_id'], $aiSaved, true)): ?><span class="rc-ai rc-ai-on" title="You have a saved AI analysis for this race"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>AI saved</span><?php endif; ?></th>
                     <td data-label="First three"><?php if ($result): ?>
                             <?= esc(implode(', ', array_keys(array_filter($result['places'], static fn ($p) => $p <= 3)))) ?>
                             <?php if ($score === null): ?><small class="muted-cell tk-of">Not counted (scratched late: <?= esc(implode(', ', $result['scratched'])) ?>)</small><?php endif; ?>

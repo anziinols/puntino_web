@@ -7,6 +7,7 @@ use App\Libraries\ExoticChances;
 use App\Libraries\RacingFeeds;
 use App\Libraries\TicketService;
 use App\Libraries\TicketStats;
+use App\Models\RaceAnalysisModel;
 use App\Models\RaceTicketModel;
 use RuntimeException;
 use Throwable;
@@ -15,7 +16,7 @@ use Throwable;
  * Racing → Tickets: how likely a quinella and a trifecta are in each coming race, worked out from the current odds
  * (ExoticChances), and the tickets most likely to hit. Each race's tickets are saved from its last odds (TicketService) and
  * counted once it has run (TicketStats). On pages of their own: they call no AI, and neither use nor change the tips, the
- * analyses and their hit rule.
+ * analyses and their hit rule. They only mark the races the user has a saved AI analysis for.
  * GET tickets             the page; its script lists the races (racing/feed) and asks for the tickets of each
  * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date)
  * GET tickets/results     how the saved tickets did (filters in the query string)
@@ -65,6 +66,7 @@ class Tickets extends BaseController
         $rows    = $model->ready() ? $model->saved($filters) : [];
         $pages   = max(1, (int) ceil(count($rows) / self::PER_PAGE));
         $page    = min($pages, max(1, (int) $this->request->getGet('page')));
+        $shown   = array_slice($rows, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
 
         return view('tickets_results_index', [
             'filters' => $filters,
@@ -72,7 +74,8 @@ class Tickets extends BaseController
             'pending' => $model->ready() ? $model->countDue() : 0,
             'stats'   => TicketStats::build($rows, $filters),
             'total'   => count($rows),
-            'rows'    => array_slice($rows, ($page - 1) * self::PER_PAGE, self::PER_PAGE),
+            'rows'    => $shown,
+            'aiSaved' => (new RaceAnalysisModel())->savedAmong((string) session()->get('user_id'), array_column($shown, 'race_id')),
             'page'    => $page,
             'pages'   => $pages,
         ]);

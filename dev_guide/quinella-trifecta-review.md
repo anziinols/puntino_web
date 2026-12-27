@@ -182,6 +182,8 @@ about 47 KB a race, and nothing else removed them).
   seconds until the feed closes it. *Ready* = strong or with a banker (section 10), on odds from the last two minutes. Races start
   0.3 to 1.6 minutes late as a rule (95% within 1.3 minutes for greyhounds, 3.8 harness, 5.8 thoroughbreds). Up to 1 greyhound
   race in 5 starts a few seconds early.
+- **AI saved:** marks a race the signed-in user has a saved AI analysis for in the form guide, here and in the race list of the
+  results page. It is a mark only: the chances and tickets do not use the analysis.
 
 These exact tickets on past races with 5 or more runners, at the final odds. In brackets: what the chances said.
 

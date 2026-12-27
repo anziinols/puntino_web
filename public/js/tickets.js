@@ -3,12 +3,13 @@
  * The race list comes from racing/feed, each race's tickets from tickets/race (app/Controllers/Tickets.php), which works
  * them out from the odds of that moment and saves them when the odds are from the last two minutes. Races are read again as
  * their start nears, on their own. A background tab reads only what is still to be saved.
+ * Races the user has a saved AI analysis for are marked (racing/ai-analysis/saved-ids); the tickets do not use it.
  */
 (() => {
     const root = document.getElementById('tickets');
     if (!root) return;
 
-    const { feedUrl: FEED_URL, raceUrl: RACE_URL, formUrl: FORM_URL, settleUrl: SETTLE_URL } = root.dataset; // no settle URL: tickets cannot be saved
+    const { feedUrl: FEED_URL, raceUrl: RACE_URL, formUrl: FORM_URL, aiIdsUrl: AI_IDS_URL, settleUrl: SETTLE_URL } = root.dataset; // no settle URL: tickets cannot be saved
     const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
     const CLOSED     = /closed|interim|final|resulted|abandon|annul/i;
 
@@ -27,6 +28,7 @@
 
     const races  = new Map(); // id => { id, type, name, title, date, href, startMs, el, next, asOf, field, tickets, reason, late, saved, seen, failed }
     const closed = new Set(); // ids the feed has closed: the race list can be a minute behind and still have them
+    let analysed = new Set(); // ids of the races with a saved AI analysis
     let view = 'strong';
     let listAt = 0;           // when the race list was last asked for
     let loaded = false;
@@ -50,6 +52,7 @@
 
     // Rounded down, so a race just under a mark never shows the mark itself
     const pct  = chance => `${Math.floor(100 * chance + 1e-9)}%`;
+    const AI_SAVED = '<span class="rc-ai rc-ai-on" title="You have a saved AI analysis for this race"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>AI saved</span>';
     const nums = numbers => numbers.map(n => `<b class="tk-num">${esc(n)}</b>`).join('');
 
     async function getJson(url, params) {
@@ -66,13 +69,21 @@
         return data;
     }
 
+    // --- Which races have a saved AI analysis ---
+    async function loadAnalysed() {
+        const d = await getJson(AI_IDS_URL, { source: 'ladbrokes' });
+        analysed = new Set(d.ids);
+        races.forEach(paint);
+    }
+
     // --- The races of the next hour ---
     async function loadList() {
         listAt = Date.now();
         const types   = Object.keys(TYPE_LABEL);
-        const replies = await Promise.allSettled(types.map(t => getJson(FEED_URL, { source: 'lad_meetings', hours: 1, category: t })));
+        const [marks, ...replies] = await Promise.allSettled([loadAnalysed(),
+            ...types.map(t => getJson(FEED_URL, { source: 'lad_meetings', hours: 1, category: t }))]);
         const now     = Date.now();
-        const errors  = [];
+        const errors  = marks.status === 'rejected' ? [`Your saved AI analyses could not be checked: ${marks.reason.message}`] : [];
 
         replies.forEach((reply, i) => {
             const type = types[i];
@@ -217,7 +228,7 @@
         return `<header class="tk-head">
                 <span class="countdown tk-time" data-start="${r.startMs}"></span>
                 <a class="tk-name" href="${esc(r.href)}" title="${esc(r.title ? `${r.title}: open the form guide` : 'Open the form guide')}">${esc(r.name)}</a>
-                <span class="tk-info"><span class="rc-type rc-type-${esc(r.type)}">${esc(TYPE_LABEL[r.type])}</span>${r.field ? ` · ${r.field} runners` : ''}</span>
+                <span class="tk-info"><span class="rc-type rc-type-${esc(r.type)}">${esc(TYPE_LABEL[r.type])}</span>${r.field ? ` · ${r.field} runners` : ''}${analysed.has(r.id) ? ` ${AI_SAVED}` : ''}</span>
                 <span class="tk-state">${state}</span>
             </header>${body}`;
     }
@@ -302,7 +313,10 @@
         viewTabs.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
         render();
     }));
-    document.addEventListener('visibilitychange', tick);
+    document.addEventListener('visibilitychange', () => {
+        tick();
+        if (!document.hidden && root.isConnected) loadAnalysed().catch(err => console.warn('[Tickets] AI analyses not checked', err)); // one may have been saved in another tab
+    });
 
     const timer = setInterval(tick, 1000);
     tick();

@@ -2090,6 +2090,7 @@ button.is-busy::before {
 .tk-name:hover, .tk-name:focus-visible { color: var(--gold); text-decoration: underline; }
 .tk-info, .tk-age { color: var(--text-muted); font-size: .85rem; }
 .tk-state { margin-top: 4px; }
+.tk-info .rc-ai, .tk-races .rc-ai { margin-top: 5px; }
 /* Side by side as far as there is room; the trifecta is the first to go to a line of its own */
 .tk-bets { display: flex; flex-wrap: wrap; gap: 14px 24px; }
 .tk-bet { flex: 1 1 140px; }

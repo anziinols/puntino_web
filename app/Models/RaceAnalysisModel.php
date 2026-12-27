@@ -285,6 +285,21 @@ class RaceAnalysisModel extends Model
     }
 
     /**
+     * Which of these Ladbrokes races the user has a saved analysis for, whatever their date.
+     *
+     * @param list<string> $raceIds
+     *
+     * @return list<string>
+     */
+    public function savedAmong(string $userId, array $raceIds): array
+    {
+        return $raceIds === [] ? [] : array_column($this->select('race_id')
+            ->where(['user_id' => $userId, 'source' => 'ladbrokes'])
+            ->whereIn('race_id', $raceIds)
+            ->findAll(), 'race_id');
+    }
+
+    /**
      * Same races as savedRaceIds(), by race id: whether the saved analysis has a post-race review, whether its race is
      * settled, whether it was analysed without odds, and its hit / miss score (null until settled, or when the race has no winner to score).
      *
