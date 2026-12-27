@@ -21,6 +21,7 @@
             <p class="eyebrow">Form guide</p>
             <h1 class="h-page">Read the form</h1>
         </div>
+        <a class="btn-ghost btn-inline" href="<?= site_url('tickets') ?>">Tickets</a>
     </div>
 
     <div class="rc-controls fg-controls">
