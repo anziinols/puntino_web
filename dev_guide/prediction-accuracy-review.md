@@ -1,5 +1,86 @@
 # Prediction accuracy review (2026-12-14)
 
+## Update 2026-12-27: what limits accuracy, and do the pre-jump figures help?
+
+**Data.** 1,107 settled races of 16-27 Dec analysed with odds, 48 analysed without, and 435 races of 22 Dec that were never
+analysed. A hit = the winner is pick 1 or pick 2 (`HitRule`). Log loss measures the win chances: lower is better.
+
+### The analysis follows the odds and adds nothing to them
+
+| Same 1,107 races | Hit | Quinella | Log loss |
+|---|---|---|---|
+| AI picks and final chances | 60.5% | 19.7% | 1.6468 |
+| Two shortest prices when analysed | 60.7% | 20.1% | 1.6423 |
+| Two shortest final prices | 61.8% | 20.9% | 1.6112 |
+
+- The AI changed the top two in 139 races. It hit in 71 of them, the odds in 73. Over all races its effect lies between -1.4 and +1.0 points.
+- Best weight for its adjustments: 0 (90% range -0.5 to +0.5). They now count in full (1).
+- No model clearly beats the odds. Models at about 5 cents or more an analysis: 59.3% against 59.9% for the odds (297 races). Cheaper ones: 61.0%
+  against 61.0% (810 races). The dear ones took $32.03 of the $36.03 spent on analyses.
+- No sign that it is learning. Over four equal parts of the period, with 61 guideline versions, its hit rate against the odds was -1.4,
+  +0.3, -1.1 and +1.4 points. The last one is 4 races of 279, within luck (z of the win chances -1.0).
+- The AI's confidence label says little: "high" 63.7%, "medium" 59.4%, "low" 69.0% (only 29 races).
+- Value tips: 3 of 44 won, $0.58 back per $1.
+
+### The pre-jump figures do not help
+
+These are the advantages and risks of `MeasuredPoints`, counted by `PatternStats` (Analysis page, "Do the pre-jump figures point to
+the winner?").
+
+- The app's own count: 51 patterns over 1,107 races, none proven. Over all types the furthest from the odds has z 1.4; 3 is needed.
+
+  | Known before the jump | Runners | Won | Odds said |
+  |---|---|---|---|
+  | Good recent placings | 3,076 | 17.2% | 16.5% |
+  | Among the fastest best times | 797 | 20.7% | 20.6% |
+  | Price firmed 10% or more | 2,028 | 16.0% | 15.8% |
+  | Top third on prize money | 2,701 | 12.6% | 12.6% |
+
+- The runner with the most advantages over risks won 21.4%; its odds said 21.1%. The two best runners on these figures hit 42.1%, the
+  two shortest prices 60.7%.
+- Added to the odds in a model tested on races it was not fitted on, the eight topics lower the hits from 60.7% to 60.2% and make the
+  win chances worse (log loss +0.0124). Fifteen finer variables (actual times, placings, jockey rates, settling position, age,
+  specialist flags and so on) do worse too: 60.0%, +0.0220. For second and third place they add nothing either.
+- They do point to the top finishers. The odds just hold it already. Every variable of the feed, on its own and on top of the odds, on
+  many more races: `pre-jump-indicators-review.md`.
+- Control: the same test finds the final price at once (log loss -0.0319, z -4.1), so it does find a variable that carries
+  information.
+- The AI reacts to them all the same: on average +0.56 points for a firming price, +0.43 for good placings, +0.40 for a fast best time.
+
+So the feature works as a filter: it rightly gives the AI nothing now. It is not a way to more hits.
+
+### What does raise accuracy, by size of the gain
+
+1. **Choose the races.** Win chances of the two shortest prices together, when analysed; in brackets the races never analysed.
+
+   | Together | Share of races | Hit | Quinella |
+   |---|---|---|---|
+   | all | 100% | 60.5% (61.8%) | 19.7% (20.2%) |
+   | 60% or more | 38% | 75.3% (73.2%) | 30.1% (28.4%) |
+   | 65% or more | 26% | 79.6% (80.8%) | 33.3% (37.5%) |
+
+   With the win chances shown on the form guide (picks 1 and 2 added up): 60%+ hit 74.7%, 65%+ hit 77.8%.
+2. **Wait for the odds.** The test switched on on 2026-12-25 (analysing races without odds) has a first answer. The 48 races, all
+   analysed before enough prices were up, hit 43.8%. The final odds hit 64.6% in the same races (only the AI right 3 times, only the
+   odds 13 times; p = 0.02). So re-run these once the bell says that odds are in. Leaving the odds out by choice was never used in
+   the settled races, so that option is not measured.
+3. **Use the odds of the last two minutes.** Races analysed 6 or more minutes early: 57.0% hit, 58.8% at the final prices, and
+   clearly better win chances (log loss -0.0468, z 5.7). In the last two minutes nothing is lost any more: 65.8% both ways (319
+   races). Counted from the real start instead of the listed one: odds read 0-4 minutes before it hit 65.7%, the last odds 65.4%
+   (376 races); odds read earlier 58.0% against 59.8% (727 races). Ranking the picks again from new odds needs no AI call.
+4. **Correct the win chances for favourites.** The two shortest prices win 60.7% of races, their odds say 56.5%. Chance to the power
+   1.09 (thoroughbreds), 1.28 (greyhounds) and 1.13 (harness), scaled back to 100%, gives 60.7% on races it was not fitted on. The win
+   chances get a little better (log loss -0.0058, z -1.5: likely, not proven). The order of the picks stays the same.
+5. **Stop the adjustments** (`Config\Ai::$raceAnalysisMaxAdjust` = 0) and use a cheap model. Hits stay the same (+0.2 points); it
+   removes noise and cost. The AI still explains the race.
+
+Not worth doing: more guidelines or prompt changes, more figures of the same kind, dearer models.
+
+Beyond about 62% over all races only information the odds do not have can help, such as run-by-run history with sectional times, or a
+sharper market such as exchange prices. The feed has neither, so this is untested. Try it on saved races first.
+
+**Limits.** Twelve days of races. An effect of about a point either way cannot be ruled out.
+
 ## Update 2026-12-15: acting on the Learnings from reviews report
 
 - Races with no odds were refused before the AI is called (no fallback to the AI's own chances). *Reversed 2026-12-25: they are
