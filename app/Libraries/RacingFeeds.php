@@ -199,7 +199,10 @@ class RacingFeeds
             }
         }
 
-        return ['source' => 'ladbrokes', 'race' => [
+        // When Ladbrokes wrote this reply: a cached one is up to a minute old
+        $asOf = strtotime((string) ($j['header']['generated_time'] ?? ''));
+
+        return ['source' => 'ladbrokes', 'as_of' => $asOf !== false ? gmdate('c', $asOf) : null, 'race' => [
             'discipline' => in_array($race['type'] ?? '', self::CATEGORIES, true) ? $race['type'] : '', // T, H or G
             'meeting'    => (string) ($race['meeting_name'] ?? ''),
             'title'    => 'R' . ($race['race_number'] ?? '?') . ' ' . ($race['description'] ?? ''),
