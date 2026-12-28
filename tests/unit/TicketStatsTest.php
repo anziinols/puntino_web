@@ -8,23 +8,32 @@ use CodeIgniter\Test\CIUnitTestCase;
  */
 final class TicketStatsTest extends CIUnitTestCase
 {
-    private const CHOICES = ['races' => 'all', 'quinella' => 'q3', 'trifecta' => 't24'];
+    private const CHOICES = ['races' => 'all', 'bar' => 60, 'quinella' => 'q3', 'trifecta' => 't24'];
+
+    /** Bankers of a race: runner number => chance. */
+    private const BANKERS = [4 => .92, 7 => .81];
+
+    /** The tickets saved with a race, with these chances for the three pairs and for the trifectas of up to 6, 12 and 24 bets. */
+    private static function tickets(array $pairs = [.34, .17, .12], array $trifectas = [.24, .41, .58], array $bankers = self::BANKERS): string
+    {
+        return json_encode([
+            'quinella' => [['chance' => $pairs[0], 'runners' => [7, 4]], ['chance' => $pairs[1], 'runners' => [4, 2]], ['chance' => $pairs[2], 'runners' => [7, 2]]],
+            'trifecta' => [
+                6  => ['chance' => $trifectas[0], 'places' => [[4, 7, 2], [4, 7, 2], [4, 7, 2]], 'bets' => 6],
+                12 => ['chance' => $trifectas[1], 'places' => [[4, 7], [4, 7, 2], [4, 7, 2, 5, 8]], 'bets' => 12],
+                24 => ['chance' => $trifectas[2], 'places' => [[4, 7], [4, 7, 2, 5], [4, 7, 2, 5, 8, 1]], 'bets' => 24],
+            ],
+            'bankers'  => array_map(static fn ($n, $p) => ['chance' => $p, 'number' => $n], array_keys($bankers), $bankers),
+        ]);
+    }
 
     /** A saved race as the database gives it. $places = runner number => finishing place. */
     private static function row(array $places, array $more = []): array
     {
         return $more + [
-            'race_date' => '2026-12-27', 'discipline' => 'G', 'field' => '8', 'quinella_strong' => '1', 'trifecta_strong' => '1', 'status' => 'resulted',
+            'race_date' => '2026-12-27', 'discipline' => 'G', 'field' => '8', 'status' => 'resulted',
             'odds'      => json_encode([4 => 1.6, 7 => 3.2, 2 => 9.0, 5 => 15.0, 8 => 21.0, 1 => 34.0]),
-            'tickets'   => json_encode([
-                'quinella' => [['chance' => .34, 'runners' => [7, 4]], ['chance' => .17, 'runners' => [4, 2]], ['chance' => .12, 'runners' => [7, 2]]],
-                'trifecta' => [
-                    6  => ['chance' => .24, 'places' => [[4, 7, 2], [4, 7, 2], [4, 7, 2]], 'bets' => 6],
-                    12 => ['chance' => .41, 'places' => [[4, 7], [4, 7, 2], [4, 7, 2, 5, 8]], 'bets' => 12],
-                    24 => ['chance' => .58, 'places' => [[4, 7], [4, 7, 2, 5], [4, 7, 2, 5, 8, 1]], 'bets' => 24],
-                ],
-                'bankers'  => [['chance' => .92, 'number' => 4], ['chance' => .81, 'number' => 7]],
-            ]),
+            'tickets'   => self::tickets(),
             'result'    => json_encode(['places' => $places, 'scratched' => []]),
             'dividends' => null,
         ];
@@ -33,7 +42,7 @@ final class TicketStatsTest extends CIUnitTestCase
     /** Which tickets of a race hit, or what each paid back. */
     private static function each(array $row, string $what): array
     {
-        return array_map(static fn ($s) => $s[$what], TicketStats::score($row));
+        return array_map(static fn ($s) => $s[$what], TicketStats::score($row, 60));
     }
 
     public function testATicketHitsWhenTheWinningBetIsOnItAndPaysItsDividend(): void
@@ -43,7 +52,7 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame(['q1' => true, 'q3' => true, 't6' => false, 't12' => true, 't24' => true], self::each($row, 'hit')); // 8 is not in the box of 4, 7 and 2
         $this->assertSame(['q1' => 5.2, 'q3' => 5.2, 't6' => 0.0, 't12' => 61.5, 't24' => 61.5], self::each($row, 'back'));
         $this->assertSame(['q1' => 1, 'q3' => 3, 't6' => 6, 't12' => 12, 't24' => 24], self::each($row, 'bets'));
-        $this->assertEqualsWithDelta(.63, TicketStats::score($row)['q3']['chance'], 1e-9);
+        $this->assertEqualsWithDelta(.63, TicketStats::score($row, 60)['q3']['chance'], 1e-9);
     }
 
     public function testATrifectaNeedsTheRightRunnerInEachPlaceAQuinellaDoesNot(): void
@@ -98,7 +107,7 @@ final class TicketStatsTest extends CIUnitTestCase
         foreach ($results as $places) {
             foreach (['t6', 't12', 't24'] as $key) {
                 $row = self::row($places);
-                $this->assertSame(TicketStats::score($row)[$key]['hit'], ! in_array(false, array_column(TicketStats::lines($row, $key), 'hit'), true), $key . json_encode($places));
+                $this->assertSame(TicketStats::score($row, 60)[$key]['hit'], ! in_array(false, array_column(TicketStats::lines($row, $key), 'hit'), true), $key . json_encode($places));
             }
         }
     }
@@ -129,9 +138,9 @@ final class TicketStatsTest extends CIUnitTestCase
 
     public function testEveryBankerCountsOnItsOwn(): void
     {
-        $rows = [ // the second race has no strong bet: its bankers count all the same
+        $rows = [ // the second race has no strong ticket: its bankers count all the same
             self::row([4 => 1, 7 => 2, 2 => 3]),
-            self::row([7 => 1, 1 => 2, 2 => 3, 4 => 4], ['quinella_strong' => '0', 'trifecta_strong' => '0', 'discipline' => 'H']),
+            self::row([7 => 1, 1 => 2, 2 => 3, 4 => 4], ['tickets' => self::tickets([.2, .1, .1], [.1, .2, .3]), 'discipline' => 'H']),
             self::row([], ['status' => null, 'result' => null]),
         ];
 
@@ -167,18 +176,45 @@ final class TicketStatsTest extends CIUnitTestCase
             self::row([], ['result' => json_encode(['places' => [4 => 1, 7 => 2, 2 => 3], 'scratched' => [5]])]),
         ];
 
-        $this->assertNull(TicketStats::score($rows[4]));
+        $this->assertNull(TicketStats::score($rows[4], 60));
         $stats = TicketStats::build($rows, self::CHOICES);
         $this->assertSame([1, 3, 1], [$stats['waiting'], $stats['left'], $stats['tickets']['q1']['races']]);
     }
 
-    public function testABetCountsAsStrongOnItsOwn(): void
+    public function testATicketIsStrongWhenItsOwnChanceReachesTheBar(): void
     {
-        $rows  = [self::row([4 => 1, 7 => 2, 2 => 3], ['trifecta_strong' => '0']), self::row([4 => 1, 7 => 2, 2 => 3], ['quinella_strong' => '0']), self::row([1 => 1, 7 => 2, 2 => 3])];
-        $races = static fn (string $which) => array_map(static fn ($t) => $t['races'], TicketStats::build($rows, ['races' => $which] + self::CHOICES)['tickets']);
+        $saved  = json_decode(self::tickets([.34, .17, .1899], [.36, .61, .7999]), true); // the pairs have 69.99% together
+        $strong = static fn (int $bar) => array_values(array_filter(array_keys(TicketStats::TICKETS), static fn ($key) => TicketStats::strong($saved, $key, $bar)));
 
-        $this->assertSame(['q1' => 2, 'q3' => 2, 't6' => 2, 't12' => 2, 't24' => 2, 'bankers' => 6], $races('strong'));
-        $this->assertSame(['q1' => 3, 'q3' => 3, 't6' => 3, 't12' => 3, 't24' => 3, 'bankers' => 6], $races('all'));
+        $this->assertSame(['q1', 'q3', 't12', 't24'], $strong(60)); // the best pair goes by the three pairs
+        $this->assertSame(['t24'], $strong(70));                    // 69.99% is shown as 69%
+        $this->assertSame([], $strong(80));
+        $this->assertTrue(TicketStats::strong(json_decode(self::tickets([.4, .2, .1]), true), 'q3', 70)); // adds up to just under .7 in floating point
+    }
+
+    public function testATicketCountsOnlyInTheRacesWhereItWasStrong(): void
+    {
+        $rows  = [self::row([4 => 1, 7 => 2, 2 => 3]), self::row([4 => 1, 7 => 2, 2 => 3], ['tickets' => self::tickets([.30, .15, .10], [.36, .61, .74])]), self::row([1 => 1, 7 => 2, 2 => 3])];
+        $races = static fn (string $which, int $bar) => array_map(static fn ($t) => $t['races'], TicketStats::build($rows, ['races' => $which, 'bar' => $bar] + self::CHOICES)['tickets']);
+
+        $this->assertSame(['q1' => 2, 'q3' => 2, 't6' => 0, 't12' => 1, 't24' => 1, 'bankers' => 6], $races('strong', 60));
+        $this->assertSame(['q1' => 0, 'q3' => 0, 't6' => 0, 't12' => 0, 't24' => 1, 'bankers' => 6], $races('strong', 70));
+        $this->assertSame(['q1' => 3, 'q3' => 3, 't6' => 3, 't12' => 3, 't24' => 3, 'bankers' => 6], $races('all', 70));
+    }
+
+    public function testThePageListsTheRacesWithAStrongChosenTicketOrABanker(): void
+    {
+        $waiting = static fn (string $tickets) => self::row([], ['status' => null, 'result' => null, 'tickets' => $tickets]);
+        $rows    = [$waiting(self::tickets([.34, .17, .20], [.36, .61, .74], [])), $waiting(self::tickets([.2, .1, .1], [.1, .2, .3])), $waiting(self::tickets([.2, .1, .1], [.1, .2, .3], []))]; // strong, a banker, neither
+        $listed  = static fn (array $f) => array_map(static fn ($r) => TicketStats::listed($r, $f + ['races' => 'strong'] + self::CHOICES), $rows);
+
+        $this->assertSame([true, true, false], $listed([]));
+        $this->assertSame([true, true, false], $listed(['trifecta' => 't6']));                // for its quinella
+        $this->assertSame([true, true, false], $listed(['bar' => 70]));                       // 71% and 74%
+        $this->assertSame([true, true, false], $listed(['bar' => 70, 'trifecta' => 't12']));
+        $this->assertSame([false, true, false], $listed(['bar' => 80]));
+        $this->assertSame([true, true, true], $listed(['races' => 'all', 'bar' => 80]));
+        $this->assertSame([2, 3], [TicketStats::build($rows, ['races' => 'strong'] + self::CHOICES)['waiting'], TicketStats::build($rows, self::CHOICES)['waiting']]);
     }
 
     public function testTotalsAndGroupsOfTheChosenTickets(): void

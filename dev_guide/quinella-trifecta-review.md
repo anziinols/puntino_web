@@ -171,8 +171,12 @@ Files: `app/Libraries/ExoticChances.php` (chances and tickets), `app/Controllers
 saves its own tickets (section 9). While it is open it clears old feed replies from `writable/cache` (each is good for one minute,
 about 47 KB a race, and nothing else removed them).
 
-- **Races:** the next hour, all three types. *Strong* = best pair 30%+ for the quinella, or best three 20%+ for the trifecta
-  in any order.
+- **Races:** the next hour, all three types.
+- **Strong** (since 28 Dec) = the ticket's own chance, as printed under it, reaches the bar chosen on the page: 60, 70 or 80%, with 70%
+  to begin with. For the quinella that is the three pairs together, for the trifecta the ticket of the chosen size
+  (`ExoticChances::BARS`, `TicketStats::strong()`, and the same rule in `tickets.js`). Until then: best pair 30%+ for the quinella, best
+  three 20%+ in any order for the trifecta. Why, and how often each bar hits: `tickets-and-analysis-review.md`, section 5. The page
+  shows the same figures under *How often tickets and bankers hit in past races*.
 - **No ticket** while a runner has no price, or with fewer than 5 runners. With 3 or 4 runners a ticket can hold every order: it
   always hits and still loses the tote's cut.
 - **Trifecta ticket:** one bet with the best few runners for 1st, more for 2nd and more for 3rd, up to 6, 12 or 24 bets. It hits
@@ -185,7 +189,8 @@ about 47 KB a race, and nothing else removed them).
 - **AI saved:** marks a race the signed-in user has a saved AI analysis for in the form guide, here and in the race list of the
   results page. It is a mark only: the chances and tickets do not use the analysis.
 
-These exact tickets on past races with 5 or more runners, at the final odds. In brackets: what the chances said.
+These exact tickets on past races with 5 or more runners, at the final odds, with *Strong* as it was until 28 Dec. In brackets: what
+the chances said.
 
 | Ticket | Strong races | All 1,514 races | Strong, fresh day only | Paid back per $1, strong / all |
 |---|---|---|---|---|
@@ -208,13 +213,16 @@ Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app
 
 - **What is saved:** every race of the ticked types, strong or not, as soon as its odds are from the last two minutes: the win
   odds, the three quinella pairs, the trifecta tickets of up to 6, 12 and 24 bets, the bankers, and the chance each one gave. The
-  first record stays. Only a better kind can replace it: a strong ticket one without, a banker one with neither. Nothing changes
-  once the race has a result.
+  first record stays. Only a better kind can replace it: a strong ticket one without, a banker one with neither. Strong here means at
+  the bar and with the trifecta size chosen on the page that saves it (columns `quinella_strong` and `trifecta_strong`, used for nothing
+  else). Nothing changes once the race has a result.
 - **When:** only while the Tickets page is open. A background tab is enough. With the browser closed or the computer asleep,
   races are missed.
 - **Results:** first looked up 10 minutes after the start, then at about 20, 40, 80 minutes and so on, until the result is
   official and the dividends are in (12 hours at most for dividends, 14 days for a result). The Tickets page does this while it is
   open, and the results page when it opens.
+- **The bar on the results page** is a choice of its own: every saved ticket keeps its chance, so all of them, the older ones too, are
+  judged by the bar chosen there. The best pair goes by its three pairs together. The link on the Tickets page carries its choices over.
 - **Hits:** a ticket hits when the winning quinella or trifecta was on it. Hits are set against the chances the tickets gave
   ("said"), so a week of easy races does not look like progress.
 - **Verdict:** needs 30 races, and calls a difference real only when it is more than three standard deviations. With two, someone

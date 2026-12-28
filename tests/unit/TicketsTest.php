@@ -55,7 +55,7 @@ final class TicketsTest extends CIUnitTestCase
     }
 
     /** GET tickets/race, with the feed's reply already in the (mock) cache: the real feed is never asked. The odds are from two minutes before the start. */
-    private function race(array $odds, array $scratched = [], string $id = self::RACE, int $start = 1798340520): TestResponse
+    private function race(array $odds, array $scratched = [], string $id = self::RACE, int $start = 1798340520, array $choices = []): TestResponse
     {
         $runners = array_map(static fn ($n, $o) => ['entrant_id' => "e{$n}", 'runner_number' => $n, 'name' => "Runner {$n}",
             'odds' => ['fixed_win' => $o], 'is_scratched' => in_array($n, $scratched, true)], array_keys($odds), $odds);
@@ -63,7 +63,7 @@ final class TicketsTest extends CIUnitTestCase
             'header' => ['generated_time' => '2026-12-27T03:00:05.832116977Z'],
             'data'   => ['race' => ['type' => 'G', 'status' => 'Open', 'advertised_start' => $start, 'meeting_name' => 'Sandown', 'race_number' => 5, 'description' => 'Cup'], 'runners' => $runners],
         ], 60);
-        $this->request->setGlobal('get', ['id' => $id, 'date' => '2026-12-27']);
+        $this->request->setGlobal('get', ['id' => $id, 'date' => '2026-12-27'] + $choices);
 
         return $this->controller(Tickets::class)->execute('race');
     }
@@ -100,6 +100,24 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame([1, [1]], [(int) $row['bankers'], array_column(json_decode($row['tickets'], true)['bankers'], 'number')]);
     }
 
+    public function testATicketIsSavedAsStrongAtTheBarChosenOnThePage(): void
+    {
+        $odds  = [1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]; // the three pairs 79%, the trifectas 51%, 71% and 89%
+        $saved = function (array $choices) use ($odds): array {
+            $this->makeTable();
+            $this->race($odds, choices: $choices);
+            $row = (new RaceTicketModel())->first();
+            $this->table->down();
+            \Config\Database::forge()->dropTable('race_analyses');
+            $this->table = null;
+
+            return [(int) $row['quinella_strong'], (int) $row['trifecta_strong']];
+        };
+
+        $this->assertSame([[1, 0], [0, 1], [0, 0]], [$saved(['bar' => '70', 'bets' => '6']), $saved(['bar' => '80', 'bets' => '24']), $saved(['bar' => '80', 'bets' => '12'])]);
+        $this->assertSame([[1, 1], [1, 1]], [$saved([]), $saved(['bar' => '10', 'bets' => ['x']])]); // what cannot be chosen: 70% and 24 bets
+    }
+
     public function testARaceWithoutEveryPriceHasNoTicket(): void
     {
         $d = json_decode((string) $this->race([1 => 2.4, 2 => null, 3 => 4.0, 4 => 6.0, 5 => 9.0])->getJSON(), true);
@@ -127,9 +145,11 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('public/js/tickets.js', $html);
         $this->assertStringContainsString('href="' . site_url('tickets') . '"', $html);
         $this->assertStringContainsString('<option value="24" selected>', $html);
-        $this->assertStringContainsString('41% <small class="muted-cell">120 of 293</small>', $html); // the past test
+        $this->assertMatchesRegularExpression('~<select id="tkBar">\s*<option value="60" >60%</option>\s*<option value="70" selected>70%</option>\s*<option value="80" >80%</option>~', $html);
+        $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
+        $this->assertStringContainsString('Too rare <small class="muted-cell">4 of 6</small>', $html);
         $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
-        $this->assertStringContainsString('87% <small class="muted-cell">1,761 of 2,033</small>', $html);
+        $this->assertStringContainsString('87% <small class="muted-cell">2,222 of 2,557</small>', $html);
     }
 
     public function testWithoutItsTableThePagesWorkAndSayThatNothingIsSaved(): void
@@ -200,10 +220,13 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('form-guide?source=ladbrokes&date=2026-12-27&category=G&race=' . self::RACE, $html);
 
         // A bet that was not strong is shown and marked, but the strong view does not count it
-        (new RaceTicketModel())->where('race_id', self::RACE)->set(['trifecta_strong' => 0])->update();
-        $this->assertStringContainsString('3 of 3 hit', $this->page('results'));
-        $this->assertStringContainsString('Not strong, so not counted', $this->page('results'));
-        $this->assertStringNotContainsString('Not strong, so not counted', $this->page('results', ['races' => 'all']));
+        $this->assertStringNotContainsString('Not strong, so not counted', $html);
+        $this->assertStringContainsString('3 of 3 hit', $this->page('results', ['trifecta' => 't6'])); // the trifecta of up to 6 bets had 51%
+        $this->assertSame(1, substr_count($this->page('results', ['trifecta' => 't6']), 'Not strong, so not counted'));
+        $this->assertSame(2, substr_count($this->page('results', ['trifecta' => 't6', 'bar' => '80']), 'Not strong, so not counted'));
+        $this->assertStringNotContainsString('Not strong, so not counted', $this->page('results', ['trifecta' => 't6', 'races' => 'all']));
+        $this->assertStringContainsString('<option value="80" selected>80%</option>', $this->page('results', ['bar' => '80']));
+        $this->assertStringContainsString('<option value="70" selected>70%</option>', $this->page('results', ['bar' => '55']));
 
         // Other tickets, and choices that do not exist
         $this->assertStringContainsString('with 1 bet, paid $2.50', $this->page('results', ['quinella' => 'q1', 'trifecta' => 't6']));

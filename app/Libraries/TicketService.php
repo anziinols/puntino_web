@@ -57,12 +57,19 @@ class TicketService
      *
      * @param array  $tickets ExoticChances::forRace() of $race
      * @param string $date    the meeting's own date, as the race list gives it
+     * @param int    $bar     the bar (ExoticChances::BARS) and the trifecta size (ExoticChances::TRIFECTA_BETS) chosen on the
+     * @param int    $bets    page: they decide which bets it called strong
      */
-    public function save(string $raceId, array $race, ?string $asOf, array $tickets, string $date): void
+    public function save(string $raceId, array $race, ?string $asOf, array $tickets, string $date, int $bar, int $bets): void
     {
         $start = strtotime((string) $race['start']);
         $time  = static fn (int $t): string => date('Y-m-d H:i:s', $t);
         $slim  = static fn (array $t): array => ['chance' => round($t['chance'], 5)] + $t;
+        $saved = [
+            'quinella' => array_map($slim, $tickets['quinella']['pairs']),
+            'trifecta' => array_map($slim, $tickets['trifecta']['tickets']),
+            'bankers'  => array_map($slim, $tickets['bankers']),
+        ];
 
         $this->tickets->keep([
             'race_id'         => $raceId,
@@ -73,15 +80,11 @@ class TicketService
             'discipline'      => $race['discipline'],
             'field'           => count($tickets['runners']),
             'odds_at'         => $time($asOf === null ? time() : strtotime($asOf)),
-            'quinella_strong' => (int) $tickets['quinella']['strong'],
-            'trifecta_strong' => (int) $tickets['trifecta']['strong'],
+            'quinella_strong' => (int) TicketStats::strong($saved, 'q3', $bar),
+            'trifecta_strong' => (int) TicketStats::strong($saved, "t{$bets}", $bar),
             'bankers'         => count($tickets['bankers']),
             'odds'            => json_encode(array_column($tickets['runners'], 'odds', 'number')),
-            'tickets'         => json_encode([
-                'quinella' => array_map($slim, $tickets['quinella']['pairs']),
-                'trifecta' => array_map($slim, $tickets['trifecta']['tickets']),
-                'bankers'  => array_map($slim, $tickets['bankers']),
-            ]),
+            'tickets'         => json_encode($saved),
             'check_at'        => $time($start + self::FIRST_LOOK),
         ]);
     }

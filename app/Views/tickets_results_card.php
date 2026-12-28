@@ -10,11 +10,13 @@ use App\Libraries\TicketStats;
  * @var array $r      a row of RaceTicketModel::saved()
  * @var array $bets   'Quinella' and 'Trifecta' => the chosen ticket of each (TicketStats::TICKETS)
  * @var bool  $strong only strong bets and bankers are counted
+ * @var int   $bar    the chance a ticket needs to be strong (ExoticChances::BARS)
  * @var bool  $ai     the user has a saved AI analysis for this race
  */
 
 $result  = json_decode((string) $r['result'], true);
-$score   = TicketStats::score($r); // null = no result yet, or not counted
+$saved   = json_decode($r['tickets'], true);
+$score   = TicketStats::score($r, $bar); // null = no result yet, or not counted
 $runners = TicketStats::runners($r); // likeliest first: every banker is among the first three
 $bankers = TicketStats::bankers($r);
 $link    = site_url('form-guide') . '?' . http_build_query(['source' => 'ladbrokes', 'date' => $r['race_date'], 'category' => $r['discipline'], 'race' => $r['race_id']]);
@@ -71,7 +73,7 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
                 <?php if ($score !== null && ! $bankers): ?><p class="tk-sum">No banker, so not counted</p><?php endif; ?>
             </section>
 
-            <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket(json_decode($r['tickets'], true), $key); $s = $score[$key] ?? null; $isStrong = (bool) $r[strtolower($name) . '_strong']; ?>
+            <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; $isStrong = TicketStats::strong($saved, $key, $bar); ?>
                 <section class="tk-bet">
                     <h3 class="an-label"><?= $name ?>
                         <?php if ($isStrong): ?><span class="badge badge-pending">Strong</span><?php endif; ?>

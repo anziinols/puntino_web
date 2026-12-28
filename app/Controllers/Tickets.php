@@ -18,7 +18,8 @@ use Throwable;
  * counted once it has run (TicketStats). On pages of their own: they call no AI, and neither use nor change the tips, the
  * analyses and their hit rule. They only mark the races the user has a saved AI analysis for.
  * GET tickets             the page; its script lists the races (racing/feed) and asks for the tickets of each
- * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date)
+ * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date,
+ *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page)
  * GET tickets/results     how the saved tickets did (filters in the query string)
  * POST tickets/settle     look for the results of saved tickets, a few at a time (JSON)
  */
@@ -64,16 +65,17 @@ class Tickets extends BaseController
         $model   = new RaceTicketModel();
         $filters = $this->filters();
         $rows    = $model->ready() ? $model->saved($filters) : [];
-        $pages   = max(1, (int) ceil(count($rows) / self::PER_PAGE));
+        $listed  = array_filter($rows, static fn ($r) => TicketStats::listed($r, $filters));
+        $pages   = max(1, (int) ceil(count($listed) / self::PER_PAGE));
         $page    = min($pages, max(1, (int) $this->request->getGet('page')));
-        $shown   = array_slice($rows, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
+        $shown   = array_slice($listed, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
 
         return view('tickets_results_index', [
             'filters' => $filters,
             'saving'  => $model->ready(),
             'pending' => $model->ready() ? $model->countDue() : 0,
             'stats'   => TicketStats::build($rows, $filters),
-            'total'   => count($rows),
+            'total'   => count($listed),
             'rows'    => $shown,
             'aiSaved' => (new RaceAnalysisModel())->savedAmong((string) session()->get('user_id'), array_column($shown, 'race_id')),
             'page'    => $page,
@@ -98,7 +100,8 @@ class Tickets extends BaseController
     private function save(string $id, array $feed, array $tickets): bool
     {
         try {
-            (new TicketService())->save($id, $feed['race'], $feed['as_of'], $tickets, (string) $this->request->getGet('date'));
+            (new TicketService())->save($id, $feed['race'], $feed['as_of'], $tickets, (string) $this->request->getGet('date'),
+                $this->bar(), $this->oneOf('bets', ExoticChances::TRIFECTA_BETS, max(ExoticChances::TRIFECTA_BETS)));
 
             return true;
         } catch (Throwable $e) {
@@ -117,12 +120,27 @@ class Tickets extends BaseController
 
         return [
             'races'      => $val('races') === 'all' ? 'all' : 'strong',
+            'bar'        => $this->bar(),
             'discipline' => isset(AnalysisStats::DISCIPLINES[$val('discipline')]) ? $val('discipline') : '',
             'quinella'   => $ticket('quinella', 'q3'),
             'trifecta'   => $ticket('trifecta', 't24'),
             'from'       => $date($val('from')),
             'to'         => $date($val('to')),
         ];
+    }
+
+    /** The bar for a strong ticket in the query string. */
+    private function bar(): int
+    {
+        return $this->oneOf('bar', ExoticChances::BARS, ExoticChances::BAR);
+    }
+
+    /** A number in the query string, when it is one of the choices. */
+    private function oneOf(string $key, array $choices, int $default): int
+    {
+        $value = $this->request->getGet($key);
+
+        return is_numeric($value) && in_array((int) $value, $choices, true) ? (int) $value : $default;
     }
 
     private function reply(int $status, array $body)

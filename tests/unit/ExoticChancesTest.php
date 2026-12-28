@@ -40,8 +40,6 @@ final class ExoticChancesTest extends CIUnitTestCase
         $this->assertSame([1, 2, 3, 4, 5, 6], array_column($t['runners'], 'number')); // likeliest first
         $this->assertSame([[1, 2], [1, 3], [1, 4]], array_column($t['quinella']['pairs'], 'runners'));
         $this->assertEqualsWithDelta([.283, .168, .115], array_column($t['quinella']['pairs'], 'chance'), .0005);
-        $this->assertEqualsWithDelta(.216, $t['trifecta']['box'], .0005);
-        $this->assertSame([false, true], [$t['quinella']['strong'], $t['trifecta']['strong']]); // under 30%, over 20%
     }
 
     /** Worked out apart from this code too (dev_guide/pre-jump-indicators-review.md). */
@@ -89,7 +87,6 @@ final class ExoticChancesTest extends CIUnitTestCase
         }
         $this->assertGreaterThan($t[6]['chance'], $t[12]['chance']);
         $this->assertGreaterThan($t[12]['chance'], $t[24]['chance']);
-        $this->assertGreaterThanOrEqual(ExoticChances::forRace(self::race([1 => .30, 2 => .20, 3 => .15, 4 => .12, 5 => .09, 6 => .07, 7 => .04, 8 => .03], 'T'))['trifecta']['box'], $t[6]['chance']);
     }
 
     public function testAScratchedRunnerIsLeftOutAndTheOthersAreRepriced(): void

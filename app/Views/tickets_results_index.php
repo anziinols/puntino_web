@@ -1,6 +1,7 @@
 <?php
 
 use App\Libraries\AnalysisStats;
+use App\Libraries\ExoticChances;
 use App\Libraries\TicketStats;
 
 /** @var array $filters @var bool $saving @var int $pending @var array $stats @var int $total @var array $rows @var list<string> $aiSaved ids of the races with a saved AI analysis @var int $page @var int $pages */
@@ -28,7 +29,7 @@ $cell = static fn (?array $t) => $t === null ? '<span class="muted-cell">—</sp
     : $bar($t) . '<small class="muted-cell tk-of">' . $t['hits'] . '&nbsp;of&nbsp;' . $t['races'] . ', said&nbsp;' . $pct($said($t)) . '</small>';
 
 // Each ticket and the bankers: name, and in the past test the hits, the races and what $1 paid back
-$list = array_map(static fn ($t) => [$t['name'], ...$t['past'][$filters['races']]], TicketStats::TICKETS)
+$list = array_map(static fn ($t) => [$t['name'], ...$t['past'][$strong ? $filters['bar'] : 'all']], TicketStats::TICKETS)
     + ['bankers' => ['Bankers: in the first three', ...TicketStats::BANKERS_PAST, null]];
 
 $verdicts = [
@@ -62,6 +63,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
 
     <p class="an-rule">The <a class="link" href="<?= site_url('tickets') ?>">Tickets page</a> saves each race's tickets and bankers from the odds of its last two minutes, and they are never changed after the race.
         A ticket is a <strong>hit</strong> when the winning quinella or trifecta was on it, a banker when it finished in the first three.
+        It was <strong>strong</strong> when its own chance reached the bar chosen below; the best pair goes by its three pairs together.
         <strong>Said</strong> = how often they should hit by the chances they were given. Compare the two: a week of easy races has more hits without the tickets being any better.</p>
 
     <?php if (! $saving): ?>
@@ -73,6 +75,13 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             <select name="races">
                 <option value="strong">Strong or banker</option>
                 <option value="all" <?= $strong ? '' : 'selected' ?>>All races</option>
+            </select>
+        </label>
+        <label class="an-field"><span class="an-label">Strong from</span>
+            <select name="bar">
+                <?php foreach (ExoticChances::BARS as $from): ?>
+                    <option value="<?= $from ?>" <?= $from === $filters['bar'] ? 'selected' : '' ?>><?= $from ?>%</option>
+                <?php endforeach; ?>
             </select>
         </label>
         <label class="an-field"><span class="an-label">Type</span>
@@ -145,21 +154,21 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
         <h2 class="an-h">How tickets and bankers did</h2>
         <p class="an-sub">Gold bar: how often it hit. White line: how often it said it would.
             Verdict: better or worse only when the gap is too big for luck.
-            Past test: the same on races of 16 to 27 December 2026 (bankers: from 11 December), all types, at their final odds.
+            Past test: the same on <?= number_format(TicketStats::TICKETS['q1']['past']['all'][1]) ?> races of 11 to 28 December 2026, all types, at their final odds.
             Paid back: what each $1 bet returned at the average tote dividend. Under $1.00 is a loss, however often it hits.</p>
         <div class="table-wrap"><table class="table an-group an-stack tk-each">
             <thead><tr><th>Bet</th><th>Hit rate</th><th>Verdict</th><th class="num">Past test</th><th class="num">Paid back</th><th class="num">Past test</th></tr></thead>
             <tbody>
             <?php foreach ($list as $key => [$name, $pastHits, $pastRaces, $pastPaid]): $t = $totals[$key]; if (! $t['races']) { continue; } ?>
-                <?php [$cls, $verdict] = $verdicts[TicketStats::verdict($t)]; ?>
+                <?php [$cls, $verdict] = $verdicts[TicketStats::verdict($t)]; $tooFew = $pastRaces < TicketStats::MIN_RACES; ?>
                 <tr>
                     <th scope="row" class="an-name"><?= $name ?></th>
                     <td data-label="Hit rate"><?= $cell($t) ?></td>
                     <td data-label="Verdict"><span class="badge <?= $cls ?>"><?= $verdict ?></span></td>
-                    <td class="num muted-cell" data-label="Past test"><?= $pct(100 * $pastHits / $pastRaces) ?></td>
+                    <td class="num muted-cell" data-label="Past test"><?= $tooFew ? '—' : $pct(100 * $pastHits / $pastRaces) ?></td>
                     <td class="num" data-label="Paid back"><?= $t['staked'] ? $money($t['back'] / $t['staked']) : '—' ?>
                         <?php if ($t['staked']): ?><small class="muted-cell tk-of"><?= $money($t['back'] - $t['staked'], 0) ?> on&nbsp;<?= $money($t['staked'], 0) ?></small><?php endif; ?></td>
-                    <td class="num muted-cell" data-label="Past test paid"><?= $pastPaid === null ? '—' : $money($pastPaid) ?></td>
+                    <td class="num muted-cell" data-label="Past test paid"><?= $tooFew || $pastPaid === null ? '—' : $money($pastPaid) ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
@@ -208,7 +217,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             For a trifecta, all three places must be ticked. In the first three, only bankers are counted.</p>
         <div class="tk-list">
             <?php foreach ($rows as $r): ?>
-                <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'ai' => in_array($r['race_id'], $aiSaved, true)]) ?>
+                <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $filters['bar'], 'ai' => in_array($r['race_id'], $aiSaved, true)]) ?>
             <?php endforeach; ?>
         </div>
 

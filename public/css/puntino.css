@@ -2176,14 +2176,16 @@ button.is-busy::before {
     .tk-time { grid-row: 1; font-size: 1.2rem; }
     .tk-state { grid-row: 2; margin: 0; }
     .tk-wait { grid-column: 1 / -1; }
+    .tk-past .table th, .tk-past .table td { white-space: normal; }
+    .tk-past small { display: block; }
 }
 @media (max-width: 520px) {
     .tk-race { padding: 16px; }
     .tk-info, .tk-state { grid-column: 1 / -1; justify-self: start; }
     .tk-state { grid-row: 3; }
     .tk-runners .table th, .tk-runners .table td { padding: 7px 6px; }
-    .tk-past .table th, .tk-past .table td { padding: 11px 12px; white-space: normal; }
-    .tk-past small { display: block; }
+    .tk-past .table th, .tk-past .table td { padding: 10px 6px; font-size: .84rem; }
+    .tk-past .table th { font-size: .68rem; letter-spacing: .06em; }
 }
 
 /* Form guide: floating buttons to the review and to the top, stacked above the chat button */

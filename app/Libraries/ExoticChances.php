@@ -23,9 +23,9 @@ final class ExoticChances
     /** A runner with at least this chance of finishing in the first three is a banker. */
     public const BANKER = .80;
 
-    /** A race is strong for a quinella when its best pair has at least this chance, for a trifecta when its best three do (any order). */
-    public const STRONG_QUINELLA = .30;
-    public const STRONG_TRIFECTA = .20;
+    /** A ticket is strong when its own chance reaches the bar the user chooses, in percent (TicketStats::strong()); BAR until then. */
+    public const BARS = [60, 70, 80];
+    public const BAR  = 70;
 
     /** Fewest runners for a ticket: with 3 or 4 it can hold every order, so it always hits and still loses the tote's cut. */
     public const MIN_RUNNERS = 5;
@@ -44,10 +44,10 @@ final class ExoticChances
      * @return array{
      *     runners: list<array{number: int|string, name: string, odds: float, chance: float, first3: float}>,
      *     bankers: list<array{number: int|string, chance: float}>,
-     *     quinella: array{strong: bool, pairs: list<array{runners: list<int|string>, chance: float}>},
-     *     trifecta: array{strong: bool, box: float, tickets: array<int, array{places: list<list<int|string>>, bets: int, chance: float}>}
+     *     quinella: array{pairs: list<array{runners: list<int|string>, chance: float}>},
+     *     trifecta: array{tickets: array<int, array{places: list<list<int|string>>, bets: int, chance: float}>}
      * }|null runners likeliest first, with their chances of winning (chance) and of a first-three finish (first3), which is
-     *     also a banker's chance; box = the best three in any order; tickets by the most bets they may hold
+     *     also a banker's chance; tickets by the most bets they may hold
      */
     public static function forRace(array $race): ?array
     {
@@ -80,7 +80,6 @@ final class ExoticChances
         }
         usort($pairs, static fn ($a, $b) => $b['chance'] <=> $a['chance']);
 
-        $box     = self::ticket(array_slice($order, 0, 3), $three, 6)['chance'];
         $tickets = [];
         foreach (self::TRIFECTA_BETS as $most) {
             $tickets[$most] = self::ticket($order, $three, $most);
@@ -93,8 +92,8 @@ final class ExoticChances
         return [
             'runners'  => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n], 'first3' => $first3[$n]], $order),
             'bankers'  => array_map(static fn ($n, $p) => ['number' => $n, 'chance' => $p], array_keys($bankers), $bankers),
-            'quinella' => ['strong' => $pairs[0]['chance'] >= self::STRONG_QUINELLA, 'pairs' => array_slice($pairs, 0, self::PAIRS)],
-            'trifecta' => ['strong' => $box >= self::STRONG_TRIFECTA, 'box' => $box, 'tickets' => $tickets],
+            'quinella' => ['pairs' => array_slice($pairs, 0, self::PAIRS)],
+            'trifecta' => ['tickets' => $tickets],
         ];
     }
 

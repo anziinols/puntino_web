@@ -23,6 +23,7 @@
     const status    = document.getElementById('tkStatus');
     const errorBox  = document.getElementById('tkErrors');
     const betsInput = document.getElementById('tkBets');
+    const barInput  = document.getElementById('tkBar');
     const viewTabs  = document.getElementById('tkViews');
     const typeBoxes = [...document.querySelectorAll('#tkTypes input')];
 
@@ -38,11 +39,20 @@
     try {
         const saved = JSON.parse(localStorage.getItem('puntino_tickets') || 'null');
         if (Array.isArray(saved?.types)) typeBoxes.forEach(b => { b.checked = saved.types.includes(b.value); });
-        if ([...betsInput.options].some(o => o.value === saved?.bets)) betsInput.value = saved.bets;
+        [[betsInput, saved?.bets], [barInput, saved?.bar]].forEach(([input, value]) => {
+            if ([...input.options].some(o => o.value === value)) input.value = value;
+        });
     } catch {}
+    linkResults();
 
     function saveChoices() {
-        try { localStorage.setItem('puntino_tickets', JSON.stringify({ types: typeBoxes.filter(b => b.checked).map(b => b.value), bets: betsInput.value })); } catch {}
+        try { localStorage.setItem('puntino_tickets', JSON.stringify({ types: typeBoxes.filter(b => b.checked).map(b => b.value), bets: betsInput.value, bar: barInput.value })); } catch {}
+        linkResults();
+    }
+
+    // The results page opens with the bar and the trifecta chosen here
+    function linkResults() {
+        root.querySelectorAll('[data-results]').forEach(a => { a.href = `${a.dataset.results}?${new URLSearchParams({ bar: barInput.value, trifecta: `t${betsInput.value}` })}`; });
     }
 
     // --- Helpers ---
@@ -50,8 +60,9 @@
         return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
-    // Rounded down, so a race just under a mark never shows the mark itself
-    const pct  = chance => `${Math.floor(100 * chance + 1e-9)}%`;
+    // Rounded down, so a chance just under a mark never shows the mark itself
+    const percent = chance => Math.floor(100 * chance + 1e-9);
+    const pct     = chance => `${percent(chance)}%`;
     const AI_SAVED = '<span class="rc-ai rc-ai-on" title="You have a saved AI analysis for this race"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>AI saved</span>';
     const nums = numbers => numbers.map(n => `<b class="tk-num">${esc(n)}</b>`).join('');
 
@@ -138,7 +149,7 @@
     async function read(r) {
         const at = Date.now();
         try {
-            const d = await getJson(RACE_URL, { id: r.id, date: r.date });
+            const d = await getJson(RACE_URL, { id: r.id, date: r.date, bar: barInput.value, bets: betsInput.value });
             if (CLOSED.test(d.status)) {
                 closed.add(r.id);
                 races.delete(r.id);
@@ -171,7 +182,11 @@
     }
 
     // --- Render ---
-    const isStrong  = r => !!r.tickets && (r.tickets.quinella.strong || r.tickets.trifecta.strong);
+    // A ticket is strong when its own chance reaches the bar, as in TicketStats::strong(): the three pairs together, and the trifecta of the chosen size
+    const allPairs  = q => q.pairs.reduce((sum, p) => sum + p.chance, 0);
+    const chosen    = t => t.tickets[betsInput.value];
+    const reaches   = chance => percent(chance) >= Number(barInput.value);
+    const isStrong  = r => !!r.tickets && (reaches(allPairs(r.tickets.quinella)) || reaches(chosen(r.tickets.trifecta).chance));
     const hasBanker = r => !!r.tickets && r.tickets.bankers.length > 0;
     const isReady   = r => r.late && (isStrong(r) || hasBanker(r));
     const VIEWS     = { strong: isStrong, bankers: hasBanker, all: () => true }; // the tabs, and the races each shows
@@ -196,18 +211,20 @@
     }
 
     function quinella(q) {
-        const all = q.pairs.reduce((sum, p) => sum + p.chance, 0);
-        return bet('Quinella', q.strong ? 'Strong' : '', `
-            <ul class="tk-lines${gold(q.strong)}">${q.pairs.map(p => `<li>${nums(p.runners)}<span class="tk-pct">${pct(p.chance)}</span></li>`).join('')}</ul>
+        const all    = allPairs(q);
+        const strong = reaches(all);
+        return bet('Quinella', strong ? 'Strong' : '', `
+            <ul class="tk-lines${gold(strong)}">${q.pairs.map(p => `<li>${nums(p.runners)}<span class="tk-pct">${pct(p.chance)}</span></li>`).join('')}</ul>
             ${q.pairs.length > 1 ? `<p class="tk-sum"><b>${pct(all)}</b> with all ${q.pairs.length} bets</p>` : ''}`);
     }
 
     function trifecta(t) {
-        const { places, bets, chance } = t.tickets[betsInput.value];
-        const boxed = places[0].length === places[2].length; // the same runners in every place
-        const lines = boxed ? [['Box', places[0]]] : [['1st', places[0]], ['2nd', places[1]], ['3rd', places[2]]];
-        return bet('Trifecta', t.strong ? 'Strong' : '', `
-            <ul class="tk-lines${gold(t.strong)}">${lines.map(([label, numbers]) => `<li><span class="tk-place">${label}</span><span class="tk-set">${nums(numbers)}</span></li>`).join('')}</ul>
+        const { places, bets, chance } = chosen(t);
+        const strong = reaches(chance);
+        const boxed  = places[0].length === places[2].length; // the same runners in every place
+        const lines  = boxed ? [['Box', places[0]]] : [['1st', places[0]], ['2nd', places[1]], ['3rd', places[2]]];
+        return bet('Trifecta', strong ? 'Strong' : '', `
+            <ul class="tk-lines${gold(strong)}">${lines.map(([label, numbers]) => `<li><span class="tk-place">${label}</span><span class="tk-set">${nums(numbers)}</span></li>`).join('')}</ul>
             <p class="tk-sum"><b>${pct(chance)}</b> with ${bets} bets</p>`);
     }
 
@@ -251,7 +268,7 @@
         if (!listed.length) return 'No races in the next hour.';
         const unread = listed.filter(r => !r.seen).length;
         return unread ? `Reading the odds of ${unread} race${unread === 1 ? '' : 's'}…`
-            : `No ${view === 'bankers' ? 'banker' : 'strong race'} in the next hour so far. The odds are read again as each race comes closer. Every race is under All.`;
+            : `No ${view === 'bankers' ? 'banker' : `ticket at ${barInput.value}% or more`} in the next hour so far. The odds are read again as each race comes closer. Every race is under All.`;
     }
 
     function render() {
@@ -307,7 +324,7 @@
 
     // --- Events ---
     typeBoxes.forEach(b => b.addEventListener('change', () => { saveChoices(); render(); check(); }));
-    betsInput.addEventListener('change', () => { saveChoices(); races.forEach(paint); });
+    [betsInput, barInput].forEach(input => input.addEventListener('change', () => { saveChoices(); races.forEach(paint); render(); })); // both decide what is strong
     viewTabs.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
         view = b.dataset.view;
         viewTabs.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-selected', String(x === b)));

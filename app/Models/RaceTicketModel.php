@@ -29,7 +29,8 @@ class RaceTicketModel extends Model
     /**
      * Keeps what the page showed for a race: the first one given. Only one with a strong bet can replace it, while it has no
      * strong bet itself, or one with a banker, while it has neither. So the record of the strong bets is the same with or
-     * without bankers: what the page said when it first called them strong. Safe when two tabs give the same race at once.
+     * without bankers: what the page said when it first called them strong, at the bar chosen there (quinella_strong and
+     * trifecta_strong serve only here). Safe when two tabs give the same race at once.
      */
     public function keep(array $row): void
     {
@@ -57,15 +58,12 @@ class RaceTicketModel extends Model
     /**
      * Saved tickets for the results page, whatever their status, newest race first.
      *
-     * @param array{races?: string, discipline?: string, from?: string, to?: string} $f races 'strong' = only those with a strong bet or a banker
+     * @param array{discipline?: string, from?: string, to?: string} $f
      */
     public function saved(array $f): array
     {
-        $q = $this->select('id, race_id, race_date, race_start, meeting, race_title, discipline, field, quinella_strong, trifecta_strong, odds, tickets, status, result, dividends');
+        $q = $this->select('id, race_id, race_date, race_start, meeting, race_title, discipline, field, odds, tickets, status, result, dividends');
 
-        if (($f['races'] ?? '') === 'strong') {
-            $q->groupStart()->where('quinella_strong', 1)->orWhere('trifecta_strong', 1)->orWhere('bankers >', 0)->groupEnd();
-        }
         foreach (['from' => 'race_date >=', 'to' => 'race_date <=', 'discipline' => 'discipline'] as $key => $column) {
             if (($f[$key] ?? '') !== '') {
                 $q->where($column, $f[$key]);

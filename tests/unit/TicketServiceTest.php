@@ -51,10 +51,10 @@ final class TicketServiceTest extends CIUnitTestCase
         return new TicketService(new RaceTicketModel(), $feeds);
     }
 
-    private function save(array $odds, int $start, string $id = 'race-1', string $date = ''): void
+    private function save(array $odds, int $start, string $id = 'race-1', string $date = '', int $bar = 70, int $bets = 24): void
     {
         $race = self::race($odds, $start);
-        $this->service()->save($id, $race, gmdate('c', $start - 90), ExoticChances::forRace($race), $date);
+        $this->service()->save($id, $race, gmdate('c', $start - 90), ExoticChances::forRace($race), $date, $bar, $bets);
     }
 
     private function row(string $id = 'race-1'): ?array
@@ -127,6 +127,23 @@ final class TicketServiceTest extends CIUnitTestCase
         $this->save(self::WEAK, $start);
         $this->assertSame(5, $field()); // what it first said Ready for is the record
         $this->assertSame(1, (new RaceTicketModel())->countAllResults());
+    }
+
+    public function testTheBarAndTheTrifectaChosenOnThePageDecideWhatItCalledStrong(): void
+    {
+        $start = time() + 60;
+        $flags = fn (string $id = 'race-1') => array_map('intval', [$this->row($id)['quinella_strong'], $this->row($id)['trifecta_strong']]);
+
+        // The three pairs have 79% together; the trifectas of up to 6, 12 and 24 bets 51%, 71% and 89%
+        foreach ([[60, 24, [1, 1]], [70, 12, [1, 1]], [70, 6, [1, 0]], [80, 24, [0, 1]], [80, 12, [0, 0]]] as [$bar, $bets, $strong]) {
+            $this->save(self::STRONG, $start, "at-{$bar}-{$bets}", bar: $bar, bets: $bets);
+            $this->assertSame($strong, $flags("at-{$bar}-{$bets}"), "{$bar}% with {$bets} bets");
+        }
+
+        $this->save(self::STRONG, $start, bar: 80, bets: 12);
+        $this->assertSame([0, 0], $flags());
+        $this->save([6 => 51.0] + self::STRONG, $start, bar: 60); // a page with a lower bar calls it strong
+        $this->assertSame([[1, 1], 6], [$flags(), (int) $this->row()['field']]);
     }
 
     public function testABankerIsKeptButNeverInPlaceOfAStrongBet(): void
@@ -250,9 +267,8 @@ final class TicketServiceTest extends CIUnitTestCase
         $model->builder()->where('race_id', 'weak')->update(['discipline' => 'T']);
         $ids = static fn (array $f) => array_column($model->saved($f), 'race_id');
 
-        $this->assertSame(['weak', 'strong', 'banker'], $ids(['races' => 'all']));
-        $this->assertSame(['strong', 'banker'], $ids(['races' => 'strong', 'discipline' => '', 'from' => '', 'to' => '']));
-        $this->assertSame([], $ids(['races' => 'strong', 'discipline' => 'T']));
+        $this->assertSame(['weak', 'strong', 'banker'], $ids(['discipline' => '', 'from' => '', 'to' => '']));
+        $this->assertSame([['weak'], ['strong', 'banker']], [$ids(['discipline' => 'T']), $ids(['discipline' => 'G'])]);
         $this->assertSame([['weak'], ['strong', 'banker']], [$ids(['from' => '2026-12-26']), $ids(['to' => '2026-12-25'])]);
     }
 }
