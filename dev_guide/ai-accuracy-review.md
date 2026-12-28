@@ -6,6 +6,9 @@ redesigned?
 *Top 3* here means all three right, in any order. The ticket rule "2 of the top 3 is a hit" is for the Tickets page only and is not used
 here. Nothing in the app was changed for this review.
 
+**Since (28 Dec):** the AI race analysis was removed from the app with its saved analyses, as this review showed that it added no hits
+over the odds. Tips now come from the Tickets page only; sections 3A and 4 describe the app before that.
+
 ## 1. Short answer
 
 - **The chat AI: no.** In 1,170 races it landed 239 quinellas and 216 top 3s. The odds of the same moment landed 242 and 216.
