@@ -18,7 +18,6 @@ function getMainMenu(): array
                 // Quinella and trifecta chances from the odds alone (ExoticChances)
                 ['label' => 'Tickets',    'url' => 'tickets',    'icon' => '<path d="M3 6h18v3.5a2.5 2.5 0 0 0 0 5V18H3v-3.5a2.5 2.5 0 0 0 0-5z"/><path d="M14 6v2.5M14 10.8v2.4M14 15.5V18"/>'],
                 ['label' => 'Analysis',   'url' => 'analysis',   'icon' => '<path d="M3 21h18"/><rect x="5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="16" y="3" width="3" height="15" rx="1"/>'],
-                ['label' => 'Winner profiles', 'url' => 'winner-profiles', 'icon' => '<circle cx="12" cy="8" r="4.5"/><path d="M9 12.5 7.5 21l4.5-2.5 4.5 2.5-1.5-8.5"/>'],
                 ['label' => 'Guidelines', 'url' => 'admin/guidelines', 'roles' => ['admin'], 'icon' => '<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5V20"/>'],
             ],
         ],
