@@ -7,8 +7,9 @@ use App\Libraries\TicketStats;
 /** @var array $filters @var bool $saving @var int $pending @var array $stats @var int $total @var array $rows @var list<string> $aiSaved ids of the races with a saved AI analysis @var int $page @var int $pages */
 
 $strong  = $filters['races'] === 'strong';
+$groupOf = ['Quinella' => 'quinella', 'Trifecta' => 'trifecta', 'First 3' => 'top3']; // their keys in the halves and groups
 $bets    = ['Quinella' => $filters['quinella'], 'Trifecta' => $filters['trifecta']]; // the chosen ticket of each
-$chosen  = $bets + ['Bankers' => 'bankers'];                                         // what the tables below split up
+$chosen  = $bets + ['First 3' => 'top3'];                                               // what the tables below split up
 $totals  = $stats['tickets'];
 $counted = $total - $stats['waiting'] - $stats['left'];
 $pageUrl = static fn (int $p) => site_url('tickets/results') . '?' . http_build_query(array_filter($filters + ['page' => $p > 1 ? $p : null]));
@@ -28,9 +29,9 @@ $bar = static fn (array $t) => '<span class="an-bar tk-bar"><span class="an-bar-
 $cell = static fn (?array $t) => $t === null ? '<span class="muted-cell">—</span>'
     : $bar($t) . '<small class="muted-cell tk-of">' . $t['hits'] . '&nbsp;of&nbsp;' . $t['races'] . ', said&nbsp;' . $pct($said($t)) . '</small>';
 
-// Each ticket and the bankers: name, and in the past test the hits, the races and what $1 paid back
+// Each ticket and the first 3: name, and in the past test the hits, the races and what $1 paid back
 $list = array_map(static fn ($t) => [$t['name'], ...$t['past'][$strong ? $filters['bar'] : 'all']], TicketStats::TICKETS)
-    + ['bankers' => ['Bankers: in the first three', ...TicketStats::BANKERS_PAST, null]];
+    + ['top3' => ['First 3: at least 2 of the 3', ...TicketStats::TOP3_PAST[$strong ? 'banker' : 'all'], null]];
 
 $verdicts = [
     'few'    => ['rc-b-closed', 'Too few yet'],
@@ -62,8 +63,8 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
     </div>
 
     <p class="an-rule">The <a class="link" href="<?= site_url('tickets') ?>">Tickets page</a> saves each race's tickets and bankers from the odds of its last two minutes, and they are never changed after the race.
-        A ticket is a <strong>hit</strong> when the winning quinella or trifecta was on it, a banker when it finished in the first three.
-        It was <strong>strong</strong> when its own chance reached the bar chosen below; the best pair goes by its three pairs together.
+        A ticket is a <strong>hit</strong> when the winning quinella or trifecta was on it. The <strong>first 3</strong>, our three likeliest runners, are a hit when at least 2 of them finished in the first three, in any order.
+        A ticket was <strong>strong</strong> when its own chance reached the bar chosen below; the best pair goes by its three pairs together. Under “Strong or banker” the first 3 count in races with a banker.
         <strong>Said</strong> = how often they should hit by the chances they were given. Compare the two: a week of easy races has more hits without the tickets being any better.</p>
 
     <?php if (! $saving): ?>
@@ -132,7 +133,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             <div class="an-tile an-tile-rate">
                 <span class="an-tile-label"><?= $label ?> hit rate</span>
                 <span class="an-tile-value"><?= $t['races'] ? $pct($rate($t)) : '—' ?></span>
-                <span class="an-tile-note"><?= $t['races'] ? $t['hits'] . ' of ' . $count($t['races'], $key === 'bankers' ? 'banker' : 'race') . ' · said ' . $pct($said($t)) : 'none has finished yet' ?></span>
+                <span class="an-tile-note"><?= $t['races'] ? $t['hits'] . ' of ' . $count($t['races'], 'race') . ' · said ' . $pct($said($t)) : 'none has finished yet' ?></span>
             </div>
         <?php endforeach; ?>
         <?php foreach ($bets as $label => $key): $t = $totals[$key]; ?>
@@ -151,7 +152,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
 
     <?php if ($counted > 0): ?>
     <section class="an-card">
-        <h2 class="an-h">How tickets and bankers did</h2>
+        <h2 class="an-h">How the tickets and the first 3 did</h2>
         <p class="an-sub">Gold bar: how often it hit. White line: how often it said it would.
             Verdict: better or worse only when the gap is too big for luck.
             Past test: the same on <?= number_format(TicketStats::TICKETS['q1']['past']['all'][1]) ?> races of 11 to 28 December 2026, all types, at their final odds.
@@ -177,8 +178,8 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
 
     <section class="an-card">
         <h2 class="an-h">Are they getting better?</h2>
-        <p class="an-sub">The first half of these races against the second half. Tickets and bankers follow fixed rules, so expect no real change until the rules are changed.</p>
-        <?php foreach ($chosen as $label => $key): [$earlier, $later] = $stats['halves'][strtolower($label)]; $change = TicketStats::change($earlier, $later); ?>
+        <p class="an-sub">The first half of these races against the second half. They follow fixed rules, so expect no real change until the rules are changed.</p>
+        <?php foreach ($chosen as $label => $key): [$earlier, $later] = $stats['halves'][$groupOf[$label]]; $change = TicketStats::change($earlier, $later); ?>
             <p class="an-sub tk-change"><strong><?= $label ?>:</strong> <?= $changes[$change] ?>
                 <?php if ($change !== 'few'): ?>
                     First half <?= $pct($rate($earlier)) ?> (said <?= $pct($said($earlier)) ?>), second half <?= $pct($rate($later)) ?> (said <?= $pct($said($later)) ?>).
@@ -188,7 +189,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             <thead><tr><th>Races of</th><?php foreach ($chosen as $label => $key): ?><th><?= $label ?></th><?php endforeach; ?></tr></thead>
             <tbody>
             <?php foreach ($stats['groups']['period'] as $g): ?>
-                <tr><th scope="row"><?= $g['label'] ?></th><?php foreach ($chosen as $label => $key): ?><td><?= $cell($g[strtolower($label)] ?? null) ?></td><?php endforeach; ?></tr>
+                <tr><th scope="row"><?= $g['label'] ?></th><?php foreach ($chosen as $label => $key): ?><td><?= $cell($g[$groupOf[$label]] ?? null) ?></td><?php endforeach; ?></tr>
             <?php endforeach; ?>
             </tbody>
         </table></div>
@@ -201,7 +202,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
                 <thead><tr><th><?= $head ?></th><?php foreach ($chosen as $label => $key): ?><th><?= $label ?></th><?php endforeach; ?></tr></thead>
                 <tbody>
                 <?php foreach ($stats['groups'][$by] as $g): ?>
-                    <tr><th scope="row"><?= $g['label'] ?></th><?php foreach ($chosen as $label => $key): ?><td><?= $cell($g[strtolower($label)] ?? null) ?></td><?php endforeach; ?></tr>
+                    <tr><th scope="row"><?= $g['label'] ?></th><?php foreach ($chosen as $label => $key): ?><td><?= $cell($g[$groupOf[$label]] ?? null) ?></td><?php endforeach; ?></tr>
                 <?php endforeach; ?>
                 </tbody>
             </table></div>
@@ -214,7 +215,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
         <p class="an-sub">The same cards as on the Tickets page, now with the result.
             <span class="tk-mark is-hit" aria-hidden="true">✓</span> hit, <span class="tk-mark is-miss" aria-hidden="true">✕</span> missed.
             A green number <b class="tk-num is-placed">4</b> finished where the bet needed it, a faded one did not.
-            For a trifecta, all three places must be ticked. In the first three, only bankers are counted.</p>
+            For a trifecta, all three places must be ticked; for the first 3, two of the three.</p>
         <div class="tk-list">
             <?php foreach ($rows as $r): ?>
                 <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $filters['bar'], 'ai' => in_array($r['race_id'], $aiSaved, true)]) ?>

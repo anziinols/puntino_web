@@ -44,16 +44,75 @@ final class ExoticChances
      * @return array{
      *     runners: list<array{number: int|string, name: string, odds: float, chance: float, first3: float}>,
      *     bankers: list<array{number: int|string, chance: float}>,
+     *     top3: float,
      *     quinella: array{pairs: list<array{runners: list<int|string>, chance: float}>},
      *     trifecta: array{tickets: array<int, array{places: list<list<int|string>>, bets: int, chance: float}>}
      * }|null runners likeliest first, with their chances of winning (chance) and of a first-three finish (first3), which is
-     *     also a banker's chance; tickets by the most bets they may hold
+     *     also a banker's chance; top3 = the chance that at least two of the three likeliest finish in the first three (what
+     *     TicketStats counts as a hit); tickets by the most bets they may hold
      */
     public static function forRace(array $race): ?array
     {
         if (self::unavailableReason($race) !== null) {
             return null;
         }
+        ['order' => $order, 'two' => $two, 'three' => $three, 'chances' => $chances] = self::model($race);
+
+        $pairs = [];
+        foreach ($order as $i => $x) {
+            foreach (array_slice($order, $i + 1) as $y) {
+                $pairs[] = ['runners' => [$x, $y], 'chance' => $two($x, $y) + $two($y, $x)];
+            }
+        }
+        usort($pairs, static fn ($a, $b) => $b['chance'] <=> $a['chance']);
+
+        $tickets = [];
+        foreach (self::TRIFECTA_BETS as $most) {
+            $tickets[$most] = self::ticket($order, $three, $most);
+        }
+        $bankers = array_values(array_filter($chances['runners'], static fn ($x) => $x['first3'] >= self::BANKER));
+
+        return $chances + [
+            'bankers'  => array_map(static fn ($x) => ['number' => $x['number'], 'chance' => $x['first3']], $bankers),
+            'quinella' => ['pairs' => array_slice($pairs, 0, self::PAIRS)],
+            'trifecta' => ['tickets' => $tickets],
+        ];
+    }
+
+    /**
+     * Only the runners and top3 of forRace(), without looking for the tickets, which takes most of its time. For a race
+     * that has tickets.
+     */
+    public static function chances(array $race): array
+    {
+        return self::model($race)['chances'];
+    }
+
+    /** Why a race has no ticket, for people; null when it has one. */
+    public static function unavailableReason(array $race): ?string
+    {
+        $field  = self::running($race);
+        $count  = count($field);
+        $priced = count(array_filter($field, static fn ($r) => MarketOdds::odds($r['odds'] ?? null) !== null));
+
+        return match (true) {
+            ! isset(self::FIT[$race['discipline'] ?? '']) => 'Tickets cover thoroughbred, greyhound and harness races only.',
+            $count === 0                                  => 'The feed has no runners for this race yet.',
+            $count < self::MIN_RUNNERS                    => "Only {$count} runner" . ($count === 1 ? '' : 's') . ': too few for a ticket worth betting.',
+            $priced === 0                                 => 'No prices yet. Some races get them only minutes before the start.',
+            $priced < $count                              => "{$priced} of {$count} runners have a price now. A ticket needs them all.",
+            default                                       => null,
+        };
+    }
+
+    /**
+     * What everything is worked out from: the runner numbers, likeliest first; the chance of two runners as first and second,
+     * and of three as first, second and third; and what chances() gives.
+     *
+     * @return array{order: list<int|string>, two: callable, three: callable, chances: array}
+     */
+    private static function model(array $race): array
+    {
         $runners = self::running($race);
         $market  = MarketOdds::chances($runners);
         uksort($market, static fn ($a, $b) => $market[$b] <=> $market[$a] ?: $a <=> $b);
@@ -72,46 +131,24 @@ final class ExoticChances
         $two   = static fn ($x, $y) => $win[$x] * $w2[$y] / ($sum2 - $w2[$x]);
         $three = static fn ($x, $y, $z) => $two($x, $y) * $w3[$z] / ($sum3 - $w3[$x] - $w3[$y]);
 
-        $pairs = [];
-        foreach ($order as $i => $x) {
-            foreach (array_slice($order, $i + 1) as $y) {
-                $pairs[] = ['runners' => [$x, $y], 'chance' => $two($x, $y) + $two($y, $x)];
+        // All three of the likeliest in the first three, or two of them with one of the others in any of the places
+        $top  = array_slice($order, 0, 3);
+        $top3 = 0.0;
+        foreach ($top as $x) {
+            foreach (array_diff($top, [$x]) as $y) {
+                foreach (array_diff($order, [$x, $y]) as $z) {
+                    $top3 += $three($x, $y, $z) + (in_array($z, $top, true) ? 0 : $three($x, $z, $y) + $three($z, $x, $y));
+                }
             }
-        }
-        usort($pairs, static fn ($a, $b) => $b['chance'] <=> $a['chance']);
-
-        $tickets = [];
-        foreach (self::TRIFECTA_BETS as $most) {
-            $tickets[$most] = self::ticket($order, $three, $most);
         }
 
         $byNumber = array_column($runners, null, 'number');
         $first3   = self::firstThree($market, self::FIRST_THREE[$race['discipline']]);
-        $bankers  = array_filter($first3, static fn ($p) => $p >= self::BANKER);
 
-        return [
-            'runners'  => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n], 'first3' => $first3[$n]], $order),
-            'bankers'  => array_map(static fn ($n, $p) => ['number' => $n, 'chance' => $p], array_keys($bankers), $bankers),
-            'quinella' => ['pairs' => array_slice($pairs, 0, self::PAIRS)],
-            'trifecta' => ['tickets' => $tickets],
-        ];
-    }
-
-    /** Why a race has no ticket, for people; null when it has one. */
-    public static function unavailableReason(array $race): ?string
-    {
-        $field  = self::running($race);
-        $count  = count($field);
-        $priced = count(array_filter($field, static fn ($r) => MarketOdds::odds($r['odds'] ?? null) !== null));
-
-        return match (true) {
-            ! isset(self::FIT[$race['discipline'] ?? '']) => 'Tickets cover thoroughbred, greyhound and harness races only.',
-            $count === 0                                  => 'The feed has no runners for this race yet.',
-            $count < self::MIN_RUNNERS                    => "Only {$count} runner" . ($count === 1 ? '' : 's') . ': too few for a ticket worth betting.',
-            $priced === 0                                 => 'No prices yet. Some races get them only minutes before the start.',
-            $priced < $count                              => "{$priced} of {$count} runners have a price now. A ticket needs them all.",
-            default                                       => null,
-        };
+        return ['order' => $order, 'two' => $two, 'three' => $three, 'chances' => [
+            'runners' => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n], 'first3' => $first3[$n]], $order),
+            'top3'    => $top3,
+        ]];
     }
 
     /** The runners still in the race. */

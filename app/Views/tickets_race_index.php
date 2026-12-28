@@ -31,7 +31,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     <p class="an-rule">Worked out from the win odds alone: no AI is used, and your tips and analyses are not changed.
         A ticket is <strong>strong</strong> when its own chance reaches the bar you choose: the three pairs together for the quinella, the ticket of the size you choose for the trifecta.
         A higher bar means fewer races and more hits (table at the end of the page).
-        A <strong>banker</strong> is a runner with a chance of at least <?= round(100 * ExoticChances::BANKER) ?>% of finishing in the first three.
+        A <strong>banker</strong> is a runner with a chance of at least <?= round(100 * ExoticChances::BANKER) ?>% of finishing in the first three. The <strong>first 3</strong> are a hit when at least 2 of them finish in the first three, in any order.
         Gold runner numbers mark strong bets and bankers. Use them once the race says <strong>Ready</strong>: odds from the last two minutes are as good as the final ones, earlier odds are not.
         They hit more often than the rest, but no profit is proven.
         <strong>AI saved</strong> marks a race you have a saved AI analysis for in the form guide.</p>
@@ -81,7 +81,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     <div id="tkRaces" class="tk-list"><p class="rc-empty">Loading the next races…</p></div>
 
     <details class="rc-raw">
-        <summary>How often tickets and bankers hit in past races</summary>
+        <summary>How often the tickets and the first 3 hit in past races</summary>
         <div class="table-wrap tk-past"><table class="table">
             <thead><tr><th>Hits</th><?php foreach (ExoticChances::BARS as $bar): ?><th class="num">From <?= $bar ?>%</th><?php endforeach; ?><th class="num">All races</th></tr></thead>
             <tbody>
@@ -97,8 +97,8 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         </table></div>
         <p class="an-sub"><?= number_format($ticket['past']['all'][1]) ?> finished races of 11 to 28 December 2026 with <?= ExoticChances::MIN_RUNNERS ?> or more runners, at their final odds.
             The best pair is counted in the races whose three pairs together were strong.</p>
-        <p class="an-sub"><b>Bankers</b> in the same races: <?= $past(TicketStats::BANKERS_PAST) ?> finished in the first three. About 2 races in 9 had one.
-            A place bet pays only the first two when a race has 5 to 7 runners: there 76% of them made that.</p>
+        <p class="an-sub"><b>First 3</b> in the same races, at least 2 of them in the first three: <?= $past(TicketStats::TOP3_PAST['banker']) ?> with a banker, <?= $past(TicketStats::TOP3_PAST['all']) ?> in all races. About 2 races in 9 had a banker.
+            A place bet pays only the first two when a race has 5 to 7 runners: there 76% of the bankers made that.</p>
     </details>
 </section>
 

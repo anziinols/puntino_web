@@ -3,10 +3,10 @@
 namespace App\Libraries;
 
 /**
- * How the saved tickets and bankers of Racing → Tickets did (RaceTicketModel), for their results page. Pure: no database.
+ * How the saved tickets and top 3s of Racing → Tickets did (RaceTicketModel), for their results page. Pure: no database.
  *
- * A ticket hits when the winning quinella or trifecta is on it, a banker when it finishes in the first three, dead heats
- * included (HitRule::exotics()). Hits are set against the chances given when they were saved, so a run of easy races does
+ * A ticket hits when the winning quinella or trifecta is on it, dead heats included (HitRule::exotics()). A top 3 (the
+ * three likeliest runners of a race) hits when at least two of them finish in the first three, in any order. Hits are set against the chances given when they were saved, so a run of easy races does
  * not look like an improvement. What a ticket paid back counts only where the tote dividends are known. Not counted: races
  * that were abandoned or have no result, and races that lost a runner after their tickets were saved (bets on it are
  * refunded, and the chances no longer hold).
@@ -26,36 +26,37 @@ final class TicketStats
         't24' => ['name' => 'Trifecta: up to 24 bets', 'bet' => 'trifecta', 'size' => 24, 'past' => [60 => [1441, 1970, .96], 70 => [767, 954, .94], 80 => [301, 338, .98], 'all' => [4328, 10483, .87]]],
     ];
 
-    /** Bankers in the same past races: how many finished in the first three, of how many. */
-    public const BANKERS_PAST = [2222, 2557];
+    /** The top 3 in the same past races, where it had a banker and in all: hits, races. */
+    public const TOP3_PAST = ['banker' => [1940, 2281], 'all' => [7130, 10483]];
 
-    /** Races (or bankers) needed before hits are judged against the chances given: with fewer, luck decides. */
+    /** Races needed before hits are judged against the chances given: with fewer, luck decides. */
     public const MIN_RACES = 30;
 
     private const NOTHING = ['races' => 0, 'hits' => 0, 'expected' => 0.0, 'variance' => 0.0, 'paidRaces' => 0, 'staked' => 0, 'back' => 0.0];
 
     /**
      * Totals of the saved races. Every total has: races, hits, expected (the hits its chances promised) and their variance,
-     * and over the races with known dividends (paidRaces) the $1 bets staked and what came back. The total of the bankers
-     * counts each banker as a race, and has no dividends.
+     * and over the races with known dividends (paidRaces) the $1 bets staked and what came back. A top 3 is no bet, so it
+     * has no dividends.
      *
      * @param list<array>                                                        $rows RaceTicketModel::saved()
      * @param array{races: string, bar: int, quinella: string, trifecta: string} $f    races 'strong' = a ticket counts only in races where
-     *                                                                                 it was strong at this bar; quinella and trifecta =
+     *                                                                                 it was strong at this bar, a top 3 only in
+     *                                                                                 those with a banker; quinella and trifecta =
      *                                                                                 the tickets (TICKETS) broken down
      *
      * @return array{
      *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
-     *     groups: array<string, list<array{label: string, quinella?: array, trifecta?: array, bankers?: array}>>
+     *     groups: array<string, list<array{label: string, quinella?: array, trifecta?: array, top3?: array}>>
      * } waiting and left = the races listed() with these choices that have no result yet, or are not counted; tickets = by
-     *     ticket (TICKETS), and 'bankers'; halves = the earlier and the later half of the races, for 'quinella', 'trifecta'
-     *     and 'bankers'; groups = by period (newest first), type, size and chance
+     *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, for 'quinella', 'trifecta'
+     *     and 'top3'; groups = by period (newest first), type, size and chance
      */
     public static function build(array $rows, array $f): array
     {
-        $f['bankers'] = 'bankers'; // broken down like the chosen tickets
-        $tickets = array_fill_keys([...array_keys(self::TICKETS), 'bankers'], self::NOTHING);
-        $scores  = ['quinella' => [], 'trifecta' => [], 'bankers' => []];
+        $f['top3'] = 'top3'; // broken down like the chosen tickets
+        $tickets = array_fill_keys([...array_keys(self::TICKETS), 'top3'], self::NOTHING);
+        $scores  = ['quinella' => [], 'trifecta' => [], 'top3' => []];
         $groups  = ['period' => [], 'type' => [], 'size' => [], 'chance' => []];
         $waiting = $left = 0;
         $dates   = array_column($rows, 'race_date');
@@ -69,13 +70,11 @@ final class TicketStats
                 }
                 continue;
             }
-            $counted = array_map(static fn ($banker) => ['bankers', 'bankers', $banker], self::bankers($row));
-            foreach (self::TICKETS as $key => ['bet' => $bet]) {
-                if ($f['races'] === 'all' || $score[$key]['strong']) {
-                    $counted[] = [$key, $bet, $score[$key]];
+            foreach ($score as $key => $s) {
+                if ($f['races'] !== 'all' && ! $s['strong']) {
+                    continue;
                 }
-            }
-            foreach ($counted as [$key, $bet, $s]) {
+                $bet = self::TICKETS[$key]['bet'] ?? 'top3';
                 self::add($tickets[$key], $s);
                 if ($key !== $f[$bet]) {
                     continue;
@@ -121,8 +120,8 @@ final class TicketStats
     }
 
     /**
-     * What each ticket of a saved race did, by ticket (TICKETS), and whether it was strong at this bar. Null = no result
-     * yet, or not counted.
+     * What each ticket of a saved race did, by ticket (TICKETS), and whether it was strong at this bar; and under 'top3' its
+     * top 3, which is strong with a banker. Null = no result yet, or not counted.
      *
      * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float}>|null
      *     back = what $1 on each of its bets returned; null = the dividends are not known
@@ -151,20 +150,23 @@ final class TicketStats
                 'back'   => isset($paid[$bet]) && ! in_array(null, $back, true) ? (float) array_sum($back) : null,
             ];
         }
+        $race = self::race($row);
 
-        return $score;
+        return $score + ['top3' => [
+            'strong' => $saved['bankers'] !== [],
+            'chance' => $race['top3'],
+            'bets'   => 0,
+            'hit'    => count(array_filter(array_slice($race['runners'], 0, 3), static fn ($x) => ($result['places'][$x['number']] ?? 99) <= 3)) >= 2,
+            'back'   => null,
+        ]];
     }
 
-    /**
-     * The bankers saved with a race. hit = it finished in the first three; null = no result yet, or not counted.
-     *
-     * @return list<array{number: int|string, chance: float, hit: ?bool}>
-     */
-    public static function bankers(array $row): array
+    /** A saved race's runners and chances, worked out again from its saved odds (ExoticChances::chances()). */
+    public static function race(array $row): array
     {
-        $result = self::result($row);
+        $odds = json_decode($row['odds'], true);
 
-        return array_map(static fn ($b) => $b + ['hit' => $result === null ? null : ($result['places'][$b['number']] ?? 99) <= 3], json_decode($row['tickets'], true)['bankers']);
+        return ExoticChances::chances(['discipline' => $row['discipline'], 'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'odds' => $o], array_keys($odds), $odds)]);
     }
 
     /**
@@ -241,9 +243,7 @@ final class TicketStats
      */
     public static function runners(array $row): array
     {
-        $odds    = json_decode($row['odds'], true);
-        $race    = ['discipline' => $row['discipline'], 'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'odds' => $o], array_keys($odds), $odds)];
-        $bankers = array_column(self::bankers($row), 'chance', 'number');
+        $bankers = array_column(json_decode($row['tickets'], true)['bankers'], 'chance', 'number');
         $result  = self::result($row);
 
         return array_map(static fn ($x) => [
@@ -254,7 +254,7 @@ final class TicketStats
             'banker' => isset($bankers[$x['number']]),
             'place'  => $place = $result['places'][$x['number']] ?? null,
             'hit'    => $result === null ? null : ($place ?? 99) <= 3,
-        ], ExoticChances::forRace($race)['runners'] ?? []);
+        ], self::race($row)['runners']);
     }
 
     /** A bet's runners as one key: a quinella in number order ("2-4"), since it wins either way round, a trifecta as it finished ("4-2-6"). */
@@ -306,7 +306,7 @@ final class TicketStats
         return $result === null || $result['scratched'] !== [] ? null : $result;
     }
 
-    /** @param array $s one ticket of score(), or one of bankers() */
+    /** @param array $s one entry of score() */
     private static function add(array &$total, array $s): void
     {
         $total['races']++;

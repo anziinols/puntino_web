@@ -9,7 +9,7 @@ use App\Libraries\TicketStats;
  *
  * @var array $r      a row of RaceTicketModel::saved()
  * @var array $bets   'Quinella' and 'Trifecta' => the chosen ticket of each (TicketStats::TICKETS)
- * @var bool  $strong only strong bets and bankers are counted
+ * @var bool  $strong only strong bets, and the top 3 of races with a banker, are counted
  * @var int   $bar    the chance a ticket needs to be strong (ExoticChances::BARS)
  * @var bool  $ai     the user has a saved AI analysis for this race
  */
@@ -18,12 +18,12 @@ $result  = json_decode((string) $r['result'], true);
 $saved   = json_decode($r['tickets'], true);
 $score   = TicketStats::score($r, $bar); // null = no result yet, or not counted
 $runners = TicketStats::runners($r); // likeliest first: every banker is among the first three
-$bankers = TicketStats::bankers($r);
+$bankers = count($saved['bankers']);
 $link    = site_url('form-guide') . '?' . http_build_query(['source' => 'ladbrokes', 'date' => $r['race_date'], 'category' => $r['discipline'], 'race' => $r['race_id']]);
 
 // What counts in the totals of the page, and how much of it hit
-$counted = array_column($bankers, 'hit');
-foreach ($score === null ? [] : $bets as $bet => $key) {
+$counted = [];
+foreach ($score === null ? [] : [...array_values($bets), 'top3'] as $key) {
     if (! $strong || $score[$key]['strong']) {
         $counted[] = $score[$key]['hit'];
     }
@@ -61,16 +61,15 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
         <div class="tk-bets">
             <section class="tk-bet">
                 <h3 class="an-label">First 3
-                    <?php if ($bankers): ?><span class="badge badge-pending">Banker<?= count($bankers) > 1 ? 's' : '' ?></span><?php endif; ?>
-                    <?php if ($score !== null && count($bankers) > 1): $in = count(array_filter(array_column($bankers, 'hit'))); ?><span class="badge <?= $in === 0 ? 'badge-error' : ($in === count($bankers) ? 'badge-success' : 'badge-user') ?>"><?= $in ?> of <?= count($bankers) ?> hit</span>
-                    <?php elseif ($bankers): ?><?= $badge($bankers[0]['hit']) ?><?php endif; ?></h3>
+                    <?php if ($bankers): ?><span class="badge badge-pending">Banker<?= $bankers > 1 ? 's' : '' ?></span><?php endif; ?>
+                    <?= $badge($score['top3']['hit'] ?? null) ?></h3>
                 <ul class="tk-lines">
                     <?php foreach (array_slice($runners, 0, 3) as $x): ?>
                         <li<?= $x['banker'] ? ' class="is-gold"' : '' ?>><?= $nums([$x['number']], $x['hit'] ? [$x['number']] : []) ?><span class="tk-pct"><?= $pct($x['first3']) ?></span><?= $mark($x['hit']) ?>
                             <?php if ($x['hit'] !== null): ?><span class="tk-place"><?= $x['place'] === null ? 'Unplaced' : $ordinal($x['place']) ?></span><?php endif; ?></li>
                     <?php endforeach; ?>
                 </ul>
-                <?php if ($score !== null && ! $bankers): ?><p class="tk-sum">No banker, so not counted</p><?php endif; ?>
+                <p class="tk-sum"><b><?= $pct(TicketStats::race($r)['top3']) ?></b> for 2 or more<?php if ($strong && ! $bankers): ?><br>No banker, so not counted<?php endif; ?></p>
             </section>
 
             <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; $isStrong = TicketStats::strong($saved, $key, $bar); ?>

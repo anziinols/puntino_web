@@ -62,6 +62,13 @@ final class ExoticChancesTest extends CIUnitTestCase
         $this->assertEqualsWithDelta([.9080, .8247], array_column($two['bankers'], 'chance'), .0001);
     }
 
+    public function testTheChanceThatTwoOfTheThreeLikeliestAreInTheFirstThree(): void
+    {
+        foreach (['T' => 0.8649, 'G' => 0.8392, 'H' => 0.8358] as $type => $chance) { // worked out apart from this code, from every order of the race
+            $this->assertEqualsWithDelta($chance, ExoticChances::forRace(self::race([3 => .15, 1 => .40, 6 => .04, 2 => .25, 5 => .06, 4 => .10], $type))['top3'], .0001);
+        }
+    }
+
     public function testEveryOrderTogetherIsCertain(): void
     {
         foreach (['T', 'G', 'H'] as $type) {

@@ -42,7 +42,7 @@ final class TicketStatsTest extends CIUnitTestCase
     /** Which tickets of a race hit, or what each paid back. */
     private static function each(array $row, string $what): array
     {
-        return array_map(static fn ($s) => $s[$what], TicketStats::score($row, 60));
+        return array_map(static fn ($s) => $s[$what], array_intersect_key(TicketStats::score($row, 60), TicketStats::TICKETS));
     }
 
     public function testATicketHitsWhenTheWinningBetIsOnItAndPaysItsDividend(): void
@@ -124,36 +124,38 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame([null], array_values(array_unique(array_column(TicketStats::runners(self::row([], ['status' => null, 'result' => null])), 'hit'))));
     }
 
-    public function testABankerHitsWhenItFinishesInTheFirstThree(): void
+    public function testTheTop3HitsWhenAtLeastTwoOfTheThreeLikeliestAreInTheFirstThree(): void
     {
-        $hits = static fn (array $places, array $more = []) => array_column(TicketStats::bankers(self::row($places, $more)), 'hit', 'number');
+        $hit = static fn (array $places, array $more = []) => TicketStats::score(self::row($places, $more), 60)['top3']['hit'] ?? null; // the likeliest are 4, 7 and 2
 
-        $this->assertSame([4 => true, 7 => true], $hits([1 => 1, 7 => 2, 4 => 3]));
-        $this->assertSame([4 => false, 7 => true], $hits([7 => 1, 1 => 2, 2 => 3, 4 => 4]));
-        $this->assertSame([4 => false, 7 => false], $hits([1 => 1, 5 => 2, 2 => 3])); // no place at all: did not finish, or not in the first few
-        $this->assertSame([4 => true, 7 => true], $hits([1 => 1, 5 => 2, 4 => 3, 7 => 3])); // a dead heat for third
-        $this->assertSame([4 => null, 7 => null], $hits([], ['status' => null, 'result' => null]));
-        $this->assertSame([4 => null, 7 => null], $hits([], ['result' => json_encode(['places' => [4 => 1, 7 => 2, 2 => 3], 'scratched' => [5]])]));
+        $this->assertTrue($hit([4 => 1, 7 => 2, 2 => 3]));
+        $this->assertTrue($hit([2 => 1, 1 => 2, 4 => 3, 7 => 4]));  // two, in any order
+        $this->assertTrue($hit([1 => 1, 5 => 2, 2 => 3, 7 => 3])); // a dead heat for third
+        $this->assertFalse($hit([4 => 1, 1 => 2, 5 => 3, 7 => 4, 2 => 5]));
+        $this->assertFalse($hit([1 => 1, 5 => 2, 8 => 3]));
+        $this->assertNull($hit([], ['status' => null, 'result' => null]));
+        $this->assertNull($hit([], ['result' => json_encode(['places' => [4 => 1, 7 => 2, 2 => 3], 'scratched' => [5]])]));
     }
 
-    public function testEveryBankerCountsOnItsOwn(): void
+    public function testTheTop3CountsOnceForARaceWithABankerOrForEveryRace(): void
     {
-        $rows = [ // the second race has no strong ticket: its bankers count all the same
+        $rows = [ // the second race has no strong ticket but two bankers, the third has no banker
             self::row([4 => 1, 7 => 2, 2 => 3]),
-            self::row([7 => 1, 1 => 2, 2 => 3, 4 => 4], ['tickets' => self::tickets([.2, .1, .1], [.1, .2, .3]), 'discipline' => 'H']),
+            self::row([7 => 1, 1 => 2, 5 => 3, 4 => 4], ['tickets' => self::tickets([.2, .1, .1], [.1, .2, .3]), 'discipline' => 'H']),
+            self::row([4 => 1, 7 => 2, 2 => 3], ['tickets' => self::tickets([.34, .17, .12], [.24, .41, .58], []), 'discipline' => 'T']),
             self::row([], ['status' => null, 'result' => null]),
         ];
+        $said = array_map(static fn ($r) => TicketStats::race($r)['top3'], $rows);
 
-        foreach (['strong', 'all'] as $races) {
+        foreach (['strong' => 2, 'all' => 3] as $races => $n) {
             $stats = TicketStats::build($rows, ['races' => $races] + self::CHOICES);
-            $b     = $stats['tickets']['bankers'];
-            $this->assertSame([4, 3, 0], [$b['races'], $b['hits'], $b['paidRaces']]);
-            $this->assertEqualsWithDelta([2 * .92 + 2 * .81, 2 * .92 * .08 + 2 * .81 * .19], [$b['expected'], $b['variance']], 1e-9);
+            $t     = $stats['tickets']['top3'];
+            $this->assertSame([$n, $n - 1, 0], [$t['races'], $t['hits'], $t['paidRaces']]);
+            $this->assertEqualsWithDelta(array_sum(array_slice($said, 0, $n)), $t['expected'], 1e-9);
 
-            $short = static fn (string $by) => array_map(static fn ($g) => [$g['label'], $g['bankers']['hits'] . '/' . $g['bankers']['races']], array_filter($stats['groups'][$by], static fn ($g) => isset($g['bankers'])));
-            $this->assertSame([['Greyhound', '2/2'], ['Harness', '1/2']], $short('type'));
-            $this->assertSame([['80 to 90%', '2/2'], ['90 to 100%', '1/2']], array_values($short('chance')));
-            $this->assertSame([[2, 1], [2, 2]], array_map(static fn ($h) => [$h['races'], $h['hits']], $stats['halves']['bankers'])); // newest race first
+            $types = array_map(static fn ($g) => [$g['label'], $g['top3']['hits'] . '/' . $g['top3']['races']], array_filter($stats['groups']['type'], static fn ($g) => isset($g['top3'])));
+            $this->assertSame([...($n === 3 ? [['Thoroughbred', '1/1']] : []), ['Greyhound', '1/1'], ['Harness', '0/1']], array_values($types));
+            $this->assertSame($n, array_sum(array_column($stats['halves']['top3'], 'races')));
         }
     }
 
@@ -197,9 +199,9 @@ final class TicketStatsTest extends CIUnitTestCase
         $rows  = [self::row([4 => 1, 7 => 2, 2 => 3]), self::row([4 => 1, 7 => 2, 2 => 3], ['tickets' => self::tickets([.30, .15, .10], [.36, .61, .74])]), self::row([1 => 1, 7 => 2, 2 => 3])];
         $races = static fn (string $which, int $bar) => array_map(static fn ($t) => $t['races'], TicketStats::build($rows, ['races' => $which, 'bar' => $bar] + self::CHOICES)['tickets']);
 
-        $this->assertSame(['q1' => 2, 'q3' => 2, 't6' => 0, 't12' => 1, 't24' => 1, 'bankers' => 6], $races('strong', 60));
-        $this->assertSame(['q1' => 0, 'q3' => 0, 't6' => 0, 't12' => 0, 't24' => 1, 'bankers' => 6], $races('strong', 70));
-        $this->assertSame(['q1' => 3, 'q3' => 3, 't6' => 3, 't12' => 3, 't24' => 3, 'bankers' => 6], $races('all', 70));
+        $this->assertSame(['q1' => 2, 'q3' => 2, 't6' => 0, 't12' => 1, 't24' => 1, 'top3' => 3], $races('strong', 60));
+        $this->assertSame(['q1' => 0, 'q3' => 0, 't6' => 0, 't12' => 0, 't24' => 1, 'top3' => 3], $races('strong', 70));
+        $this->assertSame(['q1' => 3, 'q3' => 3, 't6' => 3, 't12' => 3, 't24' => 3, 'top3' => 3], $races('all', 70));
     }
 
     public function testThePageListsTheRacesWithAStrongChosenTicketOrABanker(): void

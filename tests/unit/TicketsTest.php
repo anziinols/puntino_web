@@ -149,7 +149,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
         $this->assertStringContainsString('Too rare <small class="muted-cell">4 of 6</small>', $html);
         $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
-        $this->assertStringContainsString('87% <small class="muted-cell">2,222 of 2,557</small>', $html);
+        $this->assertStringContainsString('85% <small class="muted-cell">1,940 of 2,281</small>', $html);
     }
 
     public function testWithoutItsTableThePagesWorkAndSayThatNothingIsSaved(): void
@@ -205,13 +205,13 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('Waiting…', $waiting);
         $this->assertStringContainsString('<b class="tk-num">1</b><span class="tk-pct">90%</span>', $waiting);
         $this->assertDoesNotMatchRegularExpression('~<li[^>]*>.*?class="tk-mark|<article class="[^"]*is-|✓ Hit|✕ Miss~', $waiting); // nothing is marked yet
-        $this->assertStringNotContainsString('How tickets and bankers did', $waiting);
+        $this->assertStringNotContainsString('How the tickets and the first 3 did', $waiting);
 
         (new RaceTicketModel())->where('race_id', self::RACE)->set(['status' => 'resulted', 'check_at' => null, 'result' => '{"places":{"3":1,"1":2,"6":3},"scratched":[]}',
             'dividends' => '{"quinella":{"1-3":2.5},"trifecta":{"3-1-6":80}}'])->update();
         $html = $this->page('results');
-        $this->assertStringContainsString('How tickets and bankers did', $html);
-        $this->assertStringContainsString('2 of 2 bankers · said 87%', $html);
+        $this->assertStringContainsString('How the tickets and the first 3 did', $html);
+        $this->assertMatchesRegularExpression('~First 3 hit rate</span>\s*<span class="an-tile-value">100%</span>\s*<span class="an-tile-note">1 of 1 race · said 97%~', $html); // 1 and 3 placed, 4 did not
         $this->assertMatchesRegularExpression('~<b class="tk-num is-placed">3</b><span class="tk-pct">8\d%</span><span class="tk-mark is-hit">.*?</span>\s*<span class="tk-place">1st</span>~', $html);
         $this->assertStringContainsString('R5 Cup', $html);
         $this->assertMatchesRegularExpression('~1st <b class="tk-num is-placed">3</b></span>\s*<span class="tk-finish">2nd <b class="tk-num is-placed">1</b></span>\s*<span class="tk-finish">3rd <b class="tk-num is-placed">6</b>~', $html);
@@ -221,7 +221,7 @@ final class TicketsTest extends CIUnitTestCase
 
         // A bet that was not strong is shown and marked, but the strong view does not count it
         $this->assertStringNotContainsString('Not strong, so not counted', $html);
-        $this->assertStringContainsString('3 of 3 hit', $this->page('results', ['trifecta' => 't6'])); // the trifecta of up to 6 bets had 51%
+        $this->assertStringContainsString('2 of 2 hit', $this->page('results', ['trifecta' => 't6'])); // the trifecta of up to 6 bets had 51%
         $this->assertSame(1, substr_count($this->page('results', ['trifecta' => 't6']), 'Not strong, so not counted'));
         $this->assertSame(2, substr_count($this->page('results', ['trifecta' => 't6', 'bar' => '80']), 'Not strong, so not counted'));
         $this->assertStringNotContainsString('Not strong, so not counted', $this->page('results', ['trifecta' => 't6', 'races' => 'all']));

@@ -275,11 +275,28 @@ The app's own code on all 8,157 races, at the final odds:
 - **Page:** the *First 3* column (gold = banker), the *Bankers* tab, and *First 3* for every runner under *Runners and chances*.
 - **Saved** in `race_tickets`: how many in the column `bankers` (migration `2026-12-27-000026_AddBankersToRaceTickets.php`), who and
   with what chance in the `tickets` field.
-- **Counted:** each banker on its own, a hit = first, second or third, dead heats included. Races that lost a runner after saving are
-  not counted, as with the tickets.
+- **Counted (changed 2026-12-28):** no longer each banker on its own, but the *first 3* as a whole: section 11.
 
 Check: 69 real races of 26 December, saved and settled by the app and compared with the raw feed: every place, hit and dividend the
 same, 29 of 32 bankers in the first three. (Races with a clear favourite were picked on purpose, so this is no hit rate.)
 
 The ticket formula was checked on the same 8,157 races and stays as it is: best pair 40.4% of 1,378 strong races (it said 38.3%), best 3
 pairs 69.4% (67.2%), trifectas of up to 6, 12 and 24 bets 34.3%, 50.7% and 68.5% of 2,089 (32.9%, 48.2%, 65.8%).
+
+## 11. The first 3 as one hit (2026-12-28)
+
+The first 3 are the three likeliest runners of a race. They are a **hit when at least 2 of them finish in the first three, in any
+order**. Dead heats count, and a race that lost a runner after saving is not counted.
+
+- **Which races count:** under *Strong or banker* those with a banker, once each; under *All races* every race.
+- **Chance given:** from the ticket formula (section 4), adding up every order with two or three of them in the first three
+  (`ExoticChances`, `top3`). It is printed under the first 3 ("89% for 2 or more").
+
+| | Hits | Said |
+|---|---|---|
+| Past races with a banker | 1,940 of 2,281 = 85.1% | 84.9% |
+| All past races | 7,130 of 10,483 = 68.0% | 70.3% |
+| Saved races with a banker (to 28 December) | 33 of 39 = 85% | 85% |
+| All saved races | 120 of 177 = 68% | 69% |
+
+Past races: 11 to 28 December 2026, five or more runners, final odds.
