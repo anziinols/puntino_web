@@ -836,6 +836,8 @@ h1 {
 }
 
 .racing .rc-table tbody tr { transition: background .15s; }
+/* Every column in view: a long course name takes a second line */
+@media (min-width: 701px) { .racing .rc-table td.rc-course { white-space: normal; } }
 
 @media (max-width: 700px) {
     .page { padding: 20px 16px 48px; }
