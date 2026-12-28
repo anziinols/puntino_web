@@ -48,8 +48,8 @@ final class ExoticChances
      *     quinella: array{pairs: list<array{runners: list<int|string>, chance: float}>},
      *     trifecta: array{tickets: array<int, array{places: list<list<int|string>>, bets: int, chance: float}>}
      * }|null runners likeliest first, with their chances of winning (chance) and of a first-three finish (first3), which is
-     *     also a banker's chance; top3 = the chance that at least two of the three likeliest finish in the first three (what
-     *     TicketStats counts as a hit); tickets by the most bets they may hold
+     *     also a banker's chance; top3 = the chance that all of the three likeliest finish in the first three, in any order
+     *     (what TicketStats counts as a hit); tickets by the most bets they may hold
      */
     public static function forRace(array $race): ?array
     {
@@ -131,13 +131,13 @@ final class ExoticChances
         $two   = static fn ($x, $y) => $win[$x] * $w2[$y] / ($sum2 - $w2[$x]);
         $three = static fn ($x, $y, $z) => $two($x, $y) * $w3[$z] / ($sum3 - $w3[$x] - $w3[$y]);
 
-        // All three of the likeliest in the first three, or two of them with one of the others in any of the places
+        // The three likeliest as first, second and third, in any order
         $top  = array_slice($order, 0, 3);
         $top3 = 0.0;
         foreach ($top as $x) {
             foreach (array_diff($top, [$x]) as $y) {
-                foreach (array_diff($order, [$x, $y]) as $z) {
-                    $top3 += $three($x, $y, $z) + (in_array($z, $top, true) ? 0 : $three($x, $z, $y) + $three($z, $x, $y));
+                foreach (array_diff($top, [$x, $y]) as $z) {
+                    $top3 += $three($x, $y, $z);
                 }
             }
         }

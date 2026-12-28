@@ -200,12 +200,12 @@
     const gold = on => (on ? ' is-gold' : ''); // the runner numbers inside are gold
 
     // The likeliest three, each with its own chance of finishing in the first three: every banker is among them. They hit
-    // when at least two of them do (top3)
+    // when all three of them do (top3)
     function firstThree({ runners, bankers, top3 }) {
         const isBanker = x => bankers.some(b => b.number === x.number);
         return bet('First 3', bankers.length ? `Banker${bankers.length > 1 ? 's' : ''}` : '', `
             <ul class="tk-lines">${runners.slice(0, 3).map(x => `<li class="${gold(isBanker(x))}">${nums([x.number])}<span class="tk-pct">${pct(x.first3)}</span></li>`).join('')}</ul>
-            <p class="tk-sum"><b>${pct(top3)}</b> for 2 or more${bankers.length && runners.length < 8 ? '<br>A place bet pays only the first two' : ''}</p>`);
+            <p class="tk-sum"><b>${pct(top3)}</b> for all 3${bankers.length && runners.length < 8 ? '<br>A place bet pays only the first two' : ''}</p>`);
     }
 
     function quinella(q) {

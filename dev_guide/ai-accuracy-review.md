@@ -3,7 +3,7 @@
 **Question.** Can AI improve the accuracy? If so, which kind (the chat model, a decision model or another), and how should the AI be
 redesigned?
 
-*Top 3* here means all three right, in any order. The ticket rule "2 of the top 3 is a hit" is for the Tickets page only and is not used
+*Top 3* here means all three right, in any order. The ticket rule of that day, "2 of the top 3 is a hit", is for the Tickets page only and is not used
 here. Nothing in the app was changed for this review.
 
 **Since (28 Dec):** the AI race analysis was removed from the app with its saved analyses, as this review showed that it added no hits

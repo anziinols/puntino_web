@@ -292,19 +292,21 @@ pairs 69.4% (67.2%), trifectas of up to 6, 12 and 24 bets 34.3%, 50.7% and 68.5%
 
 ## 11. The first 3 as one hit (2026-12-28)
 
-The first 3 are the three likeliest runners of a race. They are a **hit when at least 2 of them finish in the first three, in any
-order**. Dead heats count, and a race that lost a runner after saving is not counted.
+The first 3 are the three likeliest runners of a race. They are a **hit when all 3 of them finish in the first three, in any
+order** (until later on 28 December: at least 2 of them). Dead heats count, and a race that lost a runner after saving is not counted.
 
 - **Which races count:** under *Strong or banker* those with a banker, once each; under *All races* every race.
-- **Chance given:** from the ticket formula (section 4), adding up every order with two or three of them in the first three
-  (`ExoticChances`, `top3`). It is printed under the first 3 ("89% for 2 or more").
+- **Chance given:** from the ticket formula (section 4), adding up the six orders with these three as first, second and third
+  (`ExoticChances`, `top3`). It is printed under the first 3 ("24% for all 3").
 
 | | Hits | Said |
 |---|---|---|
-| Past races with a banker | 1,940 of 2,281 = 85.1% | 84.9% |
-| All past races | 7,130 of 10,483 = 68.0% | 70.3% |
-| Saved races with a banker (to 28 December) | 33 of 39 = 85% | 85% |
-| All saved races | 120 of 177 = 68% | 69% |
+| Past races with a banker | 583 of 2,281 = 25.6% | 24.9% |
+| All past races | 1,577 of 10,483 = 15.0% | 15.3% |
+| Saved races with a banker (to 28 December) | 10 of 58 = 17% | 26% |
+| All saved races | 27 of 228 = 12% | 16% |
+
+With at least 2 of the 3, the past races had 1,940 of 2,281 = 85.1% (said 84.9%) and 7,130 of 10,483 = 68.0% (said 70.3%).
 
 Past races: 11 to 28 December 2026, five or more runners, final odds.
 

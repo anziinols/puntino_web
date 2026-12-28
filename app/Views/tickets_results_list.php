@@ -22,7 +22,7 @@ $bets   = ['Quinella' => $filters['quinella'], 'Trifecta' => $filters['trifecta'
     <h2 class="an-h">Race by race <span class="rc-count"><?= number_format($total) ?> race<?= $total === 1 ? '' : 's' ?></span></h2>
     <p class="an-sub"><span class="tk-mark is-hit" aria-hidden="true">✓</span> hit, <span class="tk-mark is-miss" aria-hidden="true">✕</span> missed.
         A green number <b class="tk-num is-placed">4</b> finished where the bet needed it, a faded one did not.
-        For a trifecta, all three places must be ticked; for the first 3, two of the three.</p>
+        For a trifecta all three places must be ticked, and for the first 3 all three runners.</p>
     <div class="tk-list">
         <?php foreach ($rows as $r): ?>
             <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $filters['bar']]) ?>

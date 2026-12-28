@@ -6,7 +6,7 @@ namespace App\Libraries;
  * How the saved tickets and top 3s of the Tickets page did (RaceTicketModel), for the Results tab and the analysis page. Pure: no database.
  *
  * A ticket hits when the winning quinella or trifecta is on it, dead heats included. A top 3 (the
- * three likeliest runners of a race) hits when at least two of them finish in the first three, in any order. Hits are set against the chances given when they were saved, so a run of easy races does
+ * three likeliest runners of a race) hits when all three of them finish in the first three, in any order. Hits are set against the chances given when they were saved, so a run of easy races does
  * not look like an improvement. What a ticket paid back counts only where the tote dividends are known. Not counted: races
  * that were abandoned or have no result, and races that lost a runner after their tickets were saved (bets on it are
  * refunded, and the chances no longer hold).
@@ -32,7 +32,7 @@ final class TicketStats
     ];
 
     /** The top 3 in the same past races, where it had a banker and in all: hits, races. */
-    public const TOP3_PAST = ['banker' => [1940, 2281], 'all' => [7130, 10483]];
+    public const TOP3_PAST = ['banker' => [583, 2281], 'all' => [1577, 10483]];
 
     /** Races needed before hits are judged against the chances given: with fewer, luck decides. */
     public const MIN_RACES = 30;
@@ -161,7 +161,7 @@ final class TicketStats
             'strong' => $saved['bankers'] !== [],
             'chance' => $race['top3'],
             'bets'   => 0,
-            'hit'    => count(array_filter(array_slice($race['runners'], 0, 3), static fn ($x) => ($result['places'][$x['number']] ?? 99) <= 3)) >= 2,
+            'hit'    => count(array_filter(array_slice($race['runners'], 0, 3), static fn ($x) => ($result['places'][$x['number']] ?? 99) <= 3)) === 3,
             'back'   => null,
         ]];
     }

@@ -124,13 +124,14 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame([null], array_values(array_unique(array_column(TicketStats::runners(self::row([], ['status' => null, 'result' => null])), 'hit'))));
     }
 
-    public function testTheTop3HitsWhenAtLeastTwoOfTheThreeLikeliestAreInTheFirstThree(): void
+    public function testTheTop3HitsOnlyWhenAllOfTheThreeLikeliestAreInTheFirstThree(): void
     {
         $hit = static fn (array $places, array $more = []) => TicketStats::score(self::row($places, $more), 60)['top3']['hit'] ?? null; // the likeliest are 4, 7 and 2
 
         $this->assertTrue($hit([4 => 1, 7 => 2, 2 => 3]));
-        $this->assertTrue($hit([2 => 1, 1 => 2, 4 => 3, 7 => 4]));  // two, in any order
-        $this->assertTrue($hit([1 => 1, 5 => 2, 2 => 3, 7 => 3])); // a dead heat for third
+        $this->assertTrue($hit([2 => 1, 7 => 2, 4 => 3]));          // in any order
+        $this->assertTrue($hit([7 => 1, 1 => 2, 2 => 3, 4 => 3]));  // a dead heat for third
+        $this->assertFalse($hit([2 => 1, 1 => 2, 4 => 3, 7 => 4])); // two are not enough
         $this->assertFalse($hit([4 => 1, 1 => 2, 5 => 3, 7 => 4, 2 => 5]));
         $this->assertFalse($hit([1 => 1, 5 => 2, 8 => 3]));
         $this->assertNull($hit([], ['status' => null, 'result' => null]));
@@ -237,7 +238,7 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame([['27 Dec 2026', '1/2', '1/2'], ['26 Dec 2026', '1/1', '1/1']], $short('period'));
         $this->assertSame([['Thoroughbred', '0/1', '0/1'], ['Greyhound', '2/2', '2/2']], $short('type'));
         $this->assertSame([['7 to 8', '2/2', '2/2'], ['12 or more', '0/1', '0/1']], $short('size'));
-        $this->assertSame([['50 to 60%', '-/-', '2/3'], ['60 to 70%', '2/3', '-/-']], array_slice($short('chance'), 0, 2)); // each bet by its own chance
+        $this->assertSame([['50 to 60%', '-/-', '2/3'], ['60 to 70%', '2/3', '-/-']], array_slice($short('chance'), -2)); // each bet by its own chance; the top 3s, with less, come before them
 
         // The earlier half has the one race more
         $this->assertSame([[2, 1], [1, 1]], array_map(static fn ($h) => [$h['races'], $h['hits']], $stats['halves']['quinella']));

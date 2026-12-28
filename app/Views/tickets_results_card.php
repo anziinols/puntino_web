@@ -65,7 +65,7 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
                             <?php if ($x['hit'] !== null): ?><span class="tk-place"><?= $x['place'] === null ? 'Unplaced' : $ordinal($x['place']) ?></span><?php endif; ?></li>
                     <?php endforeach; ?>
                 </ul>
-                <p class="tk-sum"><b><?= $pct(TicketStats::race($r)['top3']) ?></b> for 2 or more<?php if ($strong && ! $bankers): ?><br>No banker, so not counted<?php endif; ?></p>
+                <p class="tk-sum"><b><?= $pct(TicketStats::race($r)['top3']) ?></b> for all 3<?php if ($strong && ! $bankers): ?><br>No banker, so not counted<?php endif; ?></p>
             </section>
 
             <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; $isStrong = TicketStats::strong($saved, $key, $bar); ?>

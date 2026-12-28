@@ -157,7 +157,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
         $this->assertStringContainsString('Too rare <small class="muted-cell">4 of 6</small>', $html);
         $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
-        $this->assertStringContainsString('85% <small class="muted-cell">1,940 of 2,281</small>', $html);
+        $this->assertStringContainsString('26% <small class="muted-cell">583 of 2,281</small>', $html);
     }
 
     public function testWithoutItsTableThePagesWorkAndSayThatNothingIsSaved(): void
@@ -207,7 +207,7 @@ final class TicketsTest extends CIUnitTestCase
             'dividends' => '{"quinella":{"1-3":2.5},"trifecta":{"3-1-6":80}}'])->update();
         $analysis = $this->page('analysis');
         $this->assertStringContainsString('How the tickets and the first 3 did', $analysis);
-        $this->assertMatchesRegularExpression('~First 3 hit rate</span>\s*<span class="an-tile-value">100%</span>\s*<span class="an-tile-note">1 of 1 race · said 97%~', $analysis); // 1 and 3 placed, 4 did not
+        $this->assertMatchesRegularExpression('~First 3 hit rate</span>\s*<span class="an-tile-value">0%</span>\s*<span class="an-tile-note">0 of 1 race · said 42%~', $analysis); // 1 and 3 placed, 4 did not
         $this->assertStringNotContainsString('<article', $analysis); // the races are under the Results tab only
 
         $html = $this->saved();
@@ -220,7 +220,7 @@ final class TicketsTest extends CIUnitTestCase
 
         // A bet that was not strong is shown and marked, but the strong view does not count it
         $this->assertStringNotContainsString('Not strong, so not counted', $html);
-        $this->assertStringContainsString('2 of 2 hit', $this->saved(['trifecta' => 't6'])); // the trifecta of up to 6 bets had 51%
+        $this->assertStringContainsString('1 of 2 hit', $this->saved(['trifecta' => 't6'])); // the trifecta of up to 6 bets had 51%
         $this->assertSame(1, substr_count($this->saved(['trifecta' => 't6']), 'Not strong, so not counted'));
         $this->assertSame(2, substr_count($this->saved(['trifecta' => 't6', 'bar' => '80']), 'Not strong, so not counted'));
         $this->assertStringNotContainsString('Not strong, so not counted', $this->saved(['trifecta' => 't6', 'races' => 'all']));

@@ -33,7 +33,7 @@ $cell = static fn (?array $t) => $t === null ? '<span class="muted-cell">—</sp
 
 // Each ticket and the first 3: name, and in the past test the hits, the races and what $1 paid back
 $list = array_map(static fn ($t) => [$t['name'], ...$t['past'][$strong ? $filters['bar'] : 'all']], TicketStats::TICKETS)
-    + ['top3' => ['First 3: at least 2 of the 3', ...TicketStats::TOP3_PAST[$strong ? 'banker' : 'all'], null]];
+    + ['top3' => ['First 3: all 3 of them', ...TicketStats::TOP3_PAST[$strong ? 'banker' : 'all'], null]];
 
 $verdicts = [
     'few'    => ['rc-b-closed', 'Too few yet'],
@@ -65,7 +65,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
     </div>
 
     <p class="an-rule">The <a class="link" href="<?= site_url('dashboard') ?>">dashboard</a> saves each race's tickets and bankers from the odds of its last two minutes, and they are never changed after the race.
-        A ticket is a <strong>hit</strong> when the winning quinella or trifecta was on it. The <strong>first 3</strong>, our three likeliest runners, are a hit when at least 2 of them finished in the first three, in any order.
+        A ticket is a <strong>hit</strong> when the winning quinella or trifecta was on it. The <strong>first 3</strong>, our three likeliest runners, are a hit when all 3 of them finished in the first three, in any order.
         A ticket was <strong>strong</strong> when its own chance reached the bar chosen below; the best pair goes by its three pairs together. Under “Strong or banker” the first 3 count in races with a banker.
         <strong>Said</strong> = how often they should hit by the chances they were given. Compare the two: a week of easy races has more hits without the tickets being any better.</p>
 
