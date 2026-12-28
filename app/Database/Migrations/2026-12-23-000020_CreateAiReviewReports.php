@@ -2,7 +2,7 @@
 
 namespace App\Database\Migrations;
 
-use App\Models\AiReviewReportModel;
+use App\Models\RaceAnalysisModel;
 use CodeIgniter\Database\Migration;
 
 /**
@@ -34,7 +34,7 @@ class CreateAiReviewReports extends Migration
         if (is_array($report) && isset($report['stats'])) {
             $at = $report['checked']['at'] ?? $report['range']['to'] ?? $old['created_at'];
             $this->db->table('ai_review_reports')->insert([
-                'id'           => AiReviewReportModel::newUlid(),
+                'id'           => RaceAnalysisModel::newUlid(),
                 'report'       => json_encode(array_intersect_key($report, array_flip(['range', 'stats', 'analysis_assessment', 'market_assessment', 'improvements'])),
                     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 'review_count' => $report['checked']['reviews'] ?? $old['review_count'],
