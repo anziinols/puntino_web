@@ -3,6 +3,7 @@
  * The race list comes from racing/feed, each race's tickets from tickets/race (app/Controllers/Tickets.php), which works
  * them out from the odds of that moment and saves them when the odds are from the last two minutes. Races are read again as
  * their start nears, on their own. A minimised window or background tab reads only what is still to be saved.
+ * The notifications have their own script (ticket_alerts.js).
  */
 (() => {
     const root = document.getElementById('tickets');
@@ -315,11 +316,13 @@
     // --- Events ---
     typeBoxes.forEach(b => b.addEventListener('change', () => { saveChoices(); render(); check(); }));
     [betsInput, barInput].forEach(input => input.addEventListener('change', () => { saveChoices(); races.forEach(paint); render(); })); // both decide what is strong
-    viewTabs.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
-        view = b.dataset.view;
-        viewTabs.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+    function show(name) {
+        view = name;
+        viewTabs.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.view === name)));
         render();
-    }));
+    }
+    viewTabs.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
+    if (new URLSearchParams(location.search).get('view') === 'bankers') show('bankers'); // from a notification about a banker
     document.addEventListener('visibilitychange', tick);
 
     // Browsers slow the timers of a minimised window down to one a minute, too few for the last two minutes of a race. Those of a worker go on

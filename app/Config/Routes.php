@@ -20,6 +20,9 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('tickets/race', 'Tickets::race');
     $routes->get('tickets/results', 'Tickets::results');
     $routes->post('tickets/settle', 'Tickets::settle');
+    $routes->post('tickets/alerts', 'TicketAlerts::save');
+    $routes->post('tickets/alerts/test', 'TicketAlerts::test');
+    $routes->post('tickets/alerts/delete', 'TicketAlerts::delete');
     $routes->post('chat', 'Chat::ask');
     $routes->get('profile', 'Profile::index');
     $routes->put('profile', 'Profile::update');

@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Libraries;
+
+use App\Models\PushSubscriptionModel;
+use App\Models\TicketAlertModel;
+use Throwable;
+
+/**
+ * Notifications of Racing → Tickets: tells every device that asked for them about a banker, a strong quinella or a strong
+ * trifecta, by the bar, trifecta size and race types chosen on that device. Only on the odds of the last two minutes, when
+ * the Tickets page calls a race Ready. Each device is told each of the three once per race.
+ *
+ * Called when an open Tickets page reads a race's late odds.
+ */
+class TicketNotifier
+{
+    /** Most races start a little late: a message is still worth delivering this long after the listed start. */
+    private const USEFUL_AFTER = 3 * MINUTE;
+
+    public function __construct(
+        private ?WebPush $push = null,
+        private ?PushSubscriptionModel $devices = null,
+        private ?TicketAlertModel $alerts = null,
+    ) {
+        $this->push    ??= new WebPush();
+        $this->devices ??= new PushSubscriptionModel();
+        $this->alerts  ??= new TicketAlertModel();
+    }
+
+    /**
+     * Never throws: a ticket that was saved stays saved, whatever happens to its notification.
+     *
+     * @param array $race    RacingFeeds::ladbrokesRace()['race'], with late odds (TicketService::isLate())
+     * @param array $tickets ExoticChances::forRace() of $race
+     *
+     * @return int messages sent
+     */
+    public function race(string $raceId, array $race, array $tickets): int
+    {
+        $sent = 0;
+
+        try {
+            if (! $this->devices->ready()) {
+                return 0;
+            }
+            $saved = TicketService::slim($tickets);
+            $start = (int) strtotime((string) $race['start']);
+
+            foreach ($this->devices->forType((string) $race['discipline']) as $device) {
+                $found = self::found($saved, (int) $device['bar'], (int) $device['bets']);
+                $new   = $this->alerts->claim($device['id'], $raceId, array_keys($found));
+                if ($new === []) {
+                    continue;
+                }
+                $result = $this->push->send($device, self::message($raceId, $race, $start, $found), $start + self::USEFUL_AFTER - time(), $raceId);
+                $sent += $result === 'sent' ? 1 : 0;
+                if ($result === 'failed') {
+                    $this->alerts->release($device['id'], $raceId, $new);
+                }
+                $this->forgetIfGone($device, $result);
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'Tickets: notifications of race {race}: {msg}', ['race' => $raceId, 'msg' => $e->getMessage()]);
+        }
+
+        return $sent;
+    }
+
+    /** A message to see that notifications arrive on this device. @return string as WebPush::send() */
+    public function test(array $device): string
+    {
+        $result = $this->push->send($device, [
+            'tag'   => 'test',
+            'title' => 'Notifications work',
+            'body'  => 'You will be told here about bankers, strong quinellas and strong trifectas.',
+            'url'   => 'tickets',
+        ], MINUTE, 'test');
+        $this->forgetIfGone($device, $result);
+
+        return $result;
+    }
+
+    /**
+     * What there is to tell, by kind, in words.
+     *
+     * @param array $saved TicketService::slim()
+     *
+     * @return array<string, string> banker, quinella and trifecta
+     */
+    private static function found(array $saved, int $bar, int $bets): array
+    {
+        $pct   = static fn (float $chance): string => floor(100 * $chance + 1e-9) . '%'; // rounded down, as on the page
+        $found = [];
+
+        if ($saved['bankers'] !== []) {
+            $found['banker'] = (count($saved['bankers']) > 1 ? 'Bankers ' : 'Banker ')
+                . implode(', ', array_map(static fn ($b) => "{$b['number']} ({$pct($b['chance'])})", $saved['bankers']));
+        }
+        if (TicketStats::strong($saved, 'q3', $bar)) {
+            $found['quinella'] = 'Strong quinella ' . $pct(array_sum(array_column($saved['quinella'], 'chance'))) . ': '
+                . implode(', ', array_map(static fn ($p) => implode('-', $p['runners']), $saved['quinella']));
+        }
+        if (TicketStats::strong($saved, "t{$bets}", $bar)) {
+            ['places' => $places, 'chance' => $chance] = $saved['trifecta'][$bets];
+            $boxed             = count($places[0]) === count($places[2]); // the same runners in every place
+            $found['trifecta'] = 'Strong trifecta ' . $pct($chance) . ': ' . ($boxed ? 'box ' : '')
+                . implode(' / ', array_map(static fn ($place) => implode('-', $place), $boxed ? [$places[0]] : $places));
+        }
+
+        return $found;
+    }
+
+    private static function message(string $raceId, array $race, int $start, array $found): array
+    {
+        preg_match('/^R\d+/', (string) $race['title'], $number);
+
+        return [
+            'tag'   => $raceId, // a later message about the same race replaces this one
+            'title' => trim($race['meeting'] . ' ' . ($number[0] ?? '')) . ' · ' . TicketStats::DISCIPLINES[$race['discipline']],
+            'start' => 1000 * $start, // shown in the device's own time zone
+            'body'  => implode("\n", $found),
+            'url'   => 'tickets' . (array_keys($found) === ['banker'] ? '?view=bankers' : ''),
+        ];
+    }
+
+    private function forgetIfGone(array $device, string $result): void
+    {
+        if ($result === 'gone') {
+            $this->devices->delete($device['id']);
+        }
+    }
+}

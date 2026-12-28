@@ -4,8 +4,11 @@ namespace App\Controllers;
 
 use App\Libraries\ExoticChances;
 use App\Libraries\RacingFeeds;
+use App\Libraries\TicketNotifier;
 use App\Libraries\TicketService;
 use App\Libraries\TicketStats;
+use App\Libraries\WebPush;
+use App\Models\PushSubscriptionModel;
 use App\Models\RaceTicketModel;
 use RuntimeException;
 use Throwable;
@@ -13,7 +16,8 @@ use Throwable;
 /**
  * Racing → Tickets: how likely a quinella and a trifecta are in each coming race, worked out from the current odds
  * (ExoticChances), and the tickets most likely to hit. Each race's tickets are saved from its last odds (TicketService) and
- * counted once it has run (TicketStats). They call no AI.
+ * counted once it has run (TicketStats). They call no AI. Devices that asked for it are told about bankers and strong
+ * tickets (TicketNotifier; TicketAlerts turns that on and off).
  * GET tickets             the page; its script lists the races (racing/feed) and asks for the tickets of each
  * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date,
  *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page)
@@ -27,7 +31,10 @@ class Tickets extends BaseController
 
     public function index()
     {
-        return view('tickets_race_index', ['saving' => (new RaceTicketModel())->ready()]);
+        return view('tickets_race_index', [
+            'saving'  => (new RaceTicketModel())->ready(),
+            'pushKey' => $this->pushKey(),
+        ]);
     }
 
     public function race()
@@ -44,6 +51,9 @@ class Tickets extends BaseController
         $race    = $feed['race'];
         $tickets = ExoticChances::forRace($race);
         $late    = $tickets !== null && TicketService::isLate($race, $feed['as_of']);
+        if ($late) {
+            (new TicketNotifier())->race($id, $race, $tickets);
+        }
 
         return $this->reply(200, [
             'status'  => $race['status'],
@@ -90,6 +100,18 @@ class Tickets extends BaseController
         cache()->deleteMatching('racing_feed_*');
 
         return $this->reply(200, (new TicketService())->settle() + ['csrf_token' => csrf_hash()]);
+    }
+
+    /** What a browser needs to ask for notifications; null = the server cannot send any, '' = its tables do not exist yet. */
+    private function pushKey(): ?string
+    {
+        try {
+            return (new PushSubscriptionModel())->ready() ? (new WebPush())->publicKey() : '';
+        } catch (Throwable $e) {
+            log_message('error', 'Tickets: no notifications: {msg}', ['msg' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     /** False when the ticket could not be saved: the page still shows it. */

@@ -64,12 +64,7 @@ class TicketService
     {
         $start = strtotime((string) $race['start']);
         $time  = static fn (int $t): string => date('Y-m-d H:i:s', $t);
-        $slim  = static fn (array $t): array => ['chance' => round($t['chance'], 5)] + $t;
-        $saved = [
-            'quinella' => array_map($slim, $tickets['quinella']['pairs']),
-            'trifecta' => array_map($slim, $tickets['trifecta']['tickets']),
-            'bankers'  => array_map($slim, $tickets['bankers']),
-        ];
+        $saved = self::slim($tickets);
 
         $this->tickets->keep([
             'race_id'         => $raceId,
@@ -87,6 +82,22 @@ class TicketService
             'tickets'         => json_encode($saved),
             'check_at'        => $time($start + self::FIRST_LOOK),
         ]);
+    }
+
+    /**
+     * The bets and bankers of a race as they are saved, and as TicketStats reads them.
+     *
+     * @param array $tickets ExoticChances::forRace()
+     */
+    public static function slim(array $tickets): array
+    {
+        $slim = static fn (array $t): array => ['chance' => round($t['chance'], 5)] + $t;
+
+        return [
+            'quinella' => array_map($slim, $tickets['quinella']['pairs']),
+            'trifecta' => array_map($slim, $tickets['trifecta']['tickets']),
+            'bankers'  => array_map($slim, $tickets['bankers']),
+        ];
     }
 
     /**

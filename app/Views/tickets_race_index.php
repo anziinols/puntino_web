@@ -3,7 +3,12 @@
 use App\Libraries\ExoticChances;
 use App\Libraries\TicketStats;
 
-/** The races and their tickets are loaded by public/js/tickets.js. @var bool $saving false until the race_tickets table exists */
+/**
+ * The races and their tickets are loaded by public/js/tickets.js.
+ *
+ * @var bool    $saving  false until the race_tickets table exists
+ * @var ?string $pushKey the server's key for notifications; '' = their tables do not exist yet, null = it cannot send any
+ */
 
 // Hits in past races; no rate for a ticket that hardly ever gets that far
 $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : round(100 * $p[0] / $p[1]) . '%') . ' <small class="muted-cell">' . number_format($p[0]) . ' of ' . number_format($p[1]) . '</small>';
@@ -38,6 +43,19 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
             Once a race has run, its hits are counted under <a class="link" href="<?= site_url('tickets/results') ?>" data-results="<?= esc(site_url('tickets/results'), 'attr') ?>">Results of saved tickets</a>.</p>
     <?php else: ?>
         <div class="flash flash-error" role="alert">Tickets are not saved yet: an administrator has to run the new database migration first (System → Migrations).</div>
+    <?php endif; ?>
+
+    <?php if ($pushKey === ''): ?>
+        <div class="flash flash-error" role="alert">Notifications are not available yet: an administrator has to run the new database migration first (System → Migrations).</div>
+    <?php elseif ($pushKey !== null): ?>
+        <div id="tkAlerts" class="tk-alerts" data-url="<?= esc(site_url('tickets/alerts'), 'attr') ?>" data-key="<?= esc($pushKey, 'attr') ?>">
+            <div>
+                <strong>Notifications on this device</strong>
+                <p data-alerts-text role="status">Checking…</p>
+            </div>
+            <button type="button" class="btn-ghost" data-alerts-test hidden>Send a test</button>
+            <button type="button" class="btn-gold btn-inline" data-alerts-toggle hidden>Turn on</button>
+        </div>
     <?php endif; ?>
 
     <div class="rc-controls db-controls">
@@ -100,4 +118,5 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 </section>
 
 <script src="<?= asset_url('public/js/tickets.js') ?>"></script>
+<script src="<?= asset_url('public/js/ticket_alerts.js') ?>"></script>
 <?= $this->endSection() ?>
