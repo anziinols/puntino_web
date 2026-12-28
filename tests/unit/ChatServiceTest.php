@@ -52,7 +52,6 @@ final class ChatServiceTest extends CIUnitTestCase
             'outcome'  => json_encode(['status' => 'resulted', 'distance' => 1200, 'runners' => [
                 ['n' => '3', 'pos' => 5], ['n' => '1', 'pos' => 1], ['n' => '4', 'scr' => true], ['n' => '2', 'pos' => 2],
             ]]),
-            'review'   => json_encode(['summary' => 'fine']),
         ];
 
         $context = ChatService::raceContext($row);
@@ -62,14 +61,13 @@ final class ChatServiceTest extends CIUnitTestCase
         $this->assertSame(['picks'], array_keys($context['analysis']));
         $this->assertSame('hit', $context['score']['verdict']);
         $this->assertSame(['1', '2', '3', '4'], array_column($context['result']['runners'], 'n'));
-        $this->assertStringNotContainsString('fine', json_encode($context)); // reviews are kept in the database, but no longer used
     }
 
     public function testRaceContextOfARaceNotRunYetHasNoScore(): void
     {
         $context = ChatService::raceContext([
             'race_date' => '2026-12-17', 'meeting' => '', 'race_title' => 'R1', 'discipline' => 'G', 'settled_at' => null,
-            'analysis' => json_encode(['picks' => []]), 'pre_race' => null, 'outcome' => null, 'review' => null,
+            'analysis' => json_encode(['picks' => []]), 'pre_race' => null, 'outcome' => null,
         ]);
 
         $this->assertSame('2026-12-17 · R1', $context['race']['name']);

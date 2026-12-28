@@ -302,4 +302,5 @@ order**. Dead heats count, and a race that lost a runner after saving is not cou
 Past races: 11 to 28 December 2026, five or more runners, final odds.
 
 **Removed from the app the same day:** Guidelines, Winner profiles, Checklist, post-race reviews, notes from past races and the review
-trigger. They had added no hits (`ai-accuracy-review.md`). Their tables and saved data are still in the database.
+trigger. They had added no hits (`ai-accuracy-review.md`). Their five tables, and their columns in
+`race_analyses`, were dropped later that day (migrations `2026-12-28-000027` and `000028`).

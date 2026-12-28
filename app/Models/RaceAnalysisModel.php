@@ -20,8 +20,7 @@ class RaceAnalysisModel extends Model
     protected $primaryKey    = 'id';
     protected $returnType    = 'array';
     protected $allowedFields = ['id', 'user_id', 'source', 'race_id', 'race_date', 'race_title', 'discipline', 'meeting', 'model',
-        'guideline_id', 'case_ids', 'analysis', 'tokens', 'cost', 'generated_at', 'pre_race', 'minutes_to_jump', 'outcome', 'settled_at', 'checked_at',
-        'review', 'review_model', 'review_tokens', 'review_cost', 'reviewed_at', 'review_attempts'];
+        'analysis', 'tokens', 'cost', 'generated_at', 'pre_race', 'minutes_to_jump', 'outcome', 'settled_at', 'checked_at'];
     protected $useTimestamps = true;
 
     /** How long to wait before asking the feed again about a race that had no result yet. */
@@ -359,16 +358,6 @@ class RaceAnalysisModel extends Model
             // the odds and chances the analysis was made on (absent from analyses cached before it existed)
             'pre_race'        => isset($result['preRace']) ? json_encode($result['preRace'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
             'minutes_to_jump' => $result['preRace']['minutes_to_jump'] ?? null,
-            // of features removed in December 2026 (guidelines, past-race notes, reviews): what an older analysis has here is
-            // not of the one that replaces it
-            'guideline_id'  => null,
-            'case_ids'      => null,
-            'review'        => null,
-            'review_model'  => null,
-            'review_tokens' => 0,
-            'review_cost'   => null,
-            'reviewed_at'   => null,
-            'review_attempts' => 0,
         ];
 
         // known before the race, so unsettled analyses can be grouped too (settling fills them otherwise)
