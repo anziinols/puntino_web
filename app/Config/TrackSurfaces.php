@@ -6,7 +6,7 @@ use CodeIgniter\Config\BaseConfig;
 
 /**
  * Racing surfaces of thoroughbred venues, because the Ladbrokes feed does not give a race's surface
- * (RacingFeeds::surface()). Shown on the form guide as "Surface: …" and sent to the race analysis.
+ * (RacingFeeds::surface()). Shown on the form guide as "Surface: …" and sent to the AI chat.
  *
  * Surfaces: turf, dirt, synthetic (Polytrack, Tapeta and other all-weather tracks).
  * A venue with more than one surface lists them all; the race's own surface is then taken from its name

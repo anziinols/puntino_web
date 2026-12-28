@@ -479,10 +479,7 @@ $bar = static function (?float $value, string $kind = 'hit') use ($pct) {
                         <?php foreach (HitRule::bets($r['exotics']) as $bet): ?><small class="badge an-b-hit"><?= esc($bet) ?></small> <?php endforeach; ?></td>
                     <td class="muted-cell an-c-date"><?= esc(date('j M', strtotime($r['date']))) ?></td>
                     <td class="an-race"><?= esc($r['meeting'] ? $r['meeting'] . ' · ' : '') ?><?= esc($r['race']) ?>
-                        <?php if ($r['noOdds']): ?><span class="badge rc-b-noodds" title="Analysed without odds: the tips are the AI's own estimate">No odds</span><?php endif; ?>
-                        <button type="button" class="an-ask" data-chat-race="<?= esc($r['id'], 'attr') ?>"
-                            data-chat-label="<?= esc($label, 'attr') ?>"
-                            title="Ask the chat about this race">Ask</button></td>
+                        <?php if ($r['noOdds']): ?><span class="badge rc-b-noodds" title="Analysed without odds: the tips are the AI's own estimate">No odds</span><?php endif; ?></td>
                     <td data-label="Type"><span class="rc-type rc-type-<?= esc($r['discipline']) ?>"><?= esc($disc($r['discipline'])) ?></span></td>
                     <td data-label="Winner">#<?= esc($r['winner']['number']) ?> <?= esc($r['winner']['name']) ?><?= $r['winner']['odds'] !== null ? ' <span class="muted-cell">' . $num($r['winner']['odds'], 2) . '</span>' : '' ?></td>
                     <td data-label="Named as"><?= $r['caughtBy'] ? esc(AnalysisStats::ROLES[$r['caughtBy']]) : '<span class="muted-cell">Not named</span>' ?></td>

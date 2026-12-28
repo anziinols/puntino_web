@@ -1897,48 +1897,6 @@ button.is-busy::before {
 .chat-form.is-busy .chat-send { opacity: .5; cursor: wait; }
 .chat-off { margin: 0; padding: 12px 14px; color: var(--text-muted); font-size: .85rem; border-top: 1px solid rgba(233, 185, 73, .2); }
 
-/* Tagging a race in the chat */
-.chat-tagbtn {
-    width: 40px; border-radius: 12px; cursor: pointer; font-weight: 700; font-size: 1.05rem;
-    border: 1px solid rgba(233, 185, 73, .4); background: transparent; color: var(--gold-light);
-}
-.chat-tagbtn:hover, .chat-tagbtn[aria-expanded="true"] { background: rgba(233, 185, 73, .12); }
-.chat-tagbtn.is-on { background: rgba(233, 185, 73, .2); }
-.chat-tag { padding: 8px 10px 0; border-top: 1px solid rgba(233, 185, 73, .2); background: rgba(0, 0, 0, .18); }
-.chat-tag[hidden] { display: none; }
-.chat-tag:not([hidden]) ~ .chat-form { border-top: 0; }
-.chat-chip {
-    display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
-    padding: 4px 6px 4px 10px; border-radius: 999px; font-size: .8rem;
-    background: rgba(233, 185, 73, .18); color: var(--gold-light);
-}
-.chat-chip > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 4px; border-radius: 50%; }
-.chat-chip button:hover { background: rgba(255, 255, 255, .12); }
-.chat-picker {
-    border-top: 1px solid rgba(233, 185, 73, .2); background: rgba(0, 0, 0, .3);
-    padding: 8px; display: flex; flex-direction: column; gap: 6px; max-height: 45%;
-}
-.chat-picker[hidden] { display: none; }
-.chat-picker input {
-    padding: 7px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .15);
-    background: rgba(0, 0, 0, .25); color: var(--text); font: inherit; font-size: .88rem;
-}
-.chat-picker ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
-.chat-picker li button {
-    display: block; width: 100%; text-align: left; cursor: pointer;
-    border: 0; border-radius: 8px; padding: 6px 8px; background: transparent; color: var(--text); font: inherit; font-size: .85rem;
-}
-.chat-picker li button:hover, .chat-picker li button:focus-visible { background: rgba(233, 185, 73, .14); outline: none; }
-.chat-picker li small { display: block; color: var(--text-muted); font-size: .75rem; }
-.chat-pick-note { padding: 6px 8px; color: var(--text-muted); font-size: .85rem; }
-.chat-msg-tag { display: block; font-size: .75rem; font-weight: 600; opacity: .75; margin-bottom: 2px; white-space: normal; }
-.an-ask {
-    margin-left: 6px; padding: 1px 8px; border-radius: 999px; cursor: pointer; font-size: .72rem; vertical-align: middle;
-    border: 1px solid rgba(233, 185, 73, .45); background: transparent; color: var(--gold-light);
-}
-.an-ask:hover { background: rgba(233, 185, 73, .14); }
-
 @media (max-width: 520px) {
     .chat-panel { right: 0; bottom: 0; width: 100vw; height: 100dvh; border-radius: 0; }
     .chat.is-open .chat-fab { display: none; }

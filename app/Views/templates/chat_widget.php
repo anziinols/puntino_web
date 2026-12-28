@@ -1,8 +1,7 @@
 <?php
 /**
  * The AI chat on every page (public/js/chat.js, Chat controller). Included by main_template for signed-in users.
- * It answers from racing data: the page shown (not on admin pages), the user's saved analyses and the
- * racing feed.
+ * It answers from racing data: the page shown (not on admin pages) and the racing feed.
  */
 $chatOff   = \App\Libraries\ChatService::unavailableReason();
 $adminPage = (bool) preg_match('#^admin(/|$)#', trim(uri_string(), '/'));
@@ -17,18 +16,16 @@ $adminPage = (bool) preg_match('#^admin(/|$)#', trim(uri_string(), '/'));
         <header class="chat-head">
             <div>
                 <strong>Racing assistant</strong>
-                <small><?= $adminPage ? 'Racing data only (this system page is not shared)' : 'Sees this page and your racing data' ?></small>
+                <small><?= $adminPage ? 'Racing data only (this system page is not shared)' : 'Sees this page and the racing feed' ?></small>
             </div>
             <button type="button" class="chat-icon" id="chatClear" title="New conversation" aria-label="New conversation">↺</button>
             <button type="button" class="chat-icon" id="chatClose" title="Close" aria-label="Close chat">✕</button>
         </header>
 
         <div class="chat-log" id="chatLog" aria-live="polite">
-            <div class="chat-msg chat-msg-bot">Hi! Ask me about this page, your saved analyses and results, or today's meetings and races. Try one of these:</div>
+            <div class="chat-msg chat-msg-bot">Hi! Ask me about this page, or today's meetings and races. Try one of these:</div>
             <div class="chat-suggest" id="chatSuggest">
                 <button type="button">Summarise what's on this page</button>
-                <button type="button">How have my tips done this week?</button>
-                <button type="button">Which of my recent picks missed, and why?</button>
                 <button type="button">What meetings are on today?</button>
             </div>
         </div>
@@ -36,18 +33,8 @@ $adminPage = (bool) preg_match('#^admin(/|$)#', trim(uri_string(), '/'));
         <?php if ($chatOff !== null): ?>
             <p class="chat-off"><?= esc($chatOff) ?></p>
         <?php else: ?>
-            <div class="chat-tag" id="chatTag" hidden>
-                <span class="chat-chip"><span aria-hidden="true">#</span> <span id="chatTagLabel"></span>
-                    <button type="button" id="chatTagRemove" aria-label="Remove the tagged race" title="Remove tag">✕</button></span>
-            </div>
-            <div class="chat-picker" id="chatPicker" data-races-url="<?= esc(site_url('chat/races'), 'attr') ?>" hidden>
-                <input type="search" id="chatPickerSearch" placeholder="Search races or meetings…" aria-label="Search your saved analyses" autocomplete="off">
-                <ul id="chatPickerList" role="listbox" aria-label="Saved analyses"></ul>
-            </div>
             <form class="chat-form" id="chatForm">
-                <button type="button" class="chat-tagbtn" id="chatTagBtn" aria-expanded="false" aria-controls="chatPicker"
-                        title="Tag a race with a saved analysis (optional)" aria-label="Tag a race">#</button>
-                <textarea id="chatInput" rows="1" maxlength="1000" placeholder="Ask about races, tips, results…" aria-label="Your question" required></textarea>
+                <textarea id="chatInput" rows="1" maxlength="1000" placeholder="Ask about races and results…" aria-label="Your question" required></textarea>
                 <button type="submit" class="chat-send" aria-label="Send">➤</button>
             </form>
         <?php endif; ?>

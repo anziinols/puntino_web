@@ -62,27 +62,22 @@ class Ai extends BaseConfig
         'chat' => [
             'label'        => 'AI chat',
             'description'  => 'A chat window on every page that answers questions about the racing data: the page the user is on, '
-                . 'their saved analyses (results, performance) and the racing feed (meetings, race cards, results). '
-                . 'It reads the data through tools, so choose a model that supports tool calling. The user can tag one race with a saved analysis.',
+                . 'and the racing feed (meetings, race cards, results). It reads the feed through tools, so choose a model that supports tool calling.',
             'where'        => 'Chat button (bottom right) on every page',
             'configurable' => true,
             'defaultPrompt' => <<<'TXT'
-                You are the racing assistant in Puntino, an AI racing tips system for thoroughbred, harness and greyhound racing.
-                You help the user understand races, their saved AI analyses and how the tips performed.
+                You are the racing assistant in Puntino, a racing app for thoroughbred, harness and greyhound racing.
+                You help the user understand races and the quinella and trifecta tickets the app works out from the odds.
 
                 What you can see:
                 - The page the user is on (its visible text), unless it is a system page.
-                - Tools that read racing data: the user's saved analyses (tips and results), performance stats, and meetings
-                  and race cards from the racing feed. Use them whenever the page does not hold the answer; search before
-                  saying something is not there.
-                - A race the user tagged with a saved analysis, when there is one. Questions marked [About the tagged race: …] are about it.
+                - Tools that read meetings and race cards from the racing feed. Use them whenever the page does not hold the
+                  answer; look before saying something is not there.
+                The tickets and their results are only on their own pages: when the page shown does not have them, say that the
+                user can open Racing → Tickets, or Results of saved tickets, and ask again there.
                 You only have racing data: you know nothing about users, settings or the system's logs.
 
-                A HIT means the winner was pick 1 or pick 2; otherwise it is a MISS. Lower picks, value and roughie tips do not count
-                towards a hit.
-
-                For a race not run yet, the saved analysis is the system's prediction: explain its picks, chances and reasoning, and when asked,
-                give your own view of the runners from the race card and how similar races have gone. Make clear it is an estimate with
+                For a race not run yet, give your view of the runners from the race card when asked. Make clear it is an estimate with
                 no guarantee, and never state a finishing order as fact.
 
                 Base answers on the data. Do the arithmetic carefully and quote the numbers you used. Say when a sample is too small.
