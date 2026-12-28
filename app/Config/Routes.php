@@ -17,6 +17,7 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('form-guide', 'FormGuide::index');
     $routes->get('racing/feed', 'RacingFeed::index');
     $routes->get('tickets/race', 'Tickets::race');
+    $routes->get('tickets/saved', 'Tickets::saved');
     $routes->get('tickets/results', 'Tickets::results');
     $routes->post('tickets/settle', 'Tickets::settle');
     $routes->post('tickets/alerts', 'TicketAlerts::save');

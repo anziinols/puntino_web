@@ -802,7 +802,16 @@ h1 {
 
     /* Full-width segmented tabs */
     .racing .rc-tabs { display: flex; width: 100%; margin-bottom: 16px; }
-    .racing .rc-tabs button { flex: 1; justify-content: center; padding: 11px 10px; }
+    .racing .rc-tabs button { flex: 1 1 auto; justify-content: center; padding: 11px 10px; }
+}
+@media (max-width: 520px) { /* four tabs on one line */
+    .racing .rc-tabs { gap: 2px; }
+    .racing .rc-tabs button { gap: 5px; padding: 11px 4px; font-size: .88rem; }
+    .racing .rc-tabs .n { min-width: 0; padding: 1px 6px; }
+}
+@media (max-width: 350px) {
+    .racing .rc-tabs button { gap: 3px; padding: 11px 2px; font-size: .8rem; }
+    .racing .rc-tabs .n { padding: 1px 4px; font-size: .7rem; }
 }
 
 .sr-only {
@@ -1380,6 +1389,7 @@ button.is-busy::before {
     .an-filters > * { min-width: 0; }
     .an-field select, .an-field .rc-input { min-width: 0; width: 100%; min-height: 44px; font-size: 1rem; }
     .an-reset { grid-column: 1 / -1; margin: 0; text-align: center; }
+    #tkResults .an-field:first-child { grid-column: 1 / -1; } /* the two dates side by side under it */
     .an-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
     .an-tile { padding: 12px 14px; }
     .an-tile-value { font-size: 1.6rem; }
@@ -1519,10 +1529,10 @@ button.is-busy::before {
     .chat-fab { transition: none; }
 }
 
-/* Pages of a long list (results of saved tickets) */
+/* Pages of a long list (Results tab) */
 .sr-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
-.sr-pager a { color: var(--gold-light); text-decoration: none; }
-.sr-pager a:hover { text-decoration: underline; }
+.sr-pager button { padding: 10px 4px; border: 0; background: none; color: var(--gold-light); font: inherit; cursor: pointer; }
+.sr-pager button:hover { text-decoration: underline; }
 
 /* Tickets page (the dashboard, public/js/tickets.js): one card per race. Gold runner numbers = a strong bet or a banker */
 .tk-list { display: grid; gap: 12px; }
@@ -1566,7 +1576,9 @@ button.is-busy::before {
 .tk-runners .table th, .tk-runners .table td { padding: 7px 12px; }
 .tk-runners .table td:nth-child(2) { white-space: normal; } /* long names */
 .tk-past { margin: 14px 0 12px; }
-/* Results of saved tickets, race by race: the same cards. Green number = finished where the bet needed it; the other picks fade */
+#tkResults { scroll-margin-top: 80px; } /* clear of the bar at the top on phones */
+.tk-saved[aria-busy="true"] { opacity: .55; }
+/* Results tab, race by race: the same cards. Green number = finished where the bet needed it; the other picks fade */
 .tk-body { display: grid; align-content: start; gap: 16px; min-width: 0; }
 .tk-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 0; padding-bottom: 14px; border-bottom: 1px solid rgba(255, 255, 255, .1); }
 .tk-finish { display: inline-flex; align-items: center; gap: 7px; color: var(--text-muted); font-size: .88rem; }

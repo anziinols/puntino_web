@@ -50,6 +50,15 @@ final class TicketsTest extends CIUnitTestCase
         return str_replace("\u{A0}", ' ', html_entity_decode($this->controller(Tickets::class)->execute($method)->response()->getBody(), ENT_QUOTES | ENT_HTML5));
     }
 
+    /** GET tickets/saved: the HTML of the Results tab, decoded as in page(). */
+    private function saved(array $query = []): string
+    {
+        $this->request->setGlobal('get', $query);
+        $html = json_decode((string) $this->controller(Tickets::class)->execute('saved')->getJSON(), true)['html'];
+
+        return str_replace("\u{A0}", ' ', html_entity_decode($html, ENT_QUOTES | ENT_HTML5));
+    }
+
     /** GET tickets/race, with the feed's reply already in the (mock) cache: the real feed is never asked. The odds are from two minutes before the start. */
     private function race(array $odds, array $scratched = [], string $id = self::RACE, int $start = 1798340520, array $choices = []): TestResponse
     {
@@ -137,8 +146,12 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('data-race-url="' . site_url('tickets/race') . '"', $html);
         $this->assertStringContainsString('data-settle-url="' . site_url('tickets/settle') . '"', $html);
         $this->assertStringContainsString('public/js/tickets.js', $html);
+        $this->assertStringContainsString('data-saved-url="' . site_url('tickets/saved') . '"', $html);
         $this->assertStringContainsString('href="' . site_url('dashboard') . '"', $html);
+        $this->assertStringContainsString('href="' . site_url('tickets/results') . '"', $html);
         $this->assertStringContainsString('Welcome back, Test', $html);
+        preg_match_all('~data-view="(\w+)"~', $html, $tabs);
+        $this->assertSame(['strong', 'bankers', 'all', 'results'], $tabs[1]);
         $this->assertStringContainsString('<option value="24" selected>', $html);
         $this->assertMatchesRegularExpression('~<select id="tkBar">\s*<option value="60" >60%</option>\s*<option value="70" selected>70%</option>\s*<option value="80" >80%</option>~', $html);
         $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
@@ -152,6 +165,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('data-settle-url=""', $html = $this->page('index'));
         $this->assertStringContainsString('Tickets are not saved yet', $html);
         $this->assertStringContainsString('Tickets are not saved yet', $this->page('results'));
+        $this->assertStringContainsString('No saved races here yet', $this->saved());
     }
 
     public function testATableWithoutTheBankersIsNotReadyEither(): void
@@ -175,24 +189,28 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame([null, 'kept'], [cache('racing_feed_old'), cache('something_else')]);
     }
 
-    public function testTheResultsPageCountsTheSavedTickets(): void
+    public function testTheResultsTabAndPageCountTheSavedTickets(): void
     {
         $this->makeTable();
         $this->assertStringContainsString('No saved tickets here yet', $this->page('results'));
+        $this->assertStringContainsString('No saved races here yet', $this->saved());
 
         $this->race([1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]); // strong for both bets, with 1 and 3 as bankers
-        $waiting = $this->page('results');
-        $this->assertStringContainsString('data-pending="' . (time() > 1798340520 + 600 ? 1 : 0) . '"', $waiting);
+        $this->assertStringContainsString('data-pending="' . (time() > 1798340520 + 600 ? 1 : 0) . '"', $waiting = $this->page('results'));
+        $this->assertStringNotContainsString('How the tickets and the first 3 did', $waiting);
+        $waiting = $this->saved();
         $this->assertStringContainsString('Waiting…', $waiting);
         $this->assertStringContainsString('<b class="tk-num">1</b><span class="tk-pct">90%</span>', $waiting);
         $this->assertDoesNotMatchRegularExpression('~<li[^>]*>.*?class="tk-mark|<article class="[^"]*is-|✓ Hit|✕ Miss~', $waiting); // nothing is marked yet
-        $this->assertStringNotContainsString('How the tickets and the first 3 did', $waiting);
 
         (new RaceTicketModel())->where('race_id', self::RACE)->set(['status' => 'resulted', 'check_at' => null, 'result' => '{"places":{"3":1,"1":2,"6":3},"scratched":[]}',
             'dividends' => '{"quinella":{"1-3":2.5},"trifecta":{"3-1-6":80}}'])->update();
-        $html = $this->page('results');
-        $this->assertStringContainsString('How the tickets and the first 3 did', $html);
-        $this->assertMatchesRegularExpression('~First 3 hit rate</span>\s*<span class="an-tile-value">100%</span>\s*<span class="an-tile-note">1 of 1 race · said 97%~', $html); // 1 and 3 placed, 4 did not
+        $totals = $this->page('results');
+        $this->assertStringContainsString('How the tickets and the first 3 did', $totals);
+        $this->assertMatchesRegularExpression('~First 3 hit rate</span>\s*<span class="an-tile-value">100%</span>\s*<span class="an-tile-note">1 of 1 race · said 97%~', $totals); // 1 and 3 placed, 4 did not
+        $this->assertStringNotContainsString('<article', $totals); // the races are under the Results tab only
+
+        $html = $this->saved();
         $this->assertMatchesRegularExpression('~<b class="tk-num is-placed">3</b><span class="tk-pct">8\d%</span><span class="tk-mark is-hit">.*?</span>\s*<span class="tk-place">1st</span>~', $html);
         $this->assertStringContainsString('R5 Cup', $html);
         $this->assertMatchesRegularExpression('~1st <b class="tk-num is-placed">3</b></span>\s*<span class="tk-finish">2nd <b class="tk-num is-placed">1</b></span>\s*<span class="tk-finish">3rd <b class="tk-num is-placed">6</b>~', $html);
@@ -202,16 +220,36 @@ final class TicketsTest extends CIUnitTestCase
 
         // A bet that was not strong is shown and marked, but the strong view does not count it
         $this->assertStringNotContainsString('Not strong, so not counted', $html);
-        $this->assertStringContainsString('2 of 2 hit', $this->page('results', ['trifecta' => 't6'])); // the trifecta of up to 6 bets had 51%
-        $this->assertSame(1, substr_count($this->page('results', ['trifecta' => 't6']), 'Not strong, so not counted'));
-        $this->assertSame(2, substr_count($this->page('results', ['trifecta' => 't6', 'bar' => '80']), 'Not strong, so not counted'));
-        $this->assertStringNotContainsString('Not strong, so not counted', $this->page('results', ['trifecta' => 't6', 'races' => 'all']));
+        $this->assertStringContainsString('2 of 2 hit', $this->saved(['trifecta' => 't6'])); // the trifecta of up to 6 bets had 51%
+        $this->assertSame(1, substr_count($this->saved(['trifecta' => 't6']), 'Not strong, so not counted'));
+        $this->assertSame(2, substr_count($this->saved(['trifecta' => 't6', 'bar' => '80']), 'Not strong, so not counted'));
+        $this->assertStringNotContainsString('Not strong, so not counted', $this->saved(['trifecta' => 't6', 'races' => 'all']));
         $this->assertStringContainsString('<option value="80" selected>80%</option>', $this->page('results', ['bar' => '80']));
         $this->assertStringContainsString('<option value="70" selected>70%</option>', $this->page('results', ['bar' => '55']));
 
         // Other tickets, and choices that do not exist
-        $this->assertStringContainsString('with 1 bet, paid $2.50', $this->page('results', ['quinella' => 'q1', 'trifecta' => 't6']));
-        $this->assertStringContainsString('with 3 bets, paid $2.50', $this->page('results', ['quinella' => 't6', 'trifecta' => '<b>', 'races' => ['x'], 'discipline' => 'Z', 'from' => 'x', 'page' => '-3']));
+        $this->assertStringContainsString('with 1 bet, paid $2.50', $this->saved(['quinella' => 'q1', 'trifecta' => 't6']));
+        $this->assertStringContainsString('with 3 bets, paid $2.50', $this->saved(['quinella' => 't6', 'trifecta' => '<b>', 'races' => ['x'], 'discipline' => 'Z', 'from' => 'x', 'page' => '-3']));
         $this->assertStringContainsString('No saved tickets here yet', $this->page('results', ['discipline' => 'T']));
+
+        // The Results tab can ask for some of the types: this race is a greyhound race
+        $this->assertStringContainsString('R5 Cup', $this->saved(['discipline' => 'TG']));
+        $this->assertStringContainsString('No saved races here yet', $this->saved(['discipline' => 'TH']));
+    }
+
+    public function testTheResultsTabHasPages(): void
+    {
+        $this->makeTable();
+        $this->race([1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]);
+        $row = (new RaceTicketModel())->first();
+        for ($i = 2; $i <= 27; $i++) {
+            (new RaceTicketModel())->insert(['race_id' => "race-{$i}", 'race_title' => "R{$i} Copy", 'race_start' => date('Y-m-d H:i:s', 1798340520 + 60 * $i)] + array_diff_key($row, ['id' => 0]));
+        }
+
+        $first = $this->saved();
+        $this->assertSame([25, true, true, false], [substr_count($first, '<article'), str_contains($first, 'R27 Copy'), str_contains($first, 'data-page="2"'), str_contains($first, 'Newer')]); // newest first
+        $this->assertStringContainsString('27 races', $first);
+        $last = $this->saved(['page' => '9']); // past the end: the last one
+        $this->assertSame([2, true, true, false], [substr_count($last, '<article'), str_contains($last, 'R5 Cup'), str_contains($last, 'data-page="1"'), str_contains($last, 'Older')]);
     }
 }

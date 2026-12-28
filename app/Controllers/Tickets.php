@@ -21,12 +21,14 @@ use Throwable;
  * GET dashboard           the page; its script lists the races (racing/feed) and asks for the tickets of each
  * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date,
  *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page)
- * GET tickets/results     how the saved tickets did (filters in the query string)
+ * GET tickets/saved       its Results tab: the saved races one by one, with their results (JSON with the cards as HTML; filters
+ *                         in the query string)
+ * GET tickets/results     how the saved tickets did, all together (filters in the query string)
  * POST tickets/settle     look for the results of saved tickets, a few at a time (JSON)
  */
 class Tickets extends BaseController
 {
-    /** Saved races listed on one page of the results. */
+    /** Saved races on one page of the Results tab. */
     private const PER_PAGE = 25;
 
     public function index()
@@ -69,25 +71,36 @@ class Tickets extends BaseController
         ]);
     }
 
+    public function saved()
+    {
+        session()->close(); // as in race()
+        $model   = new RaceTicketModel();
+        $filters = $this->filters();
+        $listed  = $this->listed($model->ready() ? $model->saved($filters) : [], $filters);
+        $pages   = max(1, (int) ceil(count($listed) / self::PER_PAGE));
+        $page    = min($pages, max(1, (int) $this->request->getGet('page')));
+
+        return $this->reply(200, ['page' => $page, 'html' => view('tickets_results_list', [
+            'filters' => $filters,
+            'total'   => count($listed),
+            'rows'    => array_slice($listed, ($page - 1) * self::PER_PAGE, self::PER_PAGE),
+            'page'    => $page,
+            'pages'   => $pages,
+        ])]);
+    }
+
     public function results()
     {
         $model   = new RaceTicketModel();
         $filters = $this->filters();
         $rows    = $model->ready() ? $model->saved($filters) : [];
-        $listed  = array_filter($rows, static fn ($r) => TicketStats::listed($r, $filters));
-        $pages   = max(1, (int) ceil(count($listed) / self::PER_PAGE));
-        $page    = min($pages, max(1, (int) $this->request->getGet('page')));
-        $shown   = array_slice($listed, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
 
         return view('tickets_results_index', [
             'filters' => $filters,
             'saving'  => $model->ready(),
             'pending' => $model->ready() ? $model->countDue() : 0,
             'stats'   => TicketStats::build($rows, $filters),
-            'total'   => count($listed),
-            'rows'    => $shown,
-            'page'    => $page,
-            'pages'   => $pages,
+            'total'   => count($this->listed($rows, $filters)),
         ]);
     }
 
@@ -131,7 +144,13 @@ class Tickets extends BaseController
         }
     }
 
-    /** The choices of the results page, checked; anything unknown becomes the default. */
+    /** The saved races these choices are about. */
+    private function listed(array $rows, array $filters): array
+    {
+        return array_filter($rows, static fn ($r) => TicketStats::listed($r, $filters));
+    }
+
+    /** The choices of the Results tab or the results page, checked; anything unknown becomes the default. */
     private function filters(): array
     {
         $val    = fn (string $k) => is_scalar($v = $this->request->getGet($k)) ? trim((string) $v) : '';
@@ -141,7 +160,7 @@ class Tickets extends BaseController
         return [
             'races'      => $val('races') === 'all' ? 'all' : 'strong',
             'bar'        => $this->bar(),
-            'discipline' => isset(TicketStats::DISCIPLINES[$val('discipline')]) ? $val('discipline') : '',
+            'discipline' => implode('', array_intersect(array_keys(TicketStats::DISCIPLINES), str_split($val('discipline')))), // the Results tab can ask for two: "TG"
             'quinella'   => $ticket('quinella', 'q3'),
             'trifecta'   => $ticket('trifecta', 't24'),
             'from'       => $date($val('from')),

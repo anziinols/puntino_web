@@ -4,7 +4,7 @@ use App\Libraries\ExoticChances;
 use App\Libraries\TicketStats;
 
 /**
- * The dashboard. The races and their tickets are loaded by public/js/tickets.js.
+ * The dashboard. The races and their tickets, and the saved races of the Results tab, are loaded by public/js/tickets.js.
  *
  * @var string  $name    the signed-in user
  * @var bool    $saving  false until the race_tickets table exists
@@ -23,6 +23,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 <section class="panel racing" id="tickets"
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
          data-race-url="<?= esc(site_url('tickets/race'), 'attr') ?>"
+         data-saved-url="<?= esc(site_url('tickets/saved'), 'attr') ?>"
          data-settle-url="<?= $saving ? esc(site_url('tickets/settle'), 'attr') : '' ?>"
          data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>">
     <div class="panel-head db-head">
@@ -42,7 +43,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 
     <?php if ($saving): ?>
         <p class="an-rule"><?php if ($watched): ?><strong>Tickets and bankers are saved in the background</strong>, also when this page is closed: every race, strong or not, from the odds of its last two minutes.<?php else: ?><strong>Tickets and bankers are saved while this page is open</strong>, also when it is minimised on a computer: each race of the types ticked below, strong or not, from the odds of its last two minutes. A phone stops a minimised page after a while; the background check, which works with no page open, is not running.<?php endif; ?>
-            Once a race has run, its hits are counted under <a class="link" href="<?= site_url('tickets/results') ?>" data-results="<?= esc(site_url('tickets/results'), 'attr') ?>">Results of saved tickets</a>.</p>
+            Once a race has run, its result is under the Results tab and its hits are counted under <a class="link" href="<?= site_url('tickets/results') ?>" data-results="<?= esc(site_url('tickets/results'), 'attr') ?>">Results of saved tickets</a>.</p>
     <?php else: ?>
         <div class="flash flash-error" role="alert">Tickets are not saved yet: an administrator has to run the new database migration first (System → Migrations).</div>
     <?php endif; ?>
@@ -92,10 +93,29 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         <button type="button" role="tab" data-view="strong" aria-selected="true">Strong <span class="n" data-count="strong">…</span></button>
         <button type="button" role="tab" data-view="bankers" aria-selected="false">Bankers <span class="n" data-count="bankers">…</span></button>
         <button type="button" role="tab" data-view="all" aria-selected="false">All <span class="n" data-count="all">…</span></button>
+        <button type="button" role="tab" data-view="results" aria-selected="false">Results</button>
     </div>
 
     <div id="tkErrors" class="flash flash-error rc-error" role="alert" hidden></div>
     <div id="tkRaces" class="tk-list"><p class="rc-empty">Loading the next races…</p></div>
+
+    <div id="tkResults" hidden>
+        <div class="rc-controls an-filters">
+            <label class="an-field"><span class="an-label">Races</span>
+                <select name="races">
+                    <option value="strong">Strong or banker</option>
+                    <option value="all">All races</option>
+                </select>
+            </label>
+            <label class="an-field"><span class="an-label">From</span>
+                <input type="date" name="from" class="rc-input">
+            </label>
+            <label class="an-field"><span class="an-label">To</span>
+                <input type="date" name="to" class="rc-input">
+            </label>
+        </div>
+        <div id="tkSaved" class="tk-saved"></div>
+    </div>
 
     <details class="rc-raw">
         <summary>How often the tickets and the first 3 hit in past races</summary>

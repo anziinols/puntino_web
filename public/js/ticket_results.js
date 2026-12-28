@@ -12,13 +12,6 @@
     const form = document.getElementById('anFilters');
     form?.addEventListener('change', () => form.submit());
 
-    // --- Start times, in the browser's own time ---
-    root.querySelectorAll('time[data-utc]').forEach(el => {
-        const start = new Date(el.dataset.utc);
-        el.textContent = start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        el.title = `Listed start ${start.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, your time`;
-    });
-
     // --- Settle pending races ---
     const box  = document.getElementById('settleBox');
     const text = document.getElementById('settleText');

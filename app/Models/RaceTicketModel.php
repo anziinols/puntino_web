@@ -56,18 +56,21 @@ class RaceTicketModel extends Model
     }
 
     /**
-     * Saved tickets for the results page, whatever their status, newest race first.
+     * Saved tickets for the Results tab and the results page, whatever their status, newest race first.
      *
-     * @param array{discipline?: string, from?: string, to?: string} $f
+     * @param array{discipline?: string, from?: string, to?: string} $f discipline = one letter for each type wanted ("TG"), '' = all
      */
     public function saved(array $f): array
     {
         $q = $this->select('id, race_id, race_date, race_start, meeting, race_title, discipline, field, odds, tickets, status, result, dividends');
 
-        foreach (['from' => 'race_date >=', 'to' => 'race_date <=', 'discipline' => 'discipline'] as $key => $column) {
+        foreach (['from' => 'race_date >=', 'to' => 'race_date <='] as $key => $column) {
             if (($f[$key] ?? '') !== '') {
                 $q->where($column, $f[$key]);
             }
+        }
+        if (($f['discipline'] ?? '') !== '') {
+            $q->whereIn('discipline', str_split($f['discipline']));
         }
 
         return $q->orderBy('race_start', 'DESC')->orderBy('id', 'DESC')->findAll();

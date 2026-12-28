@@ -3,7 +3,11 @@
 use App\Libraries\ExoticChances;
 use App\Libraries\TicketStats;
 
-/** @var array $filters @var bool $saving @var int $pending @var array $stats @var int $total @var array $rows @var int $page @var int $pages */
+/**
+ * How the saved tickets did, all together. The races one by one are under the Results tab of the dashboard (tickets_results_list.php).
+ *
+ * @var array $filters @var bool $saving @var int $pending @var array $stats @var int $total
+ */
 
 $strong  = $filters['races'] === 'strong';
 $groupOf = ['Quinella' => 'quinella', 'Trifecta' => 'trifecta', 'First 3' => 'top3']; // their keys in the halves and groups
@@ -11,7 +15,6 @@ $bets    = ['Quinella' => $filters['quinella'], 'Trifecta' => $filters['trifecta
 $chosen  = $bets + ['First 3' => 'top3'];                                               // what the tables below split up
 $totals  = $stats['tickets'];
 $counted = $total - $stats['waiting'] - $stats['left'];
-$pageUrl = static fn (int $p) => site_url('tickets/results') . '?' . http_build_query(array_filter($filters + ['page' => $p > 1 ? $p : null]));
 
 // Display helpers (formatting only)
 $pct   = static fn (float $v) => round($v) . '%';
@@ -58,7 +61,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             <p class="eyebrow">Racing · Tickets</p>
             <h1 class="h-page">Ticket results</h1>
         </div>
-        <a class="btn-ghost btn-inline" href="<?= site_url('dashboard') ?>">Coming races</a>
+        <a class="btn-ghost btn-inline" href="<?= site_url('dashboard?view=results') ?>">Race by race</a>
     </div>
 
     <p class="an-rule">The <a class="link" href="<?= site_url('dashboard') ?>">dashboard</a> saves each race's tickets and bankers from the odds of its last two minutes, and they are never changed after the race.
@@ -121,7 +124,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             <p><strong>No saved tickets here yet.</strong></p>
             <p>Keep the <a class="link" href="<?= site_url('dashboard') ?>">dashboard</a> open, in a background tab if you like. Each race's tickets and bankers are saved two minutes before its start and counted here once it has run.</p>
             <?php if ($strong || $filters['discipline'] . $filters['from'] . $filters['to'] !== ''): ?>
-                <p class="muted-cell">Races that do not match the choices above are left out. <a class="link" href="<?= site_url('tickets/results?races=all') ?>">Show every saved race</a></p>
+                <p class="muted-cell">Races that do not match the choices above are left out. <a class="link" href="<?= site_url('tickets/results?races=all') ?>">Count every saved race</a></p>
             <?php endif; ?>
         </div>
     <?php else: ?>
@@ -208,27 +211,6 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
         </section>
     <?php endforeach; ?>
     <?php endif; ?>
-
-    <section class="an-card">
-        <h2 class="an-h">Race by race <span class="rc-count"><?= $count($total, 'race') ?></span></h2>
-        <p class="an-sub">The same cards as on the dashboard, now with the result.
-            <span class="tk-mark is-hit" aria-hidden="true">✓</span> hit, <span class="tk-mark is-miss" aria-hidden="true">✕</span> missed.
-            A green number <b class="tk-num is-placed">4</b> finished where the bet needed it, a faded one did not.
-            For a trifecta, all three places must be ticked; for the first 3, two of the three.</p>
-        <div class="tk-list">
-            <?php foreach ($rows as $r): ?>
-                <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $filters['bar']]) ?>
-            <?php endforeach; ?>
-        </div>
-
-        <?php if ($pages > 1): ?>
-            <nav class="sr-pager" aria-label="Pages">
-                <?php if ($page > 1): ?><a href="<?= esc($pageUrl($page - 1), 'attr') ?>" rel="prev">← Newer</a><?php else: ?><span></span><?php endif; ?>
-                <span class="muted-cell">Page <?= $page ?> of <?= $pages ?></span>
-                <?php if ($page < $pages): ?><a href="<?= esc($pageUrl($page + 1), 'attr') ?>" rel="next">Older →</a><?php else: ?><span></span><?php endif; ?>
-            </nav>
-        <?php endif; ?>
-    </section>
     <?php endif; ?>
 </section>
 

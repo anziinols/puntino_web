@@ -3,7 +3,7 @@
 use App\Libraries\TicketStats;
 
 /**
- * One saved race on the results page, drawn like its card on the Tickets page (public/js/tickets.js, card()), with every
+ * One saved race under the Results tab, drawn like its card on the Tickets page (public/js/tickets.js, card()), with every
  * pick set against the result.
  *
  * @var array $r      a row of RaceTicketModel::saved()
