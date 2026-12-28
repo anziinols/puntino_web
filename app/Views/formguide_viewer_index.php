@@ -4,11 +4,7 @@
 
 <?= $this->section('content') ?>
 <section class="panel racing fg" id="formGuide"
-         data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
-         data-ai-url="<?= esc(site_url('racing/ai-analysis'), 'attr') ?>"
-         data-ai-save-url="<?= esc(site_url('racing/ai-analysis/save'), 'attr') ?>"
-         data-ai-saved-url="<?= esc(site_url('racing/ai-analysis/saved'), 'attr') ?>"
-         data-ai-reason="<?= esc($aiReason ?? '', 'attr') ?>">
+         data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>">
 
     <a href="<?= site_url('dashboard') ?>" class="btn-back">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>

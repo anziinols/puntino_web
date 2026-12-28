@@ -39,26 +39,6 @@ class Ai extends BaseConfig
             'label'       => 'Default model',
             'description' => 'Used by every AI feature that has no model of its own.',
         ],
-        'race_analysis' => [
-            'label'        => 'Race analysis & tips',
-            'description'  => 'Reads the race on the form guide (runners, form, barriers, weights, jockeys, trainers, odds, track) and returns an analysis with ranked tips. Uploaded PDFs and images need a model that accepts files and images.',
-            'where'        => 'Form guide → "AI analysis" button on each race',
-            'configurable' => true,
-            'defaultPrompt' => <<<'TXT'
-                You are an experienced racing analyst and form handicapper covering thoroughbred, harness and greyhound racing.
-                Analyse the race using only the data provided and any reference material attached.
-
-                Weigh up:
-                - Recent form: the form string (placings newest on the right, 0 = 10th or worse, x = spell).
-                - Barrier or box draw against the distance and track (inside draws suit short trips and greyhounds).
-                - Weight, jockey or driver, trainer, and the runner's track/distance/condition record.
-                - Track condition, weather and rail position.
-                - The market is your starting point: market_pct is each runner's win chance implied by the odds. Move a runner off it only for specific evidence in the data.
-                - Likely pace and race shape: who leads, who settles back.
-
-                Be honest about uncertainty. Never invent statistics that are not in the data. Ignore scratched runners.
-                TXT,
-        ],
         'chat' => [
             'label'        => 'AI chat',
             'description'  => 'A chat window on every page that answers questions about the racing data: the page the user is on, '
@@ -86,7 +66,8 @@ class Ai extends BaseConfig
         ],
     ];
 
-    /** Output allowance for one chat answer (see $raceAnalysisMaxTokens). */
+    /** Output allowance for one chat answer . Reasoning ("thinking") models spend part of it before
+     *  they answer, so keep it generous; you pay only for tokens actually used. */
     public int $chatMaxTokens = 8000;
 
     /** Earlier chat messages (questions and answers) sent with each question. */
@@ -97,37 +78,6 @@ class Ai extends BaseConfig
 
     /** Most characters of the page's visible text sent with a question. */
     public int $chatPageChars = 15000;
-
-    /**
-     * PHP command-line binary used to start the background run from a web request. Empty = worked out from the
-     * running PHP (under Apache, XAMPP's php\php.exe next to apache\), falling back to "php" on the PATH.
-     */
-    public string $phpBinary = '';
-
-    /**
-     * Output allowance for one race analysis. Reasoning ("thinking") models spend part of it
-     * before they answer, so keep it generous; you pay only for tokens actually used.
-     */
-    public int $raceAnalysisMaxTokens = 8000;
-
-    /**
-     * Market baseline (RaceAnalysisService::rate()). Past races showed the AI lost most when it opposed the
-     * favourite, so each runner starts at its odds-implied win chance and the AI may only move it by up to
-     * this many percentage points either way. The system then ranks the picks from the final chances.
-     */
-    public int $raceAnalysisMaxAdjust = 10;
-
-    /**
-     * Least expected return for a value tip, computed by the system: final win chance × decimal odds − 1.
-     * 0.10 = the runner must pay at least 10% more than its rated chance deserves. Below it: no value tip.
-     */
-    public float $valueMinEdge = 0.10;
-
-    /** Least final win chance (percent) for a value tip, so a long shot's rounding noise is not called value. */
-    public int $valueMinChance = 5;
-
-    /** Reasoning effort requested from thinking models: low, medium or high ('' = model default). Others ignore it. */
-    public string $raceAnalysisReasoning = 'low';
 
     /** Context files a configurable feature may have. */
     public int $contextMaxFiles = 10;

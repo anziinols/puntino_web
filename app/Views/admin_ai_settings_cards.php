@@ -29,7 +29,7 @@
         Reference material sent with every request, such as your own ratings, track bias notes or a staking plan.
         Text files (<?= esc(implode(', ', array_keys(array_filter($config->contextTypes, static fn ($m) => str_starts_with($m, 'text/') || $m === 'application/json')))) ?>) are sent as text.
         PDFs and images need a model that accepts files and images. Up to <?= round($config->contextMaxKb / 1024) ?> MB each.
-        Every file adds to the cost of each analysis.
+        Every file adds to the cost of each request.
     </p>
 
     <?php if ($files): ?>

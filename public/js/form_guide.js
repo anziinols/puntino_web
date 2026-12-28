@@ -9,10 +9,6 @@
     if (!root) return;
 
     const FEED_URL  = root.dataset.feedUrl;
-    const AI_URL    = root.dataset.aiUrl;
-    const SAVE_URL  = root.dataset.aiSaveUrl;
-    const SAVED_URL = root.dataset.aiSavedUrl;
-    const AI_REASON = root.dataset.aiReason || ''; // empty = AI analysis available
     const SOURCE    = 'ladbrokes'; // the only racing feed
     const NOTE      = 'Ladbrokes: runners, barrier, jockey, trainer, weight, last 20 starts, form comments and odds. Times are in your local time zone.';
 
@@ -150,7 +146,7 @@
         try {
             const payload = await getJson({ source: 'lad_race', id: race.id });
             if (token !== loadToken || !document.body.contains(area)) return;
-            renderRace(area, { ...payload.race, id: race.id, meetingTrack: m.track, reload: () => loadRace(m, race) });
+            renderRace(area, { ...payload.race, id: race.id, meetingTrack: m.track });
             status.textContent = 'Form guide loaded';
         } catch (err) {
             if (token === loadToken) showError(area, err);
@@ -254,9 +250,7 @@
             <div class="fg-race-head">
                 <div class="fg-race-title">
                     <h2>${esc(String(r.title || '').replace(/^R(\d+) Race \1(?:\s*-\s*|$)/, 'R$1 ').trim())}</h2>
-                    <button type="button" class="btn-ai" id="aiBtn" hidden${AI_REASON ? ` disabled aria-describedby="aiReason" title="${esc(AI_REASON)}"` : ''}>${AI_ICON} AI analysis</button>
                 </div>
-                ${AI_REASON ? `<p class="ai-unavailable" id="aiReason" hidden>${esc(AI_REASON)}</p>` : ''}
                 <div class="fg-chips">
                     ${r.start ? `<span class="fg-chip">${esc(timeStr(r.start))}</span>` : ''}
                     ${r.distance ? `<span class="fg-chip">${esc(r.distance)}m</span>` : ''}
@@ -266,7 +260,6 @@
                 </div>
             </div>
             ${resultBlock(r, runners)}
-            <div id="aiArea" aria-live="polite"></div>
             ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
             <p class="fg-hint">${isResulted ? 'Runners in finishing order. ' : ''}Select a runner for details${runners.some(x => x.recent?.length) ? ' and recent runs' : ''}.</p>
             <div class="table-wrap"><table class="table fg-runners">
@@ -282,279 +275,10 @@
             tr.classList.toggle('open', !d.hidden);
             tr.setAttribute('aria-expanded', String(!d.hidden));
         };
-        const aiBtn = area.querySelector('#aiBtn');
-        if (aiBtn && !AI_REASON) aiBtn.addEventListener('click', () => startAnalysis(area, r, isResulted, false));
-        showSavedAnalysis(area, r, isResulted);
-
         area.querySelectorAll('tr.fg-runner.has-detail').forEach(tr => {
             tr.addEventListener('click', () => toggle(tr));
             tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(tr); } });
         });
-    }
-
-    // ================= AI analysis (feature: race_analysis) =================
-    const AI_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
-
-    // POST JSON with the session's CSRF token (layout meta tag, see public/js/app.js)
-    async function postJson(url, payload) {
-        const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest',
-                ...Puntino.csrfHeaders() },
-            body: JSON.stringify(payload),
-        });
-        let data;
-        try { data = await res.json(); }
-        catch { throw new Error(`The server returned HTTP ${res.status}. Your session may have expired — reload the page.`); }
-        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-        return data;
-    }
-
-    // Enough prices for the analysis to start from the market (server: MarketOdds::chances, 75% of the field)
-    function hasMarket(r) {
-        const field = (r.runners || []).filter(x => !x.scratched && x.number != null);
-        return field.length > 0 && field.filter(x => Number(x.odds) > 1).length >= 0.75 * field.length;
-    }
-
-    // Pop-up: analyse with or without the odds. Resolves to 'with', 'without', or '' when closed
-    function askOdds(rerun) {
-        return new Promise(resolve => {
-            const dlg = document.createElement('dialog');
-            dlg.className = 'ai-odds-dialog';
-            dlg.setAttribute('aria-labelledby', 'aiOddsTitle');
-            dlg.innerHTML = `<form method="dialog" data-no-ajax>
-                <h3 id="aiOddsTitle">${rerun ? 'Re-run' : 'Run'} the AI analysis</h3>
-                <p>This race has odds. Should the AI use them?</p>
-                <button class="ai-odds-choice" value="with"><b>With odds</b><span>Starts from the market and adjusts it on the form.</span></button>
-                <button class="ai-odds-choice" value="without"><b>Without odds</b><span>Hides the odds from the AI: it rates the runners on form alone. Marked "No odds".</span></button>
-                ${rerun ? '<p class="muted-cell">The new analysis replaces the saved one.</p>' : ''}
-                <button class="btn-ghost" value="">Cancel</button>
-            </form>`;
-            dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(''); }); // the backdrop
-            dlg.addEventListener('close', () => { dlg.remove(); resolve(dlg.returnValue); });
-            document.body.appendChild(dlg);
-            dlg.showModal();
-        });
-    }
-
-    // The AI analysis and Re-run buttons: asks about the odds first, but only when the race has them
-    async function startAnalysis(area, r, isResulted, force) {
-        const choice = hasMarket(r) ? await askOdds(force) : 'with';
-        if (choice) runAnalysis(area, r, isResulted, force, choice === 'without');
-    }
-
-    async function runAnalysis(area, r, isResulted, force, withoutOdds) {
-        const box = area.querySelector('#aiArea');
-        const btn = area.querySelector('#aiBtn');
-        if (!box) return;
-        if (btn) btn.hidden = true; // the panel takes its place; it comes back only if the analysis fails
-        box.innerHTML = `<div class="ai-panel ai-loading"><span class="ai-spinner" aria-hidden="true"></span>
-            Analysing ${esc(r.title)}${withoutOdds ? ' without odds' : ''}… this can take up to a minute.</div>`;
-        const race = { source: SOURCE, race: r.id, date: dateInput.value, without_odds: withoutOdds };
-
-        let data;
-        try {
-            data = await postJson(AI_URL, { ...race, force });
-        } catch (err) {
-            console.error('[Form guide AI Error]', err);
-            if (!document.body.contains(box)) return;
-            box.innerHTML = `<div class="flash flash-error rc-error">AI analysis failed: ${esc(err.message)}</div>`;
-            if (btn) btn.hidden = false;
-            return;
-        }
-        if (!document.body.contains(box)) return;
-        box.innerHTML = aiResult(data, isResulted);
-        wirePanel(box, area, r, isResulted, withoutOdds);
-        btn?.remove();
-        area.querySelector('#aiReason')?.remove();
-
-        // Every analysis is saved as soon as it is made (a re-run replaces the earlier save). If saving fails,
-        // the panel's Save button stays for a manual retry
-        if (await saveAnalysis(box.querySelector('[data-ai-save]'), race)) showSavedAnalysis(area, r, isResulted);
-    }
-
-    // Re-run and Save buttons of a rendered analysis panel
-    function wirePanel(box, area, r, isResulted, withoutOdds) {
-        const race = { source: SOURCE, race: r.id, date: dateInput.value, without_odds: withoutOdds };
-        box.querySelector('[data-ai-rerun]')?.addEventListener('click', () => startAnalysis(area, r, isResulted, true));
-        box.querySelector('[data-ai-save]')?.addEventListener('click', e => saveAnalysis(e.currentTarget, race));
-    }
-
-    // The user's saved analysis is always shown, whatever the race status, in place of the
-    // AI analysis button. The button (rendered hidden) comes back only when nothing is saved.
-    async function showSavedAnalysis(area, r, isResulted) {
-        const box = area.querySelector('#aiArea');
-        const reveal = () => area.querySelectorAll('#aiBtn, #aiReason').forEach(el => { el.hidden = false; });
-        try {
-            const res = await fetch(`${SAVED_URL}?${new URLSearchParams({ source: SOURCE, race: r.id })}`, {
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-            });
-            const data = await res.json();
-            if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-            if (!document.body.contains(box)) return;
-            if (!data.saved) return reveal();
-            box.innerHTML = aiResult(data.saved, isResulted, true);
-            wirePanel(box, area, r, isResulted, false);
-            area.querySelector('#aiBtn')?.remove();
-            area.querySelector('#aiReason')?.remove();
-            if (!isResulted) watchScratchings(box, r, data.saved);
-        } catch (err) {
-            console.error('[Form guide AI Error]', err);
-            reveal();
-        }
-    }
-
-    // --- Scratchings since the analysis (server: FieldChanges, kept in analysis.scratchings) ---
-    const WATCH_MS = 60000; // the server keeps the feed for a minute too
-    let watchTimer = 0;
-
-    const pendingChanges = d => (d?.analysis?.scratchings || []).filter(c => !c.included);
-    const pendingKey = d => pendingChanges(d).map(c => `${c.number}:${c.change}`).sort().join(',');
-    const changeText = c => `#${c.number} ${c.name} ${c.change === 'reinstated' ? 'is back in the race' : 'was scratched'}`;
-
-    // While the race is open on screen, ask every minute whether a runner was scratched since the analysis;
-    // on a change, notify and reload the race so the runners and the warning are up to date
-    function watchScratchings(box, r, shown) {
-        clearInterval(watchTimer);
-        const timer = watchTimer = setInterval(async () => {
-            const over = r.start && Date.now() > new Date(r.start).getTime() + 15 * 60000;
-            if (!document.body.contains(box) || over) return clearInterval(timer);
-            // not in a background tab, nor while a re-run is on its way
-            if (document.hidden || box.querySelector('.ai-loading')) return;
-            try {
-                const res = await fetch(`${SAVED_URL}?${new URLSearchParams({ source: SOURCE, race: r.id })}`, {
-                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                });
-                const data = await res.json();
-                if (!res.ok || !data.saved || timer !== watchTimer || !document.body.contains(box) || box.querySelector('.ai-loading')) return;
-                const rerun = data.saved.generatedAt !== shown.generatedAt; // re-run in another tab or device
-                if (!rerun && pendingKey(data.saved) === pendingKey(shown)) return;
-                clearInterval(timer);
-                if (rerun) return r.reload?.();
-                const fresh = pendingChanges(data.saved);
-                Puntino.notify(fresh.length
-                    ? `${r.title}: ${fresh.map(changeText).join('; ')} since your AI analysis. Re-run it to take this into account.`
-                    : `${r.title}: the field is back to what your AI analysis was made on.`);
-                r.reload?.();
-            } catch (err) {
-                console.warn('[Form guide] Scratchings check failed', err); // tried again in a minute
-            }
-        }, WATCH_MS);
-    }
-
-    // The warning (changes the analysis did not know) and the record of those a re-run took into account
-    function scratchingsHtml(a, isResulted) {
-        const log = a.scratchings || [];
-        const items = list => `<ul>${list.map(c => `<li><b>${esc(changeText(c))}</b>${c.role ? ` — it was ${esc(c.role)}` : ''}
-            <span class="muted-cell">(noted ${esc(new Date(c.noted_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))})</span>
-            ${(c.effects || []).map(e => `<br>${esc(e)}`).join('')}</li>`).join('')}</ul>`;
-        const late = log.filter(c => !c.included);
-        const done = log.filter(c => c.included);
-        return (late.length ? `<div class="ai-changes ai-changes-late" role="status"><h4>⚠ The field changed after this analysis</h4>${items(late)}
-                <p>${isResulted ? 'The tips below were made without knowing this.'
-                    : `The tips below do not take this into account.${AI_REASON ? '' : ' Re-run the analysis to update them.'}`}</p></div>` : '')
-            + (done.length ? `<div class="ai-changes"><h4>Re-run after changes to the field</h4>${items(done)}
-                <p>The tips below take this into account. Roles are from the earlier analysis.</p></div>` : '');
-    }
-
-    async function saveAnalysis(btn, race) {
-        Puntino.busy(btn, true);
-        try {
-            await postJson(SAVE_URL, race);
-            Puntino.busy(btn, false);
-            markSaved(btn);
-            Puntino.bell?.refresh(); // a re-run deals with an "odds are in" notification
-            return true;
-        } catch (err) {
-            console.error('[Form guide AI Error]', err);
-            Puntino.busy(btn, false);
-            Puntino.showError(`Could not save the analysis: ${err.message}`);
-            return false;
-        }
-    }
-
-    function markSaved(btn) {
-        btn.disabled = true;
-        btn.textContent = '✓ Saved';
-        btn.title = 'This analysis is saved';
-    }
-
-    // savedView: the user's saved analysis (Saved badge, full date). On a race that has run it is
-    // read-only: no Save / Re-run.
-    function aiResult(d, isResulted, savedView = false) {
-        const actions = !(savedView && isResulted);
-        const a = d.analysis;
-        const runner = x => `<b>#${esc(x.number)} ${esc(x.name)}</b>`;
-        const noOdds = a.baseline === 'ai'; // server: RaceAnalysisService::madeWithoutOdds
-        // Market baseline: the odds-implied chance and the AI's adjustment to it (analyses made before it have neither)
-        const marketNote = x => x.market_pct != null
-            ? ` <span class="muted-cell">(market ${esc(x.market_pct)}%${x.adjust ? `, AI ${x.adjust > 0 ? '+' : ''}${esc(x.adjust)}` : ''})</span>` : '';
-        // What the value or roughie reason adds to another reason for the same runner
-        const extraReason = (x, p) => {
-            const said = String(p.reason || '').trim(), t = String(x.reason || '').trim();
-            return t.startsWith(said) ? t.slice(said.length).trim() : t;
-        };
-        // a.measured: every point has a figure from the race data, so an empty side means that none was found
-        const none = '<p class="muted-cell">Nothing measurable in the race data.</p>';
-        const points = x => (x.advantages?.length || x.risks?.length) ? `<div class="ai-points">
-                ${x.advantages?.length ? `<div class="ai-pros"><h5>Advantages</h5><ul>${x.advantages.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : a.measured ? `<div class="ai-pros"><h5>Advantages</h5>${none}</div>` : ''}
-                ${x.risks?.length ? `<div class="ai-cons"><h5>Risks</h5><ul>${x.risks.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : a.measured ? `<div class="ai-cons"><h5>Risks</h5>${none}</div>` : ''}
-            </div>` : '';
-        // Value or roughie that is already a pick: a tag and its reason on that pick, not a second box with the same points
-        const isPick = x => x && a.picks.some(p => String(p.number) === String(x.number));
-        const alsoAs = p => [['Value', a.value], ['Roughie', a.roughie]].filter(([, x]) => x && String(x.number) === String(p.number));
-        // The heading already has the chances: keep only who it is ahead of and behind
-        const rankWhy = p => { const t = String(p.rank_reason || '').replace(/^Ranked \w+: final win chance [\d.]+%(?: \([^)]*\))?\.\s*/, ''); return t === p.reason ? '' : t; };
-        const withPoints = (x, others) => ({ ...x, ...Object.fromEntries(['advantages', 'risks'].map(k => [k, [...new Set([x, ...others].flatMap(o => o[k] || []))]])) });
-        const picks = a.picks.map((p, i) => `
-            <li class="ai-pick ai-pick-${i + 1}">
-                <span class="ai-rank">${i + 1}</span>
-                <div>
-                    <div class="ai-pick-head">${runner(p)}
-                        ${p.confidence ? `<span class="badge ai-conf ai-conf-${esc(p.confidence)}">${esc(p.confidence)} confidence</span>` : ''}
-                        ${p.win_chance ? `<span class="ai-chance">${esc(p.win_chance)} to win${marketNote(p)}</span>` : ''}
-                        ${alsoAs(p).map(([label]) => `<span class="badge ai-also">Also ${label.toLowerCase()}</span>`).join('')}
-                    </div>
-                    ${rankWhy(p) ? `<p class="ai-rank-why">${esc(rankWhy(p))}</p>` : ''}
-                    <p>${esc(p.reason)}</p>
-                    ${alsoAs(p).map(([label, x]) => extraReason(x, p) ? `<p><b>${label}:</b> ${esc(extraReason(x, p))}</p>` : '').join('')}
-                    ${points(withPoints(p, alsoAs(p).map(([, x]) => x)))}
-                </div>
-            </li>`).join('');
-        const sameTip = a.value && a.roughie && String(a.value.number) === String(a.roughie.number);
-        const special = (label, x, cls, more = '') => x ? `<div class="ai-special ${cls}"><span class="fg-label">${label}</span>${runner(x)}<p>${esc(x.reason)}</p>${more ? `<p>${esc(more)}</p>` : ''}${points(x)}</div>` : '';
-        const list = (title, items, cls) => items.length ? `<div class="ai-list ${cls}"><h4>${title}</h4><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul></div>` : '';
-        const when = savedView
-            ? new Date(d.generatedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-            : new Date(d.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-        return `
-            <div class="ai-panel">
-                <div class="ai-head">
-                    <h3>${AI_ICON} AI analysis &amp; tips</h3>
-                    <span class="muted-cell">${savedView ? '<span class="badge ai-saved-badge">Saved</span> ' : ''}${noOdds ? `<span class="badge rc-b-noodds" title="${a.odds_withheld ? 'Analysed without odds by choice' : 'This race had no odds when it was analysed'}">No odds</span> ` : ''}${esc(d.model)} · ${when}${d.cached ? ' · cached result' : ''}</span>
-                    ${actions ? `<span class="ai-actions">
-                        <button type="button" class="btn-gold btn-inline ai-save" data-ai-save
-                            ${d.saved ? 'disabled title="This analysis is saved">✓ Saved' : 'title="Keep this analysis">Save'}</button>
-                        ${AI_REASON ? '' : '<button type="button" class="btn-ghost ai-rerun" data-ai-rerun>Re-run</button>'}
-                    </span>` : ''}
-                </div>
-                ${isResulted ? `<p class="ai-note">This race has already run. The AI was not shown the result, so compare its tips with the result above.</p>` : ''}
-                ${noOdds ? `<p class="ai-note"><b>${a.odds_withheld ? 'Analysed without odds, by choice.' : 'Analysed with no odds.'}</b> These tips are the AI's own estimate from the form, without the market to start from, and are usually less reliable.${actions && !AI_REASON && !a.odds_withheld ? ' Re-running it once prices are up replaces this analysis.' : ''}</p>` : ''}
-                ${scratchingsHtml(a, isResulted)}
-                ${a.summary ? `<p class="ai-summary">${esc(a.summary)}</p>` : ''}
-                <ol class="ai-picks">${picks}</ol>
-                <div class="ai-specials">
-                    ${a.baseline && !a.value ? `<div class="ai-special ai-value"><span class="fg-label">Value</span><p>${noOdds ? 'No value bet: the analysis had no odds to compare with.' : "No value bet: no runner's price beats its rated chance by enough."}</p></div>` : isPick(a.value) ? '' : sameTip ? special('Value and roughie', withPoints(a.value, [a.roughie]), 'ai-value', extraReason(a.roughie, a.value)) : special('Value', a.value, 'ai-value')}
-                    ${isPick(a.roughie) || sameTip ? '' : special('Roughie', a.roughie, 'ai-roughie')}
-                </div>
-                <div class="ai-lists">
-                    ${list('Suggested bets', a.bets.map(esc), 'ai-bets')}
-                    ${list('Risks to avoid', a.avoid.map(x => `${runner(x)} — ${esc(x.reason)}`), 'ai-avoid')}
-                    ${list('Watch out for', a.warnings.map(esc), 'ai-warn')}
-                </div>
-                <p class="ai-disclaimer">AI tips are an opinion based on the form shown here, not a guarantee. Bet responsibly.</p>
-            </div>`;
     }
 
     // --- Floating button to the top ---

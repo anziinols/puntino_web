@@ -17,14 +17,11 @@ function getMainMenu(): array
                 ['label' => 'Form guide', 'url' => 'form-guide', 'icon' => '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h7"/>'],
                 // Quinella and trifecta chances from the odds alone (ExoticChances)
                 ['label' => 'Tickets',    'url' => 'tickets',    'icon' => '<path d="M3 6h18v3.5a2.5 2.5 0 0 0 0 5V18H3v-3.5a2.5 2.5 0 0 0 0-5z"/><path d="M14 6v2.5M14 10.8v2.4M14 15.5V18"/>'],
-                ['label' => 'Analysis',   'url' => 'analysis',   'icon' => '<path d="M3 21h18"/><rect x="5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="6" width="3" height="12" rx="1"/><rect x="16" y="3" width="3" height="15" rx="1"/>'],
             ],
         ],
         [
             'label' => 'System',
             'items' => [
-                // Every signed-in user: their own saved analyses
-                ['label' => 'Saved races', 'url' => 'saved-races', 'icon' => '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/><path d="M9 8h6M9 11.5h6"/>'],
                 ['label' => 'Users',      'url' => 'admin/users',      'roles' => ['admin'], 'icon' => '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.8 2.6 3 5.2"/>'],
                 ['label' => 'Migrations', 'url' => 'admin/migrations', 'roles' => ['admin'], 'icon' => '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13"/><path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>'],
                 ['label' => 'AI',         'url' => 'admin/ai',         'roles' => ['admin'], 'icon' => '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'],

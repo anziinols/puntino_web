@@ -20,16 +20,6 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('tickets/race', 'Tickets::race');
     $routes->get('tickets/results', 'Tickets::results');
     $routes->post('tickets/settle', 'Tickets::settle');
-    $routes->post('racing/ai-analysis', 'RaceAnalysis::create');
-    $routes->get('racing/ai-analysis/saved', 'RaceAnalysis::show');
-    $routes->get('racing/ai-analysis/saved-ids', 'RaceAnalysis::savedIds');
-    $routes->post('racing/ai-analysis/save', 'RaceAnalysis::save');
-    $routes->get('analysis', 'Analysis::index');
-    $routes->post('analysis/settle', 'Analysis::settle');
-    $routes->post('analysis/delete', 'Analysis::delete');
-    $routes->post('analysis/patterns', 'Analysis::patterns');
-    $routes->get('saved-races', 'SavedRaces::index');
-    $routes->post('saved-races/delete', 'SavedRaces::delete');
     $routes->post('chat', 'Chat::ask');
     $routes->get('profile', 'Profile::index');
     $routes->put('profile', 'Profile::update');
