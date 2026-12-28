@@ -630,7 +630,7 @@ h1 {
     font-weight: 700;
 }
 
-/* ---------- Tickets page and form guide: toolbar, tabs, race types ---------- */
+/* ---------- Tickets page: toolbar, tabs, race types ---------- */
 .racing [hidden] { display: none !important; }
 
 .rc-controls {
@@ -823,7 +823,7 @@ h1 {
     white-space: nowrap;
 }
 
-/* ---------- Form guide ---------- */
+/* Date fields */
 .rc-input {
     padding: 10px 12px;
     border: 1px solid rgba(255, 255, 255, .14);
@@ -835,181 +835,10 @@ h1 {
     color-scheme: dark;
 }
 
-.fg-meeting { min-width: 280px; max-width: 100%; }
-.fg-meeting optgroup { background: var(--green-night); color: var(--gold); }
-
-.fg-note { margin: -8px 0 22px; color: var(--text-muted); font-size: .88rem; line-height: 1.55; }
-
-.fg-meeting-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 10px 14px;
-    margin-bottom: 16px;
-}
-
-.fg-meeting-head strong { color: #fff; font-family: 'Outfit', system-ui, sans-serif; font-size: 1.5rem; font-weight: 700; }
-.fg-next { color: var(--text); }
-.fg-next b { color: var(--gold); }
-
-.fg-races { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 22px; }
-
-.fg-label {
-    margin-right: 6px;
-    color: var(--gold);
-    font-family: 'Outfit', system-ui, sans-serif;
-    font-size: .75rem;
-    font-weight: 600;
-    letter-spacing: .14em;
-    text-transform: uppercase;
-}
-
-.fg-race {
-    min-width: 46px;
-    padding: 7px 10px;
-    border: 1px solid rgba(255, 255, 255, .14);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: .9rem;
-    font-weight: 600;
-    text-align: center;
-    text-decoration: none;
-    cursor: pointer;
-    transition: background .15s, border-color .15s, color .15s;
-}
-
-.fg-race:hover { background: rgba(255, 255, 255, .06); }
-.fg-race.past { color: var(--text-muted); font-weight: 500; }
-.fg-race.next { border-color: var(--gold); }
-.fg-race.active { background: linear-gradient(180deg, var(--gold-light), var(--gold) 60%, var(--gold-dark)); border-color: var(--gold); color: var(--green-night); }
-
-.fg-race-head h2 { margin: 0 0 10px; color: #fff; font-size: 1.3rem; font-weight: 700; }
-
-.fg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-
-.fg-chip {
-    padding: 4px 11px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, .07);
-    color: var(--text);
-    font-size: .82rem;
-}
-
-.fg-comment {
-    margin-bottom: 16px;
-    padding: 12px 16px;
-    border-left: 3px solid var(--gold);
-    border-radius: 0 10px 10px 0;
-    background: rgba(233, 185, 73, .06);
-    color: var(--text);
-    font-size: .92rem;
-    line-height: 1.6;
-}
-
-.fg-hint { margin: 0 0 10px; color: var(--text-muted); font-size: .85rem; }
-
-.fg-runner.has-detail { cursor: pointer; }
-.fg-runner.has-detail:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
-.fg-runner.open td { background: rgba(233, 185, 73, .06); }
-.fg-runner td { vertical-align: middle; }
-.fg-runner.scratched td { color: #6E8577; text-decoration: line-through; }
-
-.fg-horse { color: #fff; font-weight: 700; }
+/* A second line in a table cell (System → AI) */
 .fg-sub { margin-top: 2px; color: var(--text-muted); font-size: .8rem; }
-.fg-caret { display: inline-block; color: var(--gold); font-size: .8rem; transition: transform .15s; }
-.fg-runner.open .fg-caret { transform: rotate(90deg); }
-.fg-silk { width: 30px; height: 30px; object-fit: contain; vertical-align: middle; }
-.fg-form { font-family: Consolas, ui-monospace, monospace; letter-spacing: 1px; color: var(--gold-light); }
-.fg-odds { color: var(--gold-light); font-weight: 700; }
 
-.table tr.fg-detail td {
-    padding: 14px 18px 18px;
-    background: rgba(0, 0, 0, .22);
-    white-space: normal;
-}
-
-.fg-comment-runner { margin: 0 0 10px; color: var(--text); font-size: .9rem; line-height: 1.6; }
-.fg-details { margin: 0 0 10px; padding-left: 18px; color: var(--text-muted); font-size: .86rem; line-height: 1.7; }
-.fg-recent { margin-top: 6px; }
-.fg-recent .table th, .fg-recent .table td { padding: 6px 12px; font-size: .82rem; }
-
-/* Race result */
-.fg-result {
-    margin-bottom: 20px;
-    padding: 18px 20px;
-    border-radius: var(--radius);
-    background: rgba(233, 185, 73, .05);
-    border: 1px solid rgba(233, 185, 73, .25);
-}
-
-.fg-result-title {
-    margin: 0 0 12px;
-    color: var(--gold);
-    font-family: 'Outfit', system-ui, sans-serif;
-    font-size: .75rem;
-    font-weight: 600;
-    letter-spacing: .18em;
-    text-transform: uppercase;
-}
-
-.fg-podium {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 10px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.fg-place {
-    display: grid;
-    grid-template-columns: auto auto 1fr;
-    grid-template-areas: "pos silk name" "pos silk note";
-    align-items: center;
-    column-gap: 12px;
-    padding: 12px 14px;
-    border-radius: 12px;
-    background: rgba(0, 0, 0, .22);
-}
-
-.fg-place .fg-silk { grid-area: silk; }
-.fg-pos {
-    grid-area: pos;
-    min-width: 46px;
-    font-family: 'Outfit', system-ui, sans-serif;
-    font-size: 1.3rem;
-    font-weight: 800;
-}
-
-.fg-place-1 .fg-pos { color: var(--gold-light); }
-.fg-place-2 .fg-pos { color: #D9DEE3; }
-.fg-place-3 .fg-pos { color: #E0A16B; }
-.fg-place-n .fg-pos { color: var(--text-muted); }
-.fg-place-1 { box-shadow: inset 0 0 0 1px rgba(233, 185, 73, .5); }
-
-.fg-place-name { grid-area: name; color: #fff; font-weight: 600; }
-.fg-place-name b { color: var(--text-muted); font-weight: 600; }
-.fg-place-note { grid-area: note; color: var(--text-muted); font-size: .82rem; }
-
-.fg-dividends { margin-top: 14px; }
-.fg-dividends summary { color: var(--text-muted); cursor: pointer; font-size: .9rem; font-weight: 600; }
-.fg-dividends summary:hover { color: var(--gold); }
-.fg-dividends .table-wrap { margin-top: 10px; max-width: 560px; }
-.fg-dividends .table th, .fg-dividends .table td { padding: 8px 14px; font-size: .86rem; }
-
-.fg-fin { color: var(--text-muted); font-weight: 700; }
-.fg-top-1 .fg-fin { color: var(--gold-light); }
-.fg-top-2 .fg-fin { color: #D9DEE3; }
-.fg-top-3 .fg-fin { color: #E0A16B; }
-
-@media (max-width: 760px) {
-    .hide-sm { display: none; }
-    .fg-meeting { min-width: 0; width: 100%; }
-}
-
-/* Big back button (form guide → dashboard, admin forms → their list) */
+/* Big back button (admin forms → their list) */
 .btn-back {
     display: inline-flex;
     align-items: center;
@@ -1047,96 +876,6 @@ h1 {
 .btn-back:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 3px; }
 @media (max-width: 700px) {
     .btn-back { display: flex; justify-content: center; width: 100%; margin-bottom: 18px; }
-}
-
-/* Form guide: desktop polish */
-.fg-controls { background: linear-gradient(180deg, rgba(233, 185, 73, .06), rgba(255, 255, 255, .02)); }
-.fg-meta-sm { display: none; }
-/* width:0 + min-width:100% keeps an opened runner's recent-runs table from widening the runner
-   table: it takes the detail cell's width and scrolls sideways inside it if it needs more */
-.fg-recent { width: 0; min-width: 100%; }
-/* Ten columns: tighter padding, and long jockey / trainer names wrap rather than push Odds off screen */
-.fg-runners th, .fg-runners td { padding-left: 12px; padding-right: 12px; }
-.fg-runners td.hide-sm { white-space: normal; min-width: 90px; }
-
-/* Form guide: phones */
-@media (max-width: 700px) {
-    .fg-head { margin-bottom: 16px; }
-    .fg-head .eyebrow { margin-bottom: 8px; font-size: .72rem; }
-    .fg-head .h-page { font-size: 1.6rem; }
-
-    /* Controls: a two-column grid that can never be wider than the card
-       (wide items span both columns; Refresh sits beside the meeting picker, race type beside the date) */
-    .fg-controls {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-        align-items: center;
-        gap: 10px;
-        margin-bottom: 14px;
-        padding: 14px;
-    }
-    .fg-controls > *, .fg-source-inputs > * { min-width: 0; }
-    .fg-controls .rc-source { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-    .fg-controls .fg-source-summary,
-    .fg-controls .rc-status { grid-column: 1 / -1; }
-    /* Date and race type share a row in equal halves; the date takes the row when the type is hidden */
-    .fg-controls #date { grid-column: 1; width: 100%; }
-    .fg-controls #category { grid-column: 2 / -1; width: 100%; }
-    .fg-controls #date:has(+ #category[hidden]) { grid-column: 1 / -1; }
-    /* Meeting picker fills the row; only Refresh sizes the last column */
-    .fg-controls .fg-meeting { grid-column: 1 / 3; width: 100%; }
-    .fg-controls #reloadBtn { grid-column: 3; min-height: 44px; padding: 0 14px; white-space: nowrap; }
-    .fg-controls select, .fg-controls .rc-input { min-height: 44px; font-size: 1rem; }
-    .fg-controls .fg-source-summary { justify-self: start; max-width: 100%; font-size: .85rem; }
-    .fg-controls .rc-status { margin: 0; font-size: .8rem; }
-    .fg-note { margin: 0 0 16px; font-size: .82rem; }
-
-    /* Meeting header and race picker */
-    .fg-meeting-head { gap: 4px 12px; margin-bottom: 12px; }
-    .fg-meeting-head strong { flex-basis: 100%; font-size: 1.3rem; line-height: 1.2; }
-    .fg-meeting-head .muted-cell, .fg-next { font-size: .88rem; }
-    .fg-races { gap: 6px; margin-bottom: 18px; }
-    .fg-races .fg-label { flex-basis: 100%; margin: 0 0 2px; }
-    .fg-race { min-width: 44px; min-height: 40px; padding: 8px 10px; }
-
-    /* Race header: smaller on phones */
-    .fg-race-head h2 { font-size: 1.12rem; line-height: 1.3; }
-    .fg-chip { font-size: .78rem; }
-    .fg-comment { padding: 10px 12px; font-size: .88rem; }
-
-    /* Runner table: only Fin, #, silk, runner and odds; the rest moves under the name */
-    .fg-runners .fg-hide-m { display: none; }
-    .fg-runners th, .fg-runners td { padding: 11px 8px; }
-    .fg-runners th:first-child, .fg-runners td:first-child { padding-left: 12px; }
-    .fg-runners th:last-child, .fg-runners td:last-child { padding-right: 12px; }
-    .fg-runners .fg-c-silk { padding-left: 2px; padding-right: 2px; }
-    .fg-runners .fg-silk { width: 26px; height: 26px; }
-    .fg-runners .fg-c-runner { width: 100%; white-space: normal; }
-    .fg-runners .fg-runner td { vertical-align: top; }
-    .fg-runners .fg-runner td.num { padding-top: 13px; }
-    .fg-runners .fg-runner .fg-c-silk { padding-top: 9px; }
-    .fg-runners .fg-horse { overflow-wrap: anywhere; }
-    .fg-meta-sm { display: grid; gap: 2px; margin-top: 5px; color: var(--text-muted); font-size: .78rem; line-height: 1.4; }
-    .fg-meta-sm div { display: flex; flex-wrap: wrap; gap: 2px 10px; }
-    .fg-meta-sm i { color: rgba(169, 194, 177, .65); font-style: normal; font-weight: 600; }
-    .fg-meta-sm .fg-form { font-size: .76rem; }
-    .fg-runner.scratched .fg-meta-sm { text-decoration: none; }
-
-    .table tr.fg-detail td { padding: 12px 12px 14px; }
-    .fg-recent .table th, .fg-recent .table td { padding: 6px 8px; font-size: .76rem; }
-    .fg-recent .table td { white-space: normal; }
-
-    /* Result */
-    .fg-result { padding: 14px; }
-    .fg-podium { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-    .fg-place { padding: 10px 12px; column-gap: 10px; }
-    .fg-pos { min-width: 38px; font-size: 1.1rem; }
-    .fg-dividends .table th, .fg-dividends .table td { padding: 8px 10px; }
-
-}
-
-@media (max-width: 400px) {
-    .fg-controls #date, .fg-controls #category { grid-column: 1 / -1; }
 }
 
 @media (max-width: 640px) {
@@ -1263,21 +1002,6 @@ textarea.sys-input { resize: vertical; }
     .feature-row { grid-template-columns: 1fr; }
     .sys-grid { grid-template-columns: 1fr; }
 }
-
-/* ---------- Form guide: source summary ---------- */
-.fg-source-inputs { display: contents; }
-.fg-source-summary {
-    padding: 8px 14px;
-    border-radius: 999px;
-    background: rgba(233, 185, 73, .1);
-    color: var(--gold-light);
-    font-weight: 600;
-    font-size: .9rem;
-}
-
-.fg-race-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.fg-race-title { margin-bottom: 10px; }
-.fg-race-title h2 { margin: 0; }
 
 /* Corner notifications (public/js/app.js → Puntino.notify) */
 .notices { position: fixed; right: 16px; bottom: 16px; z-index: 1000; display: grid; gap: 10px; width: min(380px, calc(100vw - 32px)); }
@@ -1549,8 +1273,7 @@ button.is-busy::before {
 .tk-race.is-miss { border-color: rgba(220, 80, 60, .5); background: rgba(220, 80, 60, .05); }
 .tk-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .tk-time { font-family: 'Outfit', system-ui, sans-serif; font-size: 1.5rem; line-height: 1.15; }
-.tk-name { color: #fff; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
-.tk-name:hover, .tk-name:focus-visible { color: var(--gold); text-decoration: underline; }
+.tk-name { color: #fff; font-weight: 600; overflow-wrap: anywhere; }
 .tk-info, .tk-age { color: var(--text-muted); font-size: .85rem; }
 .tk-state { margin-top: 4px; }
 /* Side by side as far as there is room; the trifecta is the first to go to a line of its own */
@@ -1650,14 +1373,6 @@ button.is-busy::before {
     .tk-past .table th, .tk-past .table td { padding: 10px 6px; font-size: .84rem; }
     .tk-past .table th { font-size: .68rem; letter-spacing: .06em; }
 }
-
-/* Form guide: floating button to the top, above the chat button */
-.fg-jump { position: fixed; right: 22px; bottom: 92px; z-index: 59; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-.fg-jump-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 46px; height: 46px; padding: 0 12px; border: 1px solid var(--gold); border-radius: 999px; background: var(--green-deep); color: var(--gold-light); font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
-.fg-jump-btn:hover { background: var(--green-night); }
-.fg-jump-btn:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 3px; }
-.fg-jump-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-body:has(.chat.is-open) .fg-jump { display: none; }
 
 /* Tickets: notifications on this device */
 .tk-alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 18px; padding: 14px 18px; border: 1px solid rgba(233, 185, 73, .3); border-radius: 12px; }

@@ -10,7 +10,7 @@
     const root = document.getElementById('tickets');
     if (!root) return;
 
-    const { feedUrl: FEED_URL, raceUrl: RACE_URL, savedUrl: SAVED_URL, formUrl: FORM_URL, settleUrl: SETTLE_URL } = root.dataset; // no settle URL: tickets cannot be saved
+    const { feedUrl: FEED_URL, raceUrl: RACE_URL, savedUrl: SAVED_URL, settleUrl: SETTLE_URL } = root.dataset; // no settle URL: tickets cannot be saved
     const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
     const CLOSED     = /closed|interim|final|resulted|abandon|annul/i;
     const NO_TYPES   = 'Nothing to show. Tick Thoroughbred, Greyhound or Harness above.';
@@ -31,7 +31,7 @@
     const results   = document.getElementById('tkResults'); // the Results tab: its choices, and in savedList its races
     const savedList = document.getElementById('tkSaved');
 
-    const races  = new Map(); // id => { id, type, name, title, date, href, startMs, el, next, asOf, field, tickets, reason, late, saved, seen, failed }
+    const races  = new Map(); // id => { id, type, name, title, date, startMs, el, next, asOf, field, tickets, reason, late, saved, seen, failed }
     const closed = new Set(); // ids the feed has closed: the race list can be a minute behind and still have them
     let view = 'strong';
     let listAt = 0;           // when the race list was last asked for
@@ -89,7 +89,7 @@
     async function loadList() {
         listAt = Date.now();
         const types   = Object.keys(TYPE_LABEL);
-        const replies = await Promise.allSettled(types.map(t => getJson(FEED_URL, { source: 'lad_meetings', hours: 1, category: t })));
+        const replies = await Promise.allSettled(types.map(t => getJson(FEED_URL, { hours: 1, category: t })));
         const now     = Date.now();
         const errors  = [];
 
@@ -109,7 +109,6 @@
                 r.name    = `${m.name} R${x.number}`;
                 r.title   = x.name || '';
                 r.date    = m.date || '';
-                r.href    = `${FORM_URL}?${new URLSearchParams({ source: 'ladbrokes', date: r.date, meeting: m.id, category: type, race: x.id })}`;
                 races.set(x.id, r);
                 paint(r);
             }));
@@ -243,7 +242,7 @@
             : `<p class="tk-wait">${!r.seen ? '' : r.failed ? 'The odds could not be loaded. They are asked for again on their own.' : esc(r.reason)}</p>`;
         return `<header class="tk-head">
                 <span class="countdown tk-time" data-start="${r.startMs}"></span>
-                <a class="tk-name" href="${esc(r.href)}" title="${esc(r.title ? `${r.title}: open the form guide` : 'Open the form guide')}">${esc(r.name)}</a>
+                <span class="tk-name" title="${esc(r.title)}">${esc(r.name)}</span>
                 <span class="tk-info"><span class="rc-type rc-type-${esc(r.type)}">${esc(TYPE_LABEL[r.type])}</span>${r.field ? ` · ${r.field} runners` : ''}</span>
                 <span class="tk-state">${state}</span>
             </header>${body}`;

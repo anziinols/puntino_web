@@ -5,7 +5,7 @@ namespace App\Libraries;
 use RuntimeException;
 
 /**
- * Server-side access to the racing data feeds shown on the dashboard.
+ * Server-side access to the racing data feed, for the Tickets page and the AI chat.
  * Ported from dev_guide/bet_data/proxy.php (the feeds block direct browser requests via CORS).
  *
  * Every public method returns an array ready for JSON, or throws RuntimeException
@@ -32,8 +32,8 @@ class RacingFeeds
 
     /**
      * Meetings with at least one race starting within $hours either side of now, whatever their calendar date,
-     * so the dashboard does not empty out when the date changes at midnight. Meetings are kept whole (every
-     * race), and each carries its own date for the form guide link.
+     * so the list does not empty out when the date changes at midnight. Meetings are kept whole (every race),
+     * and each carries its own date, which is saved with its tickets.
      */
     public function ladbrokesMeetingsAround(int $hours, string $category): array
     {
@@ -104,7 +104,7 @@ class RacingFeeds
         return $out;
     }
 
-    // ---------------- Form guide: Ladbrokes race ----------------
+    // ---------------- One race: runners, odds, result ----------------
 
     public function ladbrokesRace(string $id): array
     {
@@ -145,7 +145,6 @@ class RacingFeeds
                 'form'      => $r['last_twenty_starts'] ?? '',
                 'odds'      => $r['odds']['fixed_win'] ?? null,
                 'scratched' => ! empty($r['is_scratched']),
-                'silk'      => $r['silk_url_64x64'] ?? '',
                 'comment'   => $r['form_comment'] ?? '',
                 'details'   => array_values(array_filter([
                     ! empty($r['speedmap']['label']) ? 'Speed map: ' . $r['speedmap']['label'] : '',

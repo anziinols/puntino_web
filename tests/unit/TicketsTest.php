@@ -216,7 +216,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertMatchesRegularExpression('~1st <b class="tk-num is-placed">3</b></span>\s*<span class="tk-finish">2nd <b class="tk-num is-placed">1</b></span>\s*<span class="tk-finish">3rd <b class="tk-num is-placed">6</b>~', $html);
         $this->assertStringContainsString('<article class="tk-race is-settled is-', $html);
         $this->assertStringContainsString('with 3 bets, paid $2.50', $html);
-        $this->assertStringContainsString('form-guide?source=ladbrokes&date=2026-12-27&category=G&race=' . self::RACE, $html);
+        $this->assertStringContainsString('<span class="tk-name">Sandown R5 Cup</span>', $html);
 
         // A bet that was not strong is shown and marked, but the strong view does not count it
         $this->assertStringNotContainsString('Not strong, so not counted', $html);

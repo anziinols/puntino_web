@@ -13,7 +13,7 @@
         </p>
 
         <ul class="features">
-            <li><strong>Form guides</strong> Runners, recent runs and results.</li>
+            <li><strong>Latest odds</strong> Each race read again until its start.</li>
             <li><strong>Tickets</strong> Quinellas, trifectas and bankers with their chances.</li>
             <li><strong>Predicted vs. actual</strong> See which tickets landed.</li>
         </ul>

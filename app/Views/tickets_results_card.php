@@ -17,7 +17,6 @@ $saved   = json_decode($r['tickets'], true);
 $score   = TicketStats::score($r, $bar); // null = no result yet, or not counted
 $runners = TicketStats::runners($r); // likeliest first: every banker is among the first three
 $bankers = count($saved['bankers']);
-$link    = site_url('form-guide') . '?' . http_build_query(['source' => 'ladbrokes', 'date' => $r['race_date'], 'category' => $r['discipline'], 'race' => $r['race_id']]);
 
 // What counts in the totals of the page, and how much of it hit
 $counted = [];
@@ -40,7 +39,7 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
 <article class="tk-race<?= $score === null ? '' : ' is-settled' ?><?= $outcome === '' ? '' : " is-{$outcome}" ?>">
     <header class="tk-head">
         <time class="countdown tk-time" data-utc="<?= gmdate('Y-m-d\TH:i:s\Z', strtotime($r['race_start'])) ?>"><?= date('H:i', strtotime($r['race_start'])) ?> UTC</time>
-        <a class="tk-name" href="<?= esc($link, 'attr') ?>" title="Open the form guide"><?= esc("{$r['meeting']} {$r['race_title']}") ?></a>
+        <span class="tk-name"><?= esc("{$r['meeting']} {$r['race_title']}") ?></span>
         <span class="tk-info"><?= date('j M Y', strtotime($r['race_date'])) ?> · <span class="rc-type rc-type-<?= esc($r['discipline'], 'attr') ?>"><?= esc(TicketStats::DISCIPLINES[$r['discipline']] ?? '') ?></span> · <?= $count((int) $r['field'], 'runner') ?></span>
         <span class="tk-state">
             <?php if ($outcome !== ''): ?><span class="badge <?= ['hit' => 'badge-success', 'part' => 'badge-user', 'miss' => 'badge-error'][$outcome] ?>"><?= $hits ?> of <?= count($counted) ?> hit</span>

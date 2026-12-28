@@ -6,13 +6,13 @@ use CodeIgniter\Config\BaseConfig;
 
 /**
  * Racing surfaces of thoroughbred venues, because the Ladbrokes feed does not give a race's surface
- * (RacingFeeds::surface()). Shown on the form guide as "Surface: …" and sent to the AI chat.
+ * (RacingFeeds::surface()). Sent to the AI chat as "Surface: …".
  *
  * Surfaces: turf, dirt, synthetic (Polytrack, Tapeta and other all-weather tracks).
  * A venue with more than one surface lists them all; the race's own surface is then taken from its name
- * when it says so (e.g. "(Turf)", "Hurdle" for jumps), otherwise the page says the venue has both.
+ * when it says so (e.g. "(Turf)", "Hurdle" for jumps), otherwise it says the venue has both.
  *
- * To add or correct a venue: add the meeting name exactly as the form guide shows it, under its country
+ * To add or correct a venue: add the meeting name exactly as the Tickets page shows it, under its country
  * code as the feed gives it (AUS, NZ, UK, IRE, USA, JPN, HK …). Venues not listed fall back to
  * $countryDefaults, and otherwise show no surface: leave a venue out rather than guess.
  */

@@ -6,68 +6,30 @@ use App\Libraries\RacingFeeds;
 use RuntimeException;
 
 /**
- * JSON endpoints for the Tickets page and the form guide (signed-in users only — see Routes.php).
+ * The race list of the Tickets page, as JSON (signed-in users only — see Routes.php). Ladbrokes is the only racing feed.
  *
- * GET racing/feed?source=lad_meetings|lad_race [&date=YYYY-MM-DD][&hours=1-24][&category=T|H|G][&id=<race id>]
- * lad_meetings with hours: meetings racing within that many hours either side of now, instead of one date.
- * Ladbrokes is the only racing feed.
+ * GET racing/feed?hours=1-24[&category=T|H|G] the meetings racing within that many hours either side of now
  */
 class RacingFeed extends BaseController
 {
     public function index()
     {
-        // Release the session lock: the pages fire several feed requests in parallel
+        // Release the session lock: the page asks for the three race types at once
         session()->close();
 
-        $feeds  = new RacingFeeds();
-        $source = (string) $this->request->getGet('source');
-        $id     = (string) $this->request->getGet('id');
+        $hours    = (string) $this->request->getGet('hours');
+        $category = strtoupper((string) ($this->request->getGet('category') ?: 'T'));
 
         try {
-            $data = match ($source) {
-                'lad_meetings' => $this->meetings($feeds, strtoupper((string) ($this->request->getGet('category') ?: 'T'))),
-                'lad_race'     => $feeds->ladbrokesRace($id),
-                default        => throw new RuntimeException('Unknown source. Use lad_meetings or lad_race.', 400),
-            };
+            if (! ctype_digit($hours) || (int) $hours < 1 || (int) $hours > 24) {
+                throw new RuntimeException('Invalid hours. Use a whole number from 1 to 24.', 400);
+            }
 
-            return $this->response->setHeader('Cache-Control', 'no-store')->setJSON($data);
+            return $this->response->setHeader('Cache-Control', 'no-store')->setJSON((new RacingFeeds())->ladbrokesMeetingsAround((int) $hours, $category));
         } catch (RuntimeException $e) {
-            return $this->jsonError($e);
+            $code = $e->getCode() >= 400 && $e->getCode() < 600 ? $e->getCode() : 500;
+
+            return $this->response->setStatusCode($code)->setJSON(['error' => $e->getMessage()]);
         }
-    }
-
-    private function jsonError(RuntimeException $e)
-    {
-        $code = $e->getCode() >= 400 && $e->getCode() < 600 ? $e->getCode() : 500;
-
-        return $this->response->setStatusCode($code)->setJSON(['error' => $e->getMessage()]);
-    }
-
-    private function meetings(RacingFeeds $feeds, string $category): array
-    {
-        $hours = (string) $this->request->getGet('hours');
-
-        if ($hours === '') {
-            return $feeds->ladbrokesMeetings($this->date(), $category);
-        }
-        if (! ctype_digit($hours) || (int) $hours < 1 || (int) $hours > 24) {
-            throw new RuntimeException('Invalid hours. Use a whole number from 1 to 24.', 400);
-        }
-
-        return $feeds->ladbrokesMeetingsAround((int) $hours, $category);
-    }
-
-    private function date(): string
-    {
-        $date = (string) $this->request->getGet('date');
-
-        if ($date === '') {
-            return date('Y-m-d');
-        }
-        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-            throw new RuntimeException('Invalid date. Use YYYY-MM-DD.', 400);
-        }
-
-        return $date;
     }
 }

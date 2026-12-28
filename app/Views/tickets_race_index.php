@@ -24,8 +24,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
          data-race-url="<?= esc(site_url('tickets/race'), 'attr') ?>"
          data-saved-url="<?= esc(site_url('tickets/saved'), 'attr') ?>"
-         data-settle-url="<?= $saving ? esc(site_url('tickets/settle'), 'attr') : '' ?>"
-         data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>">
+         data-settle-url="<?= $saving ? esc(site_url('tickets/settle'), 'attr') : '' ?>">
     <div class="panel-head db-head">
         <div>
             <p class="eyebrow">Welcome back, <?= esc($name) ?></p>
