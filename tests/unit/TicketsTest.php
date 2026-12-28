@@ -29,9 +29,6 @@ final class TicketsTest extends CIUnitTestCase
         if ($complete) {
             (new AddBankersToRaceTickets())->up();
         }
-        // The analyses saved in the form guide: only what the results page looks up
-        \Config\Database::forge()->addField(['user_id' => ['type' => 'CHAR', 'constraint' => 26], 'source' => ['type' => 'VARCHAR', 'constraint' => 20],
-            'race_id' => ['type' => 'VARCHAR', 'constraint' => 64]])->createTable('race_analyses');
         db_connect()->resetDataCache(); // the tests share one connection, which remembers the columns of the last table
     }
 
@@ -39,7 +36,6 @@ final class TicketsTest extends CIUnitTestCase
     {
         if ($this->table !== null) {
             $this->table->down();
-            \Config\Database::forge()->dropTable('race_analyses');
         }
         parent::tearDown();
     }
@@ -108,7 +104,6 @@ final class TicketsTest extends CIUnitTestCase
             $this->race($odds, choices: $choices);
             $row = (new RaceTicketModel())->first();
             $this->table->down();
-            \Config\Database::forge()->dropTable('race_analyses');
             $this->table = null;
 
             return [(int) $row['quinella_strong'], (int) $row['trifecta_strong']];
@@ -141,7 +136,6 @@ final class TicketsTest extends CIUnitTestCase
 
         $this->assertStringContainsString('data-race-url="' . site_url('tickets/race') . '"', $html);
         $this->assertStringContainsString('data-settle-url="' . site_url('tickets/settle') . '"', $html);
-        $this->assertStringContainsString('data-ai-ids-url="' . site_url('racing/ai-analysis/saved-ids') . '"', $html);
         $this->assertStringContainsString('public/js/tickets.js', $html);
         $this->assertStringContainsString('href="' . site_url('tickets') . '"', $html);
         $this->assertStringContainsString('<option value="24" selected>', $html);
@@ -178,20 +172,6 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame([0, 0, 0], [$d['checked'], $d['settled'], $d['remaining']]);
         $this->assertArrayHasKey('csrf_token', $d);
         $this->assertSame([null, 'kept'], [cache('racing_feed_old'), cache('something_else')]);
-    }
-
-    public function testTheResultsPageMarksTheRacesTheUserHasAnAnalysisFor(): void
-    {
-        $this->makeTable();
-        $this->race([1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]);
-        $save = static fn (string $user, string $race) => db_connect()->table('race_analyses')->insert(['user_id' => $user, 'source' => 'ladbrokes', 'race_id' => $race]);
-
-        $save('X', 'another-race');
-        $save('someone-else', self::RACE);
-        $this->assertStringNotContainsString('AI saved', $this->page('results'));
-
-        $save('X', self::RACE); // the signed-in user's own
-        $this->assertSame(1, substr_count($this->page('results'), 'AI saved</span>'));
     }
 
     public function testTheResultsPageCountsTheSavedTickets(): void

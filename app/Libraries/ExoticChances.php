@@ -5,7 +5,7 @@ namespace App\Libraries;
 /**
  * Quinella and trifecta chances of a race, worked out from its win odds alone, the tickets most likely to hit, and its
  * bankers: the runners very likely to finish in the first three.
- * Pure: no AI, no form, no database. Used only by Racing → Tickets; the tips and the hit rule (HitRule) do not use it.
+ * Pure: no AI, no form, no database. Used only by Racing → Tickets.
  *
  * The win chance is 1 / odds without the bookmaker's margin (MarketOdds). A runner that does not win runs second or third
  * by its share among the runners left, but favourites fill those places less often than their win chance says, so each

@@ -1,10 +1,9 @@
 <?php
 
-use App\Libraries\AnalysisStats;
 use App\Libraries\ExoticChances;
 use App\Libraries\TicketStats;
 
-/** @var array $filters @var bool $saving @var int $pending @var array $stats @var int $total @var array $rows @var list<string> $aiSaved ids of the races with a saved AI analysis @var int $page @var int $pages */
+/** @var array $filters @var bool $saving @var int $pending @var array $stats @var int $total @var array $rows @var int $page @var int $pages */
 
 $strong  = $filters['races'] === 'strong';
 $groupOf = ['Quinella' => 'quinella', 'Trifecta' => 'trifecta', 'First 3' => 'top3']; // their keys in the halves and groups
@@ -52,8 +51,8 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
 <?= $this->section('title') ?>Ticket results<?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
-<?php /* analysis.js: submits the filters when one changes, and looks for new results (settle) */ ?>
-<section class="panel analysis racing" id="analysis" data-settle-url="<?= esc(site_url('tickets/settle'), 'attr') ?>" data-pending="<?= (int) $pending ?>">
+<?php /* ticket_results.js: submits the filters when one changes, and looks for new results (settle) */ ?>
+<section class="panel analysis racing" id="ticketResults" data-settle-url="<?= esc(site_url('tickets/settle'), 'attr') ?>" data-pending="<?= (int) $pending ?>">
     <div class="panel-head db-head">
         <div>
             <p class="eyebrow">Racing · Tickets</p>
@@ -88,7 +87,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
         <label class="an-field"><span class="an-label">Type</span>
             <select name="discipline">
                 <option value="">All types</option>
-                <?php foreach (AnalysisStats::DISCIPLINES as $k => $label): ?>
+                <?php foreach (TicketStats::DISCIPLINES as $k => $label): ?>
                     <option value="<?= $k ?>" <?= $filters['discipline'] === $k ? 'selected' : '' ?>><?= esc($label) ?></option>
                 <?php endforeach; ?>
             </select>
@@ -218,7 +217,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             For a trifecta, all three places must be ticked; for the first 3, two of the three.</p>
         <div class="tk-list">
             <?php foreach ($rows as $r): ?>
-                <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $filters['bar'], 'ai' => in_array($r['race_id'], $aiSaved, true)]) ?>
+                <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $filters['bar']]) ?>
             <?php endforeach; ?>
         </div>
 
@@ -233,5 +232,5 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
     <?php endif; ?>
 </section>
 
-<script src="<?= asset_url('public/js/analysis.js') ?>"></script>
+<script src="<?= asset_url('public/js/ticket_results.js') ?>"></script>
 <?= $this->endSection() ?>

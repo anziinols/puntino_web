@@ -1,6 +1,5 @@
 <?php
 
-use App\Libraries\AnalysisStats;
 use App\Libraries\TicketStats;
 
 /**
@@ -11,7 +10,6 @@ use App\Libraries\TicketStats;
  * @var array $bets   'Quinella' and 'Trifecta' => the chosen ticket of each (TicketStats::TICKETS)
  * @var bool  $strong only strong bets, and the top 3 of races with a banker, are counted
  * @var int   $bar    the chance a ticket needs to be strong (ExoticChances::BARS)
- * @var bool  $ai     the user has a saved AI analysis for this race
  */
 
 $result  = json_decode((string) $r['result'], true);
@@ -43,8 +41,7 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
     <header class="tk-head">
         <time class="countdown tk-time" data-utc="<?= gmdate('Y-m-d\TH:i:s\Z', strtotime($r['race_start'])) ?>"><?= date('H:i', strtotime($r['race_start'])) ?> UTC</time>
         <a class="tk-name" href="<?= esc($link, 'attr') ?>" title="Open the form guide"><?= esc("{$r['meeting']} {$r['race_title']}") ?></a>
-        <span class="tk-info"><?= date('j M Y', strtotime($r['race_date'])) ?> · <span class="rc-type rc-type-<?= esc($r['discipline'], 'attr') ?>"><?= esc(AnalysisStats::DISCIPLINES[$r['discipline']] ?? '') ?></span> · <?= $count((int) $r['field'], 'runner') ?>
-            <?php if ($ai): ?><span class="rc-ai rc-ai-on" title="You have a saved AI analysis for this race"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>AI saved</span><?php endif; ?></span>
+        <span class="tk-info"><?= date('j M Y', strtotime($r['race_date'])) ?> · <span class="rc-type rc-type-<?= esc($r['discipline'], 'attr') ?>"><?= esc(TicketStats::DISCIPLINES[$r['discipline']] ?? '') ?></span> · <?= $count((int) $r['field'], 'runner') ?></span>
         <span class="tk-state">
             <?php if ($outcome !== ''): ?><span class="badge <?= ['hit' => 'badge-success', 'part' => 'badge-user', 'miss' => 'badge-error'][$outcome] ?>"><?= $hits ?> of <?= count($counted) ?> hit</span>
             <?php else: ?><span class="badge rc-b-closed"><?= $result ? 'Not counted' : (['abandoned' => 'Abandoned', 'unavailable' => 'No result'][$r['status']] ?? 'Waiting…') ?></span><?php endif; ?>

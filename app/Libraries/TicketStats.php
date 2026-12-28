@@ -5,7 +5,7 @@ namespace App\Libraries;
 /**
  * How the saved tickets and top 3s of Racing → Tickets did (RaceTicketModel), for their results page. Pure: no database.
  *
- * A ticket hits when the winning quinella or trifecta is on it, dead heats included (HitRule::exotics()). A top 3 (the
+ * A ticket hits when the winning quinella or trifecta is on it, dead heats included. A top 3 (the
  * three likeliest runners of a race) hits when at least two of them finish in the first three, in any order. Hits are set against the chances given when they were saved, so a run of easy races does
  * not look like an improvement. What a ticket paid back counts only where the tote dividends are known. Not counted: races
  * that were abandoned or have no result, and races that lost a runner after their tickets were saved (bets on it are
@@ -13,6 +13,11 @@ namespace App\Libraries;
  */
 final class TicketStats
 {
+    public const DISCIPLINES = ['T' => 'Thoroughbred', 'G' => 'Greyhound', 'H' => 'Harness'];
+
+    /** Field sizes (runners when the tickets were saved), by the most runners in each group. */
+    public const SIZES = [6 => '6 or fewer', 8 => '7 to 8', 11 => '9 to 11', PHP_INT_MAX => '12 or more'];
+
     /**
      * The five tickets of a race. size = how many quinella pairs it holds, or the most trifecta bets. past = the same ticket
      * on past races at their final odds, in those where it was strong at each bar (ExoticChances::BARS) and in all: hits,
@@ -336,8 +341,8 @@ final class TicketStats
     private static function groupsOf(array $row, array $s, float $days): array
     {
         $date  = strtotime($row['race_date']);
-        $types = array_keys(AnalysisStats::DISCIPLINES);
-        $size  = min(array_filter(array_keys(AnalysisStats::SIZES), static fn ($most) => $row['field'] <= $most));
+        $types = array_keys(self::DISCIPLINES);
+        $size  = min(array_filter(array_keys(self::SIZES), static fn ($most) => $row['field'] <= $most));
         $tens  = min(9, (int) floor(10 * $s['chance'] + 1e-9));
 
         if ($days <= 14) {
@@ -351,8 +356,8 @@ final class TicketStats
 
         return [
             'period' => [$from, $period],
-            'type'   => [array_search($row['discipline'], $types, true), AnalysisStats::DISCIPLINES[$row['discipline']]],
-            'size'   => [$size, AnalysisStats::SIZES[$size]],
+            'type'   => [array_search($row['discipline'], $types, true), self::DISCIPLINES[$row['discipline']]],
+            'size'   => [$size, self::SIZES[$size]],
             'chance' => [$tens, (10 * $tens) . ' to ' . (10 * $tens + 10) . '%'],
         ];
     }
@@ -367,11 +372,11 @@ final class TicketStats
                 if ($i === $j || $places[$x] > $places[$y]) {
                     continue; // not an order they can have finished in
                 }
-                if (($places[$x] < $places[$y] || $i < $j) && HitRule::exotics([$x, $y], $places)['quinella']) {
+                if (($places[$x] < $places[$y] || $i < $j) && self::finished([$x, $y], $places)) {
                     $won['quinella'][] = [$x, $y];
                 }
                 foreach ($placed as $k => $z) {
-                    if ($i !== $k && $j !== $k && $places[$y] <= $places[$z] && HitRule::exotics([$x, $y, $z], $places)['trifecta']) {
+                    if ($i !== $k && $j !== $k && $places[$y] <= $places[$z] && self::finished([$x, $y, $z], $places)) {
                         $won['trifecta'][] = [$x, $y, $z];
                     }
                 }
@@ -379,6 +384,18 @@ final class TicketStats
         }
 
         return $won;
+    }
+
+    /** Did these runners finish first, second (and third) in this order? After a dead heat more than one order did. */
+    private static function finished(array $order, array $places): bool
+    {
+        foreach ($order as $i => $runner) {
+            if ($places[$runner] > $i + 1) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Is this finishing order on the ticket? $runners as ticket() gives them. */

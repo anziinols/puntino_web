@@ -1,6 +1,5 @@
 <?php
 
-use App\Libraries\AnalysisStats;
 use App\Libraries\ExoticChances;
 use App\Libraries\TicketStats;
 
@@ -17,7 +16,6 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 <section class="panel racing" id="tickets"
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
          data-race-url="<?= esc(site_url('tickets/race'), 'attr') ?>"
-         data-ai-ids-url="<?= esc(site_url('racing/ai-analysis/saved-ids'), 'attr') ?>"
          data-settle-url="<?= $saving ? esc(site_url('tickets/settle'), 'attr') : '' ?>"
          data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>">
     <div class="panel-head db-head">
@@ -28,13 +26,12 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         <a class="btn-ghost btn-inline" href="<?= site_url('tickets/results') ?>" data-results="<?= esc(site_url('tickets/results'), 'attr') ?>">Results of saved tickets</a>
     </div>
 
-    <p class="an-rule">Worked out from the win odds alone: no AI is used, and your tips and analyses are not changed.
+    <p class="an-rule">Worked out from the win odds alone: no AI is used.
         A ticket is <strong>strong</strong> when its own chance reaches the bar you choose: the three pairs together for the quinella, the ticket of the size you choose for the trifecta.
         A higher bar means fewer races and more hits (table at the end of the page).
         A <strong>banker</strong> is a runner with a chance of at least <?= round(100 * ExoticChances::BANKER) ?>% of finishing in the first three. The <strong>first 3</strong> are a hit when at least 2 of them finish in the first three, in any order.
         Gold runner numbers mark strong bets and bankers. Use them once the race says <strong>Ready</strong>: odds from the last two minutes are as good as the final ones, earlier odds are not.
-        They hit more often than the rest, but no profit is proven.
-        <strong>AI saved</strong> marks a race you have a saved AI analysis for in the form guide.</p>
+        They hit more often than the rest, but no profit is proven.</p>
 
     <?php if ($saving): ?>
         <p class="an-rule"><strong>Tickets and bankers are saved while this page is open</strong>, also in a background tab: each race of the types ticked below, strong or not, from the odds of its last two minutes.
@@ -63,7 +60,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         </div>
 
         <div id="tkTypes" class="rc-types" role="group" aria-label="Race types">
-            <?php foreach (AnalysisStats::DISCIPLINES as $key => $label): ?>
+            <?php foreach (TicketStats::DISCIPLINES as $key => $label): ?>
                 <label><input type="checkbox" value="<?= $key ?>" checked> <?= $label ?> <span class="n" data-n="<?= $key ?>">…</span></label>
             <?php endforeach; ?>
         </div>

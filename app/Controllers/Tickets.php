@@ -2,12 +2,10 @@
 
 namespace App\Controllers;
 
-use App\Libraries\AnalysisStats;
 use App\Libraries\ExoticChances;
 use App\Libraries\RacingFeeds;
 use App\Libraries\TicketService;
 use App\Libraries\TicketStats;
-use App\Models\RaceAnalysisModel;
 use App\Models\RaceTicketModel;
 use RuntimeException;
 use Throwable;
@@ -15,8 +13,7 @@ use Throwable;
 /**
  * Racing → Tickets: how likely a quinella and a trifecta are in each coming race, worked out from the current odds
  * (ExoticChances), and the tickets most likely to hit. Each race's tickets are saved from its last odds (TicketService) and
- * counted once it has run (TicketStats). On pages of their own: they call no AI, and neither use nor change the tips, the
- * analyses and their hit rule. They only mark the races the user has a saved AI analysis for.
+ * counted once it has run (TicketStats). They call no AI.
  * GET tickets             the page; its script lists the races (racing/feed) and asks for the tickets of each
  * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date,
  *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page)
@@ -77,7 +74,6 @@ class Tickets extends BaseController
             'stats'   => TicketStats::build($rows, $filters),
             'total'   => count($listed),
             'rows'    => $shown,
-            'aiSaved' => (new RaceAnalysisModel())->savedAmong((string) session()->get('user_id'), array_column($shown, 'race_id')),
             'page'    => $page,
             'pages'   => $pages,
         ]);
@@ -121,7 +117,7 @@ class Tickets extends BaseController
         return [
             'races'      => $val('races') === 'all' ? 'all' : 'strong',
             'bar'        => $this->bar(),
-            'discipline' => isset(AnalysisStats::DISCIPLINES[$val('discipline')]) ? $val('discipline') : '',
+            'discipline' => isset(TicketStats::DISCIPLINES[$val('discipline')]) ? $val('discipline') : '',
             'quinella'   => $ticket('quinella', 'q3'),
             'trifecta'   => $ticket('trifecta', 't24'),
             'from'       => $date($val('from')),
