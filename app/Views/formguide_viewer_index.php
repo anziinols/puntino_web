@@ -8,18 +8,17 @@
 
     <a href="<?= site_url('dashboard') ?>" class="btn-back">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-        <span>Back to today's racing</span>
+        <span>Back to the tickets</span>
     </a>
     <div class="panel-head fg-head">
         <div>
             <p class="eyebrow">Form guide</p>
             <h1 class="h-page">Read the form</h1>
         </div>
-        <a class="btn-ghost btn-inline" href="<?= site_url('tickets') ?>">Tickets</a>
     </div>
 
     <div class="rc-controls fg-controls">
-        <?php /* Opened from a dashboard record the date and type are fixed: keep the inputs for the script but hide them */ ?>
+        <?php /* Opened from a race on the dashboard the date and type are fixed: keep the inputs for the script but hide them */ ?>
         <div class="fg-source-inputs"<?= $fromRecord ? ' hidden' : '' ?>>
             <input id="date" type="date" class="rc-input" title="Race date">
             <select id="category" title="Race type">

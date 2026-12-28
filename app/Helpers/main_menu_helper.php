@@ -13,10 +13,9 @@ function getMainMenu(): array
         [
             'label' => 'Racing',
             'items' => [
+                // The Tickets page: quinella and trifecta chances from the odds alone (ExoticChances)
                 ['label' => 'Dashboard',  'url' => 'dashboard',  'icon' => '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'],
                 ['label' => 'Form guide', 'url' => 'form-guide', 'icon' => '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h7"/>'],
-                // Quinella and trifecta chances from the odds alone (ExoticChances)
-                ['label' => 'Tickets',    'url' => 'tickets',    'icon' => '<path d="M3 6h18v3.5a2.5 2.5 0 0 0 0 5V18H3v-3.5a2.5 2.5 0 0 0 0-5z"/><path d="M14 6v2.5M14 10.8v2.4M14 15.5V18"/>'],
             ],
         ],
         [

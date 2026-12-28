@@ -1,5 +1,5 @@
 /**
- * Racing → Tickets: the races of the next hour with their quinella and trifecta chances and tickets, and their bankers.
+ * The Tickets page (the dashboard): the races of the next hour with their quinella and trifecta chances and tickets, and their bankers.
  * The race list comes from racing/feed, each race's tickets from tickets/race (app/Controllers/Tickets.php), which works
  * them out from the odds of that moment and saves them when the odds are from the last two minutes. Races are read again as
  * their start nears, on their own. A minimised window or background tab reads only what is still to be saved.

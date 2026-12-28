@@ -7,7 +7,7 @@ use App\Models\TicketAlertModel;
 use Throwable;
 
 /**
- * Notifications of Racing → Tickets: tells every device that asked for them about a banker, a strong quinella or a strong
+ * Notifications of the Tickets page: tells every device that asked for them about a banker, a strong quinella or a strong
  * trifecta, by the bar, trifecta size and race types chosen on that device. Only on the odds of the last two minutes, when
  * the Tickets page calls a race Ready. Each device is told each of the three once per race.
  *
@@ -74,7 +74,7 @@ class TicketNotifier
             'tag'   => 'test',
             'title' => 'Notifications work',
             'body'  => 'You will be told here about bankers, strong quinellas and strong trifectas.',
-            'url'   => 'tickets',
+            'url'   => 'dashboard',
         ], MINUTE, 'test');
         $this->forgetIfGone($device, $result);
 
@@ -120,7 +120,7 @@ class TicketNotifier
             'title' => trim($race['meeting'] . ' ' . ($number[0] ?? '')) . ' · ' . TicketStats::DISCIPLINES[$race['discipline']],
             'start' => 1000 * $start, // shown in the device's own time zone
             'body'  => implode("\n", $found),
-            'url'   => 'tickets' . (array_keys($found) === ['banker'] ? '?view=bankers' : ''),
+            'url'   => 'dashboard' . (array_keys($found) === ['banker'] ? '?view=bankers' : ''),
         ];
     }
 

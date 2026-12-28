@@ -5,7 +5,7 @@ namespace App\Models;
 use App\Shared\Traits\HasUlid;
 use CodeIgniter\Model;
 
-/** The phones and computers that asked for the notifications of Racing → Tickets, each with the choices made on it. */
+/** The phones and computers that asked for the notifications of the Tickets page, each with the choices made on it. */
 class PushSubscriptionModel extends Model
 {
     use HasUlid;

@@ -2,14 +2,13 @@
 
 namespace App\Controllers;
 
-use App\Libraries\MarketOdds;
 use App\Libraries\RacingFeeds;
 use RuntimeException;
 
 /**
- * JSON endpoints for the dashboard race viewer and the form guide (signed-in users only — see Routes.php).
+ * JSON endpoints for the Tickets page and the form guide (signed-in users only — see Routes.php).
  *
- * GET racing/feed?source=lad_meetings|lad_race|lad_odds [&date=YYYY-MM-DD][&hours=1-24][&category=T|H|G][&id=<race id>]
+ * GET racing/feed?source=lad_meetings|lad_race [&date=YYYY-MM-DD][&hours=1-24][&category=T|H|G][&id=<race id>]
  * lad_meetings with hours: meetings racing within that many hours either side of now, instead of one date.
  * Ladbrokes is the only racing feed.
  */
@@ -28,29 +27,13 @@ class RacingFeed extends BaseController
             $data = match ($source) {
                 'lad_meetings' => $this->meetings($feeds, strtoupper((string) ($this->request->getGet('category') ?: 'T'))),
                 'lad_race'     => $feeds->ladbrokesRace($id),
-                'lad_odds'     => $this->odds($feeds->ladbrokesRace($id)),
-                default        => throw new RuntimeException('Unknown source. Use lad_meetings, lad_race or lad_odds.', 400),
+                default        => throw new RuntimeException('Unknown source. Use lad_meetings or lad_race.', 400),
             };
 
             return $this->response->setHeader('Cache-Control', 'no-store')->setJSON($data);
         } catch (RuntimeException $e) {
             return $this->jsonError($e);
         }
-    }
-
-    /**
-     * Whether a race has usable odds (MarketOdds: at least 75% of the runners left priced). Small, so the dashboard can check many races.
-     */
-    private function odds(array $data): array
-    {
-        $runners = array_filter($data['race']['runners'] ?? [], static fn ($r) => empty($r['scratched']));
-        $priced  = count(array_filter($runners, static fn ($r) => MarketOdds::odds($r['odds'] ?? null) !== null));
-
-        return [
-            'has_odds' => MarketOdds::chances($data['race']['runners'] ?? []) !== null,
-            'priced'   => $priced,
-            'field'    => count($runners),
-        ];
     }
 
     private function jsonError(RuntimeException $e)

@@ -14,11 +14,11 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Racing → Tickets: how likely a quinella and a trifecta are in each coming race, worked out from the current odds
- * (ExoticChances), and the tickets most likely to hit. Each race's tickets are saved from its last odds (TicketService) and
- * counted once it has run (TicketStats). They call no AI. Devices that asked for it are told about bankers and strong
- * tickets (TicketNotifier; TicketAlerts turns that on and off).
- * GET tickets             the page; its script lists the races (racing/feed) and asks for the tickets of each
+ * The Tickets page, which is the dashboard: how likely a quinella and a trifecta are in each coming race, worked out from the
+ * current odds (ExoticChances), and the tickets most likely to hit. Each race's tickets are saved from its last odds
+ * (TicketService) and counted once it has run (TicketStats). They call no AI. Devices that asked for it are told about
+ * bankers and strong tickets (TicketNotifier; TicketAlerts turns that on and off).
+ * GET dashboard           the page; its script lists the races (racing/feed) and asks for the tickets of each
  * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date,
  *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page)
  * GET tickets/results     how the saved tickets did (filters in the query string)
@@ -32,6 +32,7 @@ class Tickets extends BaseController
     public function index()
     {
         return view('tickets_race_index', [
+            'name'    => session()->get('name'),
             'saving'  => (new RaceTicketModel())->ready(),
             'watched' => TicketService::isWatched(),
             'pushKey' => $this->pushKey(),

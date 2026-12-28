@@ -38,7 +38,7 @@ self.addEventListener('push', event => {
     }));
 });
 
-// Go to the Tickets page: the one that is open, or a new one
+// Go to the Tickets page (the dashboard): the one that is open, or a new one
 self.addEventListener('notificationclick', event => {
     event.notification.close();
     const { url } = event.notification.data;

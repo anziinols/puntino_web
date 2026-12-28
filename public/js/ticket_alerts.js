@@ -1,5 +1,5 @@
 /**
- * Racing → Tickets: turns the notifications about bankers and strong tickets on and off for this device.
+ * The Tickets page: turns the notifications about bankers and strong tickets on and off for this device.
  * The browser gives an address for this device (Push API), the server keeps it with the choices of the page
  * (app/Controllers/TicketAlerts.php) and sends to it (app/Libraries/TicketNotifier.php); public/sw.js shows what arrives.
  */
@@ -43,7 +43,7 @@
         toggle.classList.toggle('btn-ghost', !!subscription);
         test.hidden = !subscription;
         text.textContent = message || (denied ? 'Blocked for this site. Allow notifications in the browser\'s or phone\'s settings, then reload the page.'
-            : subscription ? `On: bankers, and quinellas and trifectas from ${bar.value}%, of the race types ticked below, about two minutes before the start.${'watched' in panel.dataset ? '' : ' The background check is not running on the server: until it does, they come only while a Tickets page is open on a computer.'}`
+            : subscription ? `On: bankers, and quinellas and trifectas from ${bar.value}%, of the race types ticked below, about two minutes before the start.${'watched' in panel.dataset ? '' : ' The background check is not running on the server: until it does, they come only while the dashboard is open on a computer.'}`
             : 'Get a pop-up on this phone or computer for each banker, strong quinella and strong trifecta, also when the app is minimised.');
     }
 

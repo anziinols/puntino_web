@@ -6,7 +6,7 @@ use App\Models\RaceTicketModel;
 use Throwable;
 
 /**
- * Saves the tickets and bankers of Racing → Tickets and looks up how their races ended, so their hits can be counted
+ * Saves the tickets and bankers of the Tickets page and looks up how their races ended, so their hits can be counted
  * (TicketStats).
  * It reads and writes the race_tickets table only.
  *

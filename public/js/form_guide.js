@@ -2,7 +2,7 @@
  * Form guide viewer.
  * Ported from dev_guide/bet_data/form_guide.html. Data comes from the app's own
  * racing/feed endpoint (app/Controllers/RacingFeed.php). Ladbrokes is the only source.
- * Opened from a dashboard row with ?date=&category=&meeting=&race= (source=ladbrokes is kept in the link)
+ * Opened from a race on the dashboard with ?date=&category=&meeting=&race= (source=ladbrokes is kept in the link)
  */
 (() => {
     const root = document.getElementById('formGuide');

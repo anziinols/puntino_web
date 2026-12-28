@@ -58,10 +58,10 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             <p class="eyebrow">Racing · Tickets</p>
             <h1 class="h-page">Ticket results</h1>
         </div>
-        <a class="btn-ghost btn-inline" href="<?= site_url('tickets') ?>">Coming races</a>
+        <a class="btn-ghost btn-inline" href="<?= site_url('dashboard') ?>">Coming races</a>
     </div>
 
-    <p class="an-rule">The <a class="link" href="<?= site_url('tickets') ?>">Tickets page</a> saves each race's tickets and bankers from the odds of its last two minutes, and they are never changed after the race.
+    <p class="an-rule">The <a class="link" href="<?= site_url('dashboard') ?>">dashboard</a> saves each race's tickets and bankers from the odds of its last two minutes, and they are never changed after the race.
         A ticket is a <strong>hit</strong> when the winning quinella or trifecta was on it. The <strong>first 3</strong>, our three likeliest runners, are a hit when at least 2 of them finished in the first three, in any order.
         A ticket was <strong>strong</strong> when its own chance reached the bar chosen below; the best pair goes by its three pairs together. Under “Strong or banker” the first 3 count in races with a banker.
         <strong>Said</strong> = how often they should hit by the chances they were given. Compare the two: a week of easy races has more hits without the tickets being any better.</p>
@@ -119,7 +119,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
     <?php if ($total === 0): ?>
         <div class="an-empty">
             <p><strong>No saved tickets here yet.</strong></p>
-            <p>Keep the <a class="link" href="<?= site_url('tickets') ?>">Tickets page</a> open, in a background tab if you like. Each race's tickets and bankers are saved two minutes before its start and counted here once it has run.</p>
+            <p>Keep the <a class="link" href="<?= site_url('dashboard') ?>">dashboard</a> open, in a background tab if you like. Each race's tickets and bankers are saved two minutes before its start and counted here once it has run.</p>
             <?php if ($strong || $filters['discipline'] . $filters['from'] . $filters['to'] !== ''): ?>
                 <p class="muted-cell">Races that do not match the choices above are left out. <a class="link" href="<?= site_url('tickets/results?races=all') ?>">Show every saved race</a></p>
             <?php endif; ?>
@@ -211,7 +211,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
 
     <section class="an-card">
         <h2 class="an-h">Race by race <span class="rc-count"><?= $count($total, 'race') ?></span></h2>
-        <p class="an-sub">The same cards as on the Tickets page, now with the result.
+        <p class="an-sub">The same cards as on the dashboard, now with the result.
             <span class="tk-mark is-hit" aria-hidden="true">✓</span> hit, <span class="tk-mark is-miss" aria-hidden="true">✕</span> missed.
             A green number <b class="tk-num is-placed">4</b> finished where the bet needed it, a faded one did not.
             For a trifecta, all three places must be ticked; for the first 3, two of the three.</p>

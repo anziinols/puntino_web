@@ -3,7 +3,7 @@
 namespace App\Libraries;
 
 /**
- * How the saved tickets and top 3s of Racing → Tickets did (RaceTicketModel), for their results page. Pure: no database.
+ * How the saved tickets and top 3s of the Tickets page did (RaceTicketModel), for their results page. Pure: no database.
  *
  * A ticket hits when the winning quinella or trifecta is on it, dead heats included. A top 3 (the
  * three likeliest runners of a race) hits when at least two of them finish in the first three, in any order. Hits are set against the chances given when they were saved, so a run of easy races does

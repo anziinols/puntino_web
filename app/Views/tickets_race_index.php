@@ -4,8 +4,9 @@ use App\Libraries\ExoticChances;
 use App\Libraries\TicketStats;
 
 /**
- * The races and their tickets are loaded by public/js/tickets.js.
+ * The dashboard. The races and their tickets are loaded by public/js/tickets.js.
  *
+ * @var string  $name    the signed-in user
  * @var bool    $saving  false until the race_tickets table exists
  * @var bool    $watched the background check is running (php spark tickets:watch)
  * @var ?string $pushKey the server's key for notifications; '' = their tables do not exist yet, null = it cannot send any
@@ -16,7 +17,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 ?>
 <?= $this->extend('templates/main_template') ?>
 
-<?= $this->section('title') ?>Tickets<?= $this->endSection() ?>
+<?= $this->section('title') ?>Dashboard<?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 <section class="panel racing" id="tickets"
@@ -26,13 +27,13 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
          data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>">
     <div class="panel-head db-head">
         <div>
-            <p class="eyebrow">Racing · next hour</p>
+            <p class="eyebrow">Welcome back, <?= esc($name) ?></p>
             <h1 class="h-page">Quinella and trifecta tickets</h1>
         </div>
         <a class="btn-ghost btn-inline" href="<?= site_url('tickets/results') ?>" data-results="<?= esc(site_url('tickets/results'), 'attr') ?>">Results of saved tickets</a>
     </div>
 
-    <p class="an-rule">Worked out from the win odds alone: no AI is used.
+    <p class="an-rule">The races of the next hour, worked out from the win odds alone: no AI is used.
         A ticket is <strong>strong</strong> when its own chance reaches the bar you choose: the three pairs together for the quinella, the ticket of the size you choose for the trifecta.
         A higher bar means fewer races and more hits (table at the end of the page).
         A <strong>banker</strong> is a runner with a chance of at least <?= round(100 * ExoticChances::BANKER) ?>% of finishing in the first three. The <strong>first 3</strong> are a hit when at least 2 of them finish in the first three, in any order.

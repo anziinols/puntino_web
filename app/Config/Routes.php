@@ -13,16 +13,17 @@ $routes->post('logout', 'Auth::logout');
 
 // Signed-in users
 $routes->group('', ['filter' => 'auth'], static function ($routes) {
-    $routes->get('dashboard', 'Dashboard::index');
+    $routes->get('dashboard', 'Tickets::index'); // the Tickets page is the dashboard
     $routes->get('form-guide', 'FormGuide::index');
     $routes->get('racing/feed', 'RacingFeed::index');
-    $routes->get('tickets', 'Tickets::index');
     $routes->get('tickets/race', 'Tickets::race');
     $routes->get('tickets/results', 'Tickets::results');
     $routes->post('tickets/settle', 'Tickets::settle');
     $routes->post('tickets/alerts', 'TicketAlerts::save');
     $routes->post('tickets/alerts/test', 'TicketAlerts::test');
     $routes->post('tickets/alerts/delete', 'TicketAlerts::delete');
+    // Where these pages used to be: bookmarks and notifications sent before still open them
+    $routes->addRedirect('tickets', 'dashboard');
     $routes->post('chat', 'Chat::ask');
     $routes->get('profile', 'Profile::index');
     $routes->put('profile', 'Profile::update');

@@ -9,7 +9,7 @@ use App\Libraries\WebPush;
 use App\Models\PushSubscriptionModel;
 
 /**
- * The notifications of Racing → Tickets on the user's own devices (public/js/ticket_alerts.js). JSON.
+ * The notifications of the Tickets page on the user's own devices (public/js/ticket_alerts.js). JSON.
  * POST tickets/alerts         turn them on for this device, or update its choices: endpoint, p256dh and auth from the
  *                             browser, bar, bets and types from the page
  * POST tickets/alerts/test    send this device a test message (endpoint)

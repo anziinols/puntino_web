@@ -102,7 +102,7 @@ final class TicketNotifierTest extends CIUnitTestCase
 
         [, $message, $ttl] = $this->sent[0];
         $this->assertSame('Sandown R5 · Greyhound', $message['title']);
-        $this->assertSame('tickets', $message['url']);
+        $this->assertSame('dashboard', $message['url']);
         $this->assertMatchesRegularExpression('#^Bankers 1 \(\d+%\), 2 \(\d+%\)\nStrong quinella \d+%: 1-2, 1-3, 1-4\nStrong trifecta \d+%: \S.*$#', $message['body']);
         $this->assertEqualsWithDelta(90 + 180, $ttl, 2);
     }
@@ -113,7 +113,7 @@ final class TicketNotifierTest extends CIUnitTestCase
 
         $this->assertSame(0, $this->tell(self::WEAK));
         $this->assertSame(1, $this->tell(self::BANKER));
-        $this->assertSame('tickets?view=bankers', $this->sent[0][1]['url']);
+        $this->assertSame('dashboard?view=bankers', $this->sent[0][1]['url']);
         $this->assertStringNotContainsString('Strong', $this->sent[0][1]['body']);
         $this->assertSame(1, $this->tell(self::STRONG)); // the same race became strong: told again, with everything
         $this->assertStringContainsString('Banker', $this->sent[1][1]['body']);

@@ -137,7 +137,8 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('data-race-url="' . site_url('tickets/race') . '"', $html);
         $this->assertStringContainsString('data-settle-url="' . site_url('tickets/settle') . '"', $html);
         $this->assertStringContainsString('public/js/tickets.js', $html);
-        $this->assertStringContainsString('href="' . site_url('tickets') . '"', $html);
+        $this->assertStringContainsString('href="' . site_url('dashboard') . '"', $html);
+        $this->assertStringContainsString('Welcome back, Test', $html);
         $this->assertStringContainsString('<option value="24" selected>', $html);
         $this->assertMatchesRegularExpression('~<select id="tkBar">\s*<option value="60" >60%</option>\s*<option value="70" selected>70%</option>\s*<option value="80" >80%</option>~', $html);
         $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
