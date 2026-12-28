@@ -39,8 +39,7 @@ class RacingFeed extends BaseController
     }
 
     /**
-     * Whether a race has usable odds, by the same rule the race analysis uses (MarketOdds: at least 75% of the
-     * runners left priced). Small, so the dashboard can check many races.
+     * Whether a race has usable odds (MarketOdds: at least 75% of the runners left priced). Small, so the dashboard can check many races.
      */
     private function odds(array $data): array
     {

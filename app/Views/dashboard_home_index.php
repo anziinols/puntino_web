@@ -5,9 +5,7 @@
 <?= $this->section('content') ?>
 <section class="panel racing" id="racing"
          data-feed-url="<?= esc(site_url('racing/feed'), 'attr') ?>"
-         data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>"
-         data-ai-saved-ids-url="<?= esc(site_url('racing/ai-analysis/saved-ids'), 'attr') ?>"
-         data-settle-url="<?= esc(site_url('analysis/settle'), 'attr') ?>">
+         data-form-url="<?= esc(site_url('form-guide'), 'attr') ?>">
     <div class="panel-head db-head">
         <div>
             <p class="eyebrow"><span>Racing</span> <span id="todayLabel" class="db-date"></span></p>
@@ -32,11 +30,6 @@
         </div>
 
         <span id="status" class="rc-status">Ready</span>
-    </div>
-
-    <div id="viewTabs" class="rc-tabs" role="tablist" aria-label="Races" hidden>
-        <button type="button" role="tab" data-view="upcoming" aria-selected="true">Upcoming <span class="n" data-count="upcoming"></span></button>
-        <button type="button" role="tab" data-view="results" aria-selected="false">Results <span class="n" data-count="results"></span></button>
     </div>
 
     <div id="results" class="rc-results">

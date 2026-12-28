@@ -766,7 +766,7 @@ h1 {
 .rc-b-open    { background: rgba(15, 165, 82, .18); color: #9BE8BB; }
 .rc-b-results { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
 .rc-b-closed  { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
-/* Next race has no usable odds yet: the AI analysis refuses it */
+/* Next race has no usable odds yet */
 .rc-b-noodds  { background: rgba(220, 80, 60, .18); color: #FFD4CC; margin-left: .35rem; cursor: help; }
 
 .countdown { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; color: var(--text); }
@@ -790,7 +790,7 @@ h1 {
     font-size: .78rem;
 }
 
-/* Upcoming / Results tabs */
+/* Tabs above a list of races (Tickets page) */
 .rc-tabs {
     display: inline-flex;
     gap: 4px;
@@ -861,50 +861,6 @@ h1 {
 
 .racing .rc-table tbody tr { transition: background .15s; }
 
-/* Results tab: hit or miss, and which pick won */
-.rc-c-verdict .badge, .rc-pick { white-space: nowrap; }
-/* Every column in view without scrolling sideways, the review mark included */
-@media (min-width: 701px) {
-    .racing .rc-table-results th, .racing .rc-table-results td { padding-left: 10px; padding-right: 10px; }
-    .racing .rc-table-results td.rc-c-verdict, .racing .rc-table-results td.rc-c-ai, .racing .rc-table-results td.rc-course { white-space: normal; line-height: 1.7; }
-    .racing .rc-table-results .rc-ai-reviewed { margin-left: 0; white-space: nowrap; }
-}
-@media (min-width: 701px) and (max-width: 1250px) {
-    /* The whole row opens the result, so the link column can go */
-    .racing .rc-table-results th:nth-child(2), .racing .rc-table-results td.rc-c-country,
-    .racing .rc-table-results th:last-child, .racing .rc-table-results td.rc-go { display: none; }
-    .racing .rc-table-results th, .racing .rc-table-results td { padding-left: 5px; padding-right: 5px; }
-}
-@media (min-width: 701px) and (max-width: 900px) {
-    .racing .rc-table-results th:nth-child(6), .racing .rc-table-results td.rc-c-status { display: none; }
-}
-.rc-pick { margin-left: 8px; font-size: .82rem; font-weight: 600; }
-
-/* Saved-AI-analysis marker */
-.rc-c-ai { white-space: nowrap; }
-.rc-ai {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: .76rem;
-    font-weight: 700;
-    letter-spacing: .02em;
-}
-.rc-ai svg { width: 12px; height: 12px; fill: currentColor; }
-.rc-ai-on  { background: rgba(233, 185, 73, .18); border: 1px solid rgba(233, 185, 73, .55); color: var(--gold-light); }
-.rc-ai-off { border: 1px dashed rgba(255, 255, 255, .18); color: rgba(169, 194, 177, .7); font-weight: 600; }
-.rc-ai-more {
-    margin-left: 6px;
-    padding: 2px 7px;
-    border-radius: 999px;
-    background: rgba(233, 185, 73, .1);
-    color: var(--gold);
-    font-size: .72rem;
-    font-weight: 700;
-}
-
 @media (max-width: 700px) {
     .page { padding: 20px 16px 48px; }
 
@@ -950,20 +906,12 @@ h1 {
         grid-template-areas:
             "course course time"
             "type   country race"
-            "status ai     go";
+            "status status go";
         align-items: center;
         gap: 6px 10px;
         padding: 14px 16px;
         border-bottom: 1px solid rgba(255, 255, 255, .07);
     }
-    .racing .rc-table-results tr {
-        grid-template-areas:
-            "course  course  time"
-            "type    country race"
-            "verdict verdict go"
-            "status  ai      ai";
-    }
-    .racing .rc-table .rc-c-verdict { grid-area: verdict; }
     .racing .rc-table tbody tr:last-child { border-bottom: 0; }
     .racing .rc-table tbody tr:hover { background: transparent; }
     .racing .rc-table .rc-row-link:active { background: rgba(233, 185, 73, .08); }
@@ -975,12 +923,9 @@ h1 {
     .racing .rc-table .rc-c-country { grid-area: country; font-size: .82rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .racing .rc-table .rc-c-race { grid-area: race; max-width: 48vw; overflow: hidden; text-overflow: ellipsis; text-align: right; font-size: .88rem; font-weight: 600; white-space: nowrap; }
     .racing .rc-table .rc-c-status { grid-area: status; }
-    .racing .rc-table .rc-c-ai { grid-area: ai; }
     .racing .rc-table .rc-go { grid-area: go; }
     .racing .rc-table .rc-go:empty { display: none; }
     .racing .rc-table .rc-c-race .muted-cell { font-weight: 500; }
-    .racing .rc-table .ago { font-size: .95rem; }
-    .racing .rc-table .rc-off { font-size: .72rem; }
 
     .racing .rc-go {
         padding: 5px 11px;
@@ -1601,14 +1546,8 @@ button.is-busy::before {
 .sys-check { padding: 0; margin-bottom: 6px; }
 .sys-check label { color: var(--text); }
 
-/* Dashboard Results: time since the race (counted from the off), with the off time underneath */
-.ago { display: block; font-weight: 600; white-space: nowrap; }
-.rc-off { display: block; font-size: .78rem; color: var(--text-muted); white-space: nowrap; }
-
-/* ---------- Analysis page (AI hits / misses) ----------
-   Hit / miss mark colours validated against the dark surface (dataviz validate_palette:
-   lightness, chroma, CVD ΔE 25, contrast all pass). Used for marks only; text stays in text inks. */
-.analysis, .racing { --hit: #C08B1E; --miss: #4596E0; }
+/* ---------- Results of saved tickets: filters, tiles, tables ---------- */
+.analysis, .racing { --hit: #C08B1E; }
 .analysis [hidden] { display: none !important; }
 
 .an-filters { align-items: flex-end; background: linear-gradient(180deg, rgba(233, 185, 73, .06), rgba(255, 255, 255, .02)); }
