@@ -17,7 +17,6 @@ use CodeIgniter\Config\BaseConfig;
  *   label, description   shown on the AI page
  *   where                where in the app the feature is used (omit for 'default')
  *   configurable         true = admins can edit its prompt and upload context files
- *   page                 route of the feature's own page, when it is not configured under System → AI
  *   defaultPrompt        instructions used until an admin saves their own
  *   type                 'decision' = uses a decision model via service('openRouter')->decide()
  *                        (omit for chat models via chat())
@@ -62,77 +61,10 @@ class Ai extends BaseConfig
                 Be honest about uncertainty. Never invent statistics that are not in the data. Ignore scratched runners.
                 TXT,
         ],
-        'race_review' => [
-            'label'        => 'Post-race analysis review',
-            'description'  => 'After a race has run, reviews the saved AI analysis against the result: what went right, where it went wrong or why the winner was missed, and recommendations to improve future analyses. Reviews are saved with the analysis.',
-            'where'        => 'Form guide → saved AI analysis of a race with results → "Review analysis" button',
-            'configurable' => true,
-            'defaultPrompt' => <<<'TXT'
-                You are a senior racing analyst reviewing a pre-race analysis after the race has been run, to improve future analyses.
-                You are given the race data as it was before the race, the analysis and tips that were made, and the official result.
-
-                Be specific and evidence-based:
-                - Judge the process, not just the outcome: a well-reasoned tip can lose, and a poorly reasoned one can win.
-                - For the winner (and placegetters the analysis missed), identify the signals in the pre-race data that pointed to them — form, barrier/box, weight, jockey/driver, trainer, track/distance/condition record, market, pace — and whether the analysis under- or over-weighted them.
-                - For each tip, say whether its reasoning held up.
-                - Tips start from the market (market_pct) and the analysis may only adjust it: say whether each adjustment away from the market was justified.
-                - Separate bad luck or unknowable events (interference, slow start, track bias that was not in the data) from analysis mistakes.
-                - Recommendations must be concrete changes to how races like this should be analysed next time.
-
-                Never invent data or race-running events that are not in the information given.
-                TXT,
-        ],
-        'review_analysis' => [
-            'label'        => 'Review analysis (suggested fixes)',
-            'description'  => 'Reads the post-race reviews and reports on the race analysis AI: measured hit rates against simply backing the favourite, an assessment, and suggested updates and fixes to the system for an admin to act on. It never changes the guidelines.',
-            'where'        => 'Racing → Guidelines → "Analyse reviews" button',
-            'configurable' => true,
-            'defaultPrompt' => <<<'TXT'
-                You audit an AI racing tips system covering thoroughbred, harness and greyhound racing.
-                The race analysis AI starts from the market (each runner's odds-implied win chance), adjusts runners by a capped number of points for specific evidence, and the system ranks the tips (picks, value, roughie) from the result.
-                You are given measured performance stats, post-race reviews of past analyses (tips, finishing positions, what went wrong, recommendations, lessons) and the guidelines it has now.
-
-                Assess the system honestly from the stats and reviews:
-                - Hit rate, how often pick 1 wins, recurring reasoning mistakes, race types where it struggles.
-                - The market: does pick 1 beat simply backing the favourite; when the AI's adjustments moved pick 1 off the favourite, who won.
-                - Small samples: say how confident the conclusions are.
-
-                Suggest updates and fixes an admin can act on: prompt changes, a different model for a feature, data the analysis lacks, workflow or feature changes.
-                Suggest only what the reviews show is needed, and say what shows it. A review can be wrong too: check its claims against the stats and the other reviews.
-                TXT,
-        ],
-        'review_insights' => [
-            'label'        => 'Guidelines (learnt from reviews)',
-            'page'         => 'admin/guidelines',
-            'description'  => 'Improves the guidelines from the post-race reviews step by step (refines, adds, and brings back past ones with a proven record). They are added to every race analysis prompt (by race type). Switch it off to stop adding them.',
-            'where'        => 'Racing → Guidelines; used by Race analysis & tips',
-            'configurable' => true,
-            'defaultPrompt' => <<<'TXT'
-                You maintain the house guidelines of an AI racing tips system covering thoroughbred, harness and greyhound racing.
-                The race analysis AI starts from the market (each runner's odds-implied win chance), adjusts runners by a capped number of points for specific evidence, and the system ranks the tips (picks, value, roughie) from the result.
-                You are given the current guidelines with their records, measured performance stats and post-race reviews of past analyses (tips, finishing positions, what went wrong, recommendations, lessons).
-
-                Improve the guidelines by small steps, never by rewriting the list:
-                - First assess each guideline in use by its record, and study the past ones with their results. Then ask of every change you
-                  consider: is it necessary? If not, leave it out. Changing nothing is a good outcome.
-                - Never touch a guideline that brings hits (proven), or one that cannot be judged yet. Refine or retire only a failing one,
-                  and name the reviews where it hurt.
-                - Add a guideline only when at least 3 of the reviews given show the same pattern and no guideline covers it, and name those
-                  reviews. Fewer, well-supported guidelines beat many specific ones: one race is never enough.
-                - Each guideline is one concrete, actionable instruction for analysing a race before it is run (e.g. how to weigh wet-track form, wide barriers at short trips, first-up runners).
-                - Do not turn bad luck or one-off race incidents into guidelines.
-                - Say which race type each applies to when it is specific to one.
-                - Guidelines must work with the market baseline: they say when to adjust a runner up or down from its market chance, not how to rank runners from scratch.
-                  The market already prices obvious factors (draw, weight, class), so a guideline needs evidence that the market under- or over-rates them.
-                - Only write guidelines about how to rate runners. The system itself ranks the picks, chooses the value tip, keeps the
-                  avoid list clear of picks and checks the output, so do not write guidelines about those.
-                - The tip decision model (green dot) has been removed: ignore what older reviews say about it.
-                TXT,
-        ],
         'chat' => [
             'label'        => 'AI chat',
             'description'  => 'A chat window on every page that answers questions about the racing data: the page the user is on, '
-                . 'their saved analyses (results, reviews, performance), the racing feed (meetings, race cards, results) and the learnt guidelines. '
+                . 'their saved analyses (results, performance) and the racing feed (meetings, race cards, results). '
                 . 'It reads the data through tools, so choose a model that supports tool calling. The user can tag one race with a saved analysis.',
             'where'        => 'Chat button (bottom right) on every page',
             'configurable' => true,
@@ -142,9 +74,9 @@ class Ai extends BaseConfig
 
                 What you can see:
                 - The page the user is on (its visible text), unless it is a system page.
-                - Tools that read racing data: the user's saved analyses (tips, results, post-race reviews), performance stats,
-                  meetings and race cards from the racing feed, and the racing guidelines learnt from reviews. Use them whenever
-                  the page does not hold the answer; search before saying something is not there.
+                - Tools that read racing data: the user's saved analyses (tips and results), performance stats, and meetings
+                  and race cards from the racing feed. Use them whenever the page does not hold the answer; search before
+                  saying something is not there.
                 - A race the user tagged with a saved analysis, when there is one. Questions marked [About the tagged race: …] are about it.
                 You only have racing data: you know nothing about users, settings or the system's logs.
 
@@ -157,18 +89,6 @@ class Ai extends BaseConfig
 
                 Base answers on the data. Do the arithmetic carefully and quote the numbers you used. Say when a sample is too small.
                 Keep answers short and plain: a few sentences or a short list. Use Markdown only for bold, lists and small tables.
-                TXT,
-        ],
-        'review_trigger' => [
-            'label'        => 'Review trigger (decision model)',
-            'description'  => 'After each post-race review, a decision model sorts its recommendations into the review error categories. Once the same kind of recommendation has come up in enough reviews since the current guidelines, it starts a background run that reviews the other resulted races and updates the guidelines to address it.',
-            'where'        => 'Runs after every "Review analysis"; starts php spark reviews:auto in the background',
-            'configurable' => true,
-            'type'         => 'decision',
-            'defaultPrompt' => <<<'TXT'
-                You sort recommendations from post-race reviews of a racing tips AI into categories, so recurring problems can be found.
-                Each question gives one recommendation. Choose the category of change to race analysis it asks for.
-                Choose "other" when it fits none of them, or when it is about luck, missing data or the system rather than how runners are rated.
                 TXT,
         ],
     ];
@@ -185,102 +105,6 @@ class Ai extends BaseConfig
     /** Most characters of the page's visible text sent with a question. */
     public int $chatPageChars = 15000;
 
-    /** Reviews the review analysis reads per AI call: it reads every matching review, in parts (ReviewAnalysisService). */
-    public int $reviewAnalysisBatch = 60;
-
-    /** Most recent reviews sent when learning guidelines; older ones are left out. */
-    public int $insightsMaxReviews = 80;
-
-    /** Output allowance for writing guidelines; doubled once if a reasoning model runs out (see $raceAnalysisMaxTokens). */
-    public int $insightsMaxTokens = 16000;
-
-    /**
-     * Most guidelines the list may grow to (GuidelineUpdater); each race only gets those for its type and distance.
-     * Once full, a new one can only replace a guideline that had a fair trial ($insightsTrialRaces) and was no help.
-     */
-    public int $insightsMaxGuidelines = 20;
-
-    /** Most new guidelines per update: growth in small steps, so lists do not fit noise. */
-    public int $insightsMaxNew = 3;
-
-    /** Most proven guidelines of past versions brought back per update. */
-    public int $insightsMaxRestored = 5;
-
-    /** Reviewed races that must cite a guideline before its record counts as proven or failing (GuidelineUpdater). */
-    public int $insightsTrackMin = 5;
-
-    /**
-     * Times a guideline must have hurt, and at least twice as often as it helped, before the next update retires it.
-     * Its tips must also hit less often than usual: the reviewer's opinion alone retires nothing.
-     */
-    public int $insightsRetireHurt = 5;
-
-    /** Failed versions (wordings) of one guideline after which it is retired instead of refined again. */
-    public int $insightsMaxFailed = 3;
-
-    /** Reviewed races a guideline must have been given to before it can be replaced for being no help. */
-    public int $insightsTrialRaces = 20;
-
-    /**
-     * Least number of reviews that must support a guideline the AI adds; ones it says fewer reviews support are
-     * dropped. Hand-edited guidelines are not checked.
-     */
-    public int $insightsMinSupport = 3;
-
-    /**
-     * Once at least this many of the reviews read carry error tags, a guideline the AI ties to a tag gets its
-     * support counted by the system from the tags (not the AI's own number) and is marked verified. Below it
-     * (reviews written before tags existed) the AI's count is used, marked unverified.
-     */
-    public int $insightsVerifyFrom = 20;
-
-    /** Output allowance for one post-race review (see $raceAnalysisMaxTokens). */
-    public int $raceReviewMaxTokens = 8000;
-
-    /**
-     * Fixed error categories a post-race review tags its mistakes with (RaceReviewService). The system counts
-     * them itself, so a guideline's support is measured instead of taken from the AI (ReviewInsightsService).
-     * Keys are stored with reviews: add new ones freely, but don't rename or remove keys already in use.
-     */
-    public array $reviewErrorTags = [
-        'market_overridden'  => 'moved a runner away from its market chance without enough evidence',
-        'market_too_trusted' => 'stayed with the market where the data gave a clear reason to move',
-        'recent_form'        => 'misread recent form (form string, last starts, margins)',
-        'class_change'       => 'misjudged a rise or drop in class',
-        'track_condition'    => 'misjudged wet / heavy (or firm) track form',
-        'distance'           => 'misjudged suitability to the distance',
-        'track_record'       => 'misjudged the runner\'s record at this track',
-        'barrier_box'        => 'misjudged the barrier or box draw',
-        'pace_map'           => 'misread the likely pace or race shape (leader, settling position)',
-        'first_up_spell'     => 'misjudged a first-up or returning runner',
-        'weight'             => 'misjudged weight or weight change',
-        'rider_trainer'      => 'misjudged jockey, driver or trainer influence',
-        'gear_start_type'    => 'misjudged gear changes or harness start type (mobile / standing)',
-        'data_gap'           => 'the data needed was missing (not an analysis error)',
-        'luck'               => 'unknowable race event: interference, slow start, fall (not an analysis error)',
-    ];
-
-    /** Error tags that are not analysis mistakes: counted and shown, but never turned into guidelines. */
-    public array $reviewNonErrorTags = ['data_gap', 'luck'];
-
-    /**
-     * Review trigger (feature review_trigger, ReviewTriggerService). After each review the decision model sorts its
-     * recommendations into the error categories ($reviewErrorTags, analysis errors only, plus "other"). When one
-     * category comes up in at least $reviewTriggerMin reviews written since the current guideline version, the
-     * background run (php spark reviews:auto) starts. A recommendation counts only when the model gives its
-     * category at least $reviewTriggerMinConfidence (0-1).
-     */
-    public int $reviewTriggerMin = 3;
-    public float $reviewTriggerMinConfidence = 0.5;
-
-    /**
-     * The background run started by the trigger (php spark reviews:auto): most reviews written per run, how many
-     * days back a resulted race is still reviewed, and how many failed AI tries before giving up on one.
-     */
-    public int $autoReviewLimit = 10;
-    public int $autoReviewDays = 3;
-    public int $autoReviewMaxAttempts = 3;
-
     /**
      * PHP command-line binary used to start the background run from a web request. Empty = worked out from the
      * running PHP (under Apache, XAMPP's php\php.exe next to apache\), falling back to "php" on the PATH.
@@ -289,8 +113,8 @@ class Ai extends BaseConfig
 
     /**
      * OpenRouter Decisions API (decision models such as TypeSafe Jev). Features with 'type' => 'decision'
-     * call it instead of chat completions and need a model from the decision model list. Used by the review
-     * trigger (review_trigger). OpenRouter moved it out of alpha: models now list /api/v1/decisions.
+     * call it instead of chat completions and need a model from the decision model list. No feature uses one now.
+     * OpenRouter moved it out of alpha: models now list /api/v1/decisions.
      */
     public string $decisionsUrl = 'https://openrouter.ai/api/v1/decisions';
 
@@ -301,7 +125,7 @@ class Ai extends BaseConfig
     public int $raceAnalysisMaxTokens = 8000;
 
     /**
-     * Market baseline (RaceAnalysisService::rate()). Reviews showed the AI lost most when it opposed the
+     * Market baseline (RaceAnalysisService::rate()). Past races showed the AI lost most when it opposed the
      * favourite, so each runner starts at its odds-implied win chance and the AI may only move it by up to
      * this many percentage points either way. The system then ranks the picks from the final chances.
      */

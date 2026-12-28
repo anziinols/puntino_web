@@ -24,7 +24,6 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('racing/ai-analysis/saved', 'RaceAnalysis::show');
     $routes->get('racing/ai-analysis/saved-ids', 'RaceAnalysis::savedIds');
     $routes->post('racing/ai-analysis/save', 'RaceAnalysis::save');
-    $routes->post('racing/ai-analysis/review', 'RaceAnalysis::review');
     $routes->get('analysis', 'Analysis::index');
     $routes->post('analysis/settle', 'Analysis::settle');
     $routes->post('analysis/delete', 'Analysis::delete');
@@ -56,15 +55,6 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->post('migrations/rollback-single', 'Migrations::rollbackSingle');
     $routes->post('migrations/refresh', 'Migrations::refresh');
     $routes->post('migrations/backup', 'Migrations::backup');
-
-    // Racing: guidelines learnt from post-race reviews
-    $routes->get('guidelines', 'Guidelines::index');
-    $routes->post('guidelines', 'Guidelines::save');
-    $routes->post('guidelines/generate', 'Guidelines::generate');
-    $routes->post('guidelines/analyse', 'Guidelines::analyse');
-    $routes->post('guidelines/analyse/batch', 'Guidelines::analyseBatch');
-    $routes->post('guidelines/analyse/finish', 'Guidelines::analyseFinish');
-    $routes->post('guidelines/context', 'Guidelines::saveContext');
 
     // System: AI (OpenRouter)
     $routes->get('ai', 'Ai::index');

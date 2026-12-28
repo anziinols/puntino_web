@@ -1,8 +1,8 @@
 <?php
 /**
  * The AI chat on every page (public/js/chat.js, Chat controller). Included by main_template for signed-in users.
- * It answers from racing data: the page shown (not on admin pages), the user's saved analyses, the racing feed
- * and the learnt guidelines.
+ * It answers from racing data: the page shown (not on admin pages), the user's saved analyses and the
+ * racing feed.
  */
 $chatOff   = \App\Libraries\ChatService::unavailableReason();
 $adminPage = (bool) preg_match('#^admin(/|$)#', trim(uri_string(), '/'));
@@ -24,7 +24,7 @@ $adminPage = (bool) preg_match('#^admin(/|$)#', trim(uri_string(), '/'));
         </header>
 
         <div class="chat-log" id="chatLog" aria-live="polite">
-            <div class="chat-msg chat-msg-bot">Hi! Ask me about this page, your saved analyses and results, today's meetings and races, or what the system has learnt. Try one of these:</div>
+            <div class="chat-msg chat-msg-bot">Hi! Ask me about this page, your saved analyses and results, or today's meetings and races. Try one of these:</div>
             <div class="chat-suggest" id="chatSuggest">
                 <button type="button">Summarise what's on this page</button>
                 <button type="button">How have my tips done this week?</button>

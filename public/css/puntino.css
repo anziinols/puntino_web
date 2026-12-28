@@ -862,7 +862,6 @@ h1 {
 .racing .rc-table tbody tr { transition: background .15s; }
 
 /* Results tab: hit or miss, and which pick won */
-.ai-prejump-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .rc-c-verdict .badge, .rc-pick { white-space: nowrap; }
 /* Every column in view without scrolling sideways, the review mark included */
 @media (min-width: 701px) {
@@ -896,7 +895,6 @@ h1 {
 .rc-ai svg { width: 12px; height: 12px; fill: currentColor; }
 .rc-ai-on  { background: rgba(233, 185, 73, .18); border: 1px solid rgba(233, 185, 73, .55); color: var(--gold-light); }
 .rc-ai-off { border: 1px dashed rgba(255, 255, 255, .18); color: rgba(169, 194, 177, .7); font-weight: 600; }
-.rc-ai-reviewed { margin-left: 6px; background: rgba(34, 197, 94, .14); border: 1px solid rgba(34, 197, 94, .5); color: #BBF7D0; }
 .rc-ai-more {
     margin-left: 6px;
     padding: 2px 7px;
@@ -1582,47 +1580,10 @@ button.is-busy::before {
 .ai-conf-medium { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
 .ai-conf-low    { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
 .ai-chance { color: var(--text-muted); font-size: .85rem; }
-/* Learnings from reviews: which reviews to analyse */
-.insights-run { margin: 14px 0 4px; padding: 12px 14px; border-radius: 10px; background: rgba(0, 0, 0, .18); }
-.insights-run-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; }
-.insights-run-fields .block-label { margin: 0; }
-.insights-run-to { padding-bottom: 10px; color: var(--text-muted); }
-.insights-run-check { display: flex; align-items: center; gap: 6px; padding-bottom: 10px; }
-/* Learnings from reviews (System → AI) */
-.insights-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.insights-head h2 { margin-bottom: 4px; }
-.gl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
-.insights-list { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
-.insights-scope { background: rgba(233, 185, 73, .16); color: var(--gold-light); font-size: .72rem; }
+
+/* Analysis page: sub-headings and lists under a card */
 .insights-sub { margin: 20px 0 8px; font-size: 1rem; }
-.insights-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.insights-stat { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, .2); }
-.insights-stat b { font-size: 1.3rem; }
-.insights-stat small { color: var(--text-muted); font-size: .8rem; }
-.insights-assess p { margin: 0; color: var(--text-muted); line-height: 1.55; }
 .insights-improve { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; line-height: 1.5; }
-.insights-prio { font-size: .72rem; text-transform: uppercase; }
-.insights-prio-high   { background: rgba(239, 68, 68, .18); color: #FECACA; }
-.insights-prio-medium { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
-.insights-prio-low    { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
-/* Post-race analysis review */
-.ai-reviewed-badge { background: rgba(34, 197, 94, .14); border: 1px solid rgba(34, 197, 94, .5); color: #BBF7D0; }
-.ai-review-slot:empty { display: none; }
-.ai-review-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px;
-    padding: 14px 16px; border-radius: 12px; border: 1px dashed rgba(34, 197, 94, .45); background: rgba(34, 197, 94, .06); }
-.ai-review-cta p { margin: 0; flex: 1 1 260px; color: var(--text-muted); font-size: .92rem; }
-.ai-review { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .1); }
-.ai-verdict { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; font-size: .95rem; line-height: 1.5; }
-.ai-verdict-hit  { background: rgba(34, 197, 94, .1); border: 1px solid rgba(34, 197, 94, .4); }
-.ai-verdict-miss { background: rgba(239, 68, 68, .08); border: 1px solid rgba(239, 68, 68, .35); }
-.ai-exotics { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
-.ai-rv-tips { list-style: none; padding: 0; }
-.ai-rv-tips li { margin-bottom: 10px; }
-.ai-rv-tips p { margin: 4px 0 0; color: var(--text-muted); font-size: .9rem; }
-.ai-rv-right   { background: rgba(34, 197, 94, .18); color: #BBF7D0; }
-.ai-rv-wrong   { background: rgba(239, 68, 68, .18); color: #FECACA; }
-.ai-rv-unlucky { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
-.ai-rv-none    { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
 
 .ai-specials { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .ai-specials:empty { display: none; }
@@ -2002,48 +1963,19 @@ button.is-busy::before {
 .sr-st { white-space: nowrap; }
 .sr-st-waiting  { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
 .sr-st-resulted { background: rgba(15, 165, 82, .16); color: #BFF0D2; }
-.sr-st-reviewed { background: rgba(120, 170, 255, .16); color: #CFE0FF; }
 .sr-st-none     { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
 .sr-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
 .sr-pager a { color: var(--gold-light); text-decoration: none; }
 .sr-pager a:hover { text-decoration: underline; }
-
-/* Form guide review: race and winner profiles */
-.fg-profiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 14px 0; }
-.fg-profile { border: 1px solid var(--border, rgba(255, 255, 255, .1)); border-radius: 10px; padding: 12px 14px; background: rgba(255, 255, 255, .02); }
-.fg-profile h4 { margin: 0 0 6px; font-size: .95rem; color: var(--gold-light); }
-.fg-profile p { margin: 0 0 8px; }
-.fg-profile-facts { margin: 0; padding-left: 18px; font-size: .9rem; }
-.fg-profile-facts li { margin: 2px 0; }
-.fg-traits { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.fg-trait { font-size: .8rem; padding: 2px 8px; border-radius: 999px; background: rgba(233, 185, 73, .14); color: var(--gold-light); }
-.fg-trait small { opacity: .75; }
-.fg-profile-cmp { grid-column: 1 / -1; margin: 0; font-size: .85rem; }
-
-.insights-progress { margin-top: 12px; }
-.insights-progress progress { width: 100%; max-width: 420px; height: 10px; accent-color: var(--gold); }
-
 
 /* AI analysis: why each pick sits where it does, its advantages and risks, and the references it cited */
 .ai-rank-why { margin: 2px 0 4px; font-size: .82rem; color: var(--text-muted); }
 .ai-points { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 14px; margin-top: 6px; }
 .ai-points h5 { margin: 0 0 2px; font-family: 'Outfit', system-ui, sans-serif; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
 .ai-also { margin-left: 6px; background: rgba(233, 185, 73, .18); color: var(--gold-light); }
-.ai-unused { margin-top: 6px; }
-.ai-unused summary { cursor: pointer; color: var(--text-muted); font-size: .86rem; }
-.ai-unused ul { margin-top: 8px; }
-.fg-traits-label { display: block; margin: 10px 0 0; }
 .ai-points ul { margin: 0; padding-left: 18px; font-size: .86rem; }
 .ai-pros h5 { color: #86EFAC; }
 .ai-cons h5 { color: #FCA5A5; }
-.ai-refs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; }
-.ai-ref { display: inline-block; font-size: .72rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; cursor: help;
-    background: rgba(255, 255, 255, .08); color: var(--text-muted); }
-.ai-ref-guideline { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
-.ai-ref-case { background: rgba(56, 189, 248, .16); color: #BAE6FD; }
-.ai-ref-profiles { background: rgba(167, 139, 250, .18); color: #DDD6FE; }
-.ai-references li, .ai-rv-refs li { margin-bottom: 6px; }
-.ai-rv-refs p { margin: 2px 0 0; font-size: .86rem; }
 .an-group span.ai-pros { color: #86EFAC; }
 .an-group span.ai-cons { color: #FCA5A5; }
 
@@ -2169,6 +2101,4 @@ button.is-busy::before {
 .fg-jump-btn:hover { background: var(--green-night); }
 .fg-jump-btn:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 3px; }
 .fg-jump-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.fg-jump-review { padding: 0 18px 0 14px; }
 body:has(.chat.is-open) .fg-jump { display: none; }
-.ai-review-slot { scroll-margin-top: 84px; }

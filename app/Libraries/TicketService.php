@@ -8,7 +8,7 @@ use Throwable;
 /**
  * Saves the tickets and bankers of Racing → Tickets and looks up how their races ended, so their hits can be counted
  * (TicketStats).
- * It reads and writes the race_tickets table only: never the analyses, tips, reviews or guidelines.
+ * It reads and writes the race_tickets table only: never the analyses or tips.
  *
  * There is no cron: a ticket is saved when the open page reads its race inside the last two minutes, and results are
  * looked up while that page is open and when the results page opens.

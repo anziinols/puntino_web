@@ -3,8 +3,8 @@
 namespace App\Libraries;
 
 /**
- * What counts as a HIT, used by the Analysis page (AnalysisStats), the post-race review (RaceReviewService) and
- * the learning stats (ReviewInsightsService), so every hit rate means the same thing.
+ * What counts as a HIT of an AI analysis, used by the Analysis page (AnalysisStats), the dashboard, Saved races and the
+ * chat, so every hit rate means the same thing.
  *
  * The analysis is a HIT when the race winner is one of its top TOP picks (pick 1 or pick 2); otherwise a MISS.
  * Picks below that, the value tip and the roughie do not count. A dead heat for first counts if any winner is
@@ -200,41 +200,6 @@ final class HitRule
         }
 
         return array_values(array_unique(array_filter($tips, static fn ($n) => $n !== '')));
-    }
-
-    /**
-     * A saved review scored under an older rule re-scored by this one from its saved pick positions: replaces
-     * 'score' and sets 'verdict'. Reviews written before 'exotics' was saved get it too. Reviews lacking positions are unchanged.
-     * With the settled $outcome, places that were missing when the review was written are filled in.
-     */
-    public static function rescore(array $review, array $analysis, ?array $outcome = null): array
-    {
-        $picks = self::picks($analysis);
-        if ($picks === [] || ! is_array($review['positions'] ?? null)) {
-            return $review;
-        }
-
-        if (! isset($review['score']['winnerPick'])) {
-            $review['score']   = self::score($picks, $review['positions']);
-            $review['verdict'] = $review['score']['hit'] ? 'hit' : 'miss';
-        }
-
-        // The stored result knows every place, and may have been completed since the review was written
-        $settled = $outcome === null ? null : self::fromOutcome($analysis, $outcome);
-        if (($settled['exotics']['quinella'] ?? null) !== null) {
-            $places = array_column($outcome['runners'], 'pos', 'n');
-            foreach (array_keys($review['positions']) as $n) {
-                $review['positions'][$n] = $places[$n] ?? null;
-            }
-            $review['exotics'] = $settled['exotics'];
-        }
-
-        $review['missed'] = $settled['missed'] ?? $review['missed'] ?? self::missed(self::tips($analysis), $review['positions']);
-
-        // Without it only the tipped runners' places are known: what they can't tell stays "not known"
-        $review['exotics'] ??= self::exotics($picks, $review['positions']);
-
-        return $review;
     }
 
     /** Short form for tables, e.g. "Pick 1 won" or "No pick won". */

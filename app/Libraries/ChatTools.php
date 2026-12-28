@@ -8,8 +8,8 @@ use Throwable;
 
 /**
  * The racing data the AI chat can read, offered to the model as tools (function calling).
- * Read-only, racing data only: the user's own saved analyses (with results and reviews), their performance stats,
- * the racing feed (meetings, race cards, results) and the racing guidelines learnt from reviews.
+ * Read-only, racing data only: the user's own saved analyses (with results), their performance stats and the racing
+ * feed (meetings, race cards, results).
  * Users, the audit log and settings are never offered.
  */
 class ChatTools
@@ -49,17 +49,17 @@ class ChatTools
                     'from'      => $date + ['description' => 'Earliest race date, YYYY-MM-DD'],
                     'to'        => $date + ['description' => 'Latest race date, YYYY-MM-DD'],
                     'race_type' => $type,
-                    'status'    => ['type' => 'string', 'enum' => ['any', 'upcoming', 'resulted', 'reviewed']],
+                    'status'    => ['type' => 'string', 'enum' => ['any', 'upcoming', 'resulted']],
                     'result'    => ['type' => 'string', 'enum' => ['any', 'hit', 'miss']],
                     'model'     => ['type' => 'string', 'description' => 'AI model id that made the analysis'],
                     'limit'     => ['type' => 'integer', 'description' => 'At most 40, default 20'],
                 ]),
             $tool('get_saved_analysis', 'One saved analysis in full: the race, the market when analysed, the analysis and tips, the result '
-                . 'with every runner\'s form, the hit score and the post-race review. A race not run yet also gets its current race card.', [
+                . 'with every runner\'s form and the hit score. A race not run yet also gets its current race card.', [
                     'id' => ['type' => 'string', 'description' => 'The saved analysis id (26 characters) from search_saved_analyses'],
                 ], ['id']),
             $tool('get_performance_stats', 'How the user\'s saved analyses performed (the Analysis page figures): races, hits, hit rate, '
-                . 'which tip named the winner, where each tip finished, by model and race type, and winner profiles.', [
+                . 'which tip named the winner, where each tip finished, by model and race type, and what the winners it named and missed had in common.', [
                     'from'      => $date,
                     'to'        => $date,
                     'race_type' => $type,
@@ -75,8 +75,6 @@ class ChatTools
                 . 'trainer, odds, market chance) and the result and dividends once it has run. Says if the user has a saved analysis of it.', [
                     'race_id' => ['type' => 'string', 'description' => 'Race id from list_meetings (a UUID)'],
                 ], ['race_id']),
-            $tool('get_guidelines', 'The racing guidelines the system learnt from post-race reviews (added to every race analysis), '
-                . 'accuracy by guideline version and the mistakes reviews tagged most often.'),
         ];
     }
 
@@ -95,7 +93,6 @@ class ChatTools
                 'get_performance_stats' => $this->stats($args),
                 'list_meetings'         => $this->meetings($args),
                 'get_race_card'         => $this->raceCard($args),
-                'get_guidelines'        => $this->guidelines(),
                 default                 => throw new InvalidArgumentException("Unknown tool {$name}."),
             };
         } catch (InvalidArgumentException $e) {
@@ -124,7 +121,7 @@ class ChatTools
             'to'         => self::date($a['to'] ?? ''),
             'discipline' => self::TYPES[$a['race_type'] ?? ''] ?? '',
             'model'      => self::text($a['model'] ?? '', 100),
-            'status'     => $result !== '' ? 'resulted' : (in_array($a['status'] ?? '', ['upcoming', 'resulted', 'reviewed'], true) ? $a['status'] : ''),
+            'status'     => $result !== '' ? 'resulted' : (in_array($a['status'] ?? '', ['upcoming', 'resulted'], true) ? $a['status'] : ''),
         ]);
 
         $out = [];
@@ -222,32 +219,6 @@ class ChatTools
         return $out;
     }
 
-    private function guidelines(): array
-    {
-        $insights = new ReviewInsightsService();
-        $current  = $insights->current();
-        $live     = $insights->liveReport();
-
-        return [
-            'current_version' => $current === null ? null : [
-                'id'           => $current['id'],
-                'created_at'   => $current['created_at'] ?? null,
-                'from_reviews' => $current['review_count'] ?? null,
-                'summary'      => $current['summary'] ?? null,
-                'guidelines'   => array_map(static fn ($g) => array_filter([
-                    'text'       => $g['text'] ?? null,
-                    'applies_to' => $g['applies_to'] ?? null,
-                    'distance'   => $g['distance'] ?? null,
-                    'support'   => $g['support'] ?? null,
-                    'tag'        => $g['tag'] ?? null,
-                    'direction'  => $g['direction'] ?? null,
-                ], static fn ($v) => $v !== null && $v !== ''), $current['list']),
-            ],
-            'accuracy_by_version' => $live['versions'] ?? [],
-            'mistakes_tagged'     => $live['errors'] ?? [],
-        ];
-    }
-
     // ---------------- Helpers ----------------
 
     /** The current race card for a saved analysis whose race has not been settled yet, or null. */
@@ -279,7 +250,7 @@ class ChatTools
             'race'   => ChatService::raceLabel($row),
             'type'   => AnalysisStats::DISCIPLINES[$row['discipline'] ?? ''] ?? 'Unknown',
             'model'  => $row['model'] ?? null,
-            'status' => $row['reviewed_at'] ? 'reviewed' : ($row['settled_at'] ? 'resulted' : 'upcoming'),
+            'status' => $row['settled_at'] ? 'resulted' : 'upcoming',
             'odds_when_analysed' => RaceAnalysisService::madeWithoutOdds($analysis) ? 'none: tips are the AI\'s own estimate' : null,
             'pick1'  => is_array($pick1) ? trim('#' . ($pick1['number'] ?? '?') . ' ' . ($pick1['name'] ?? '')) : null,
         ];
@@ -362,7 +333,7 @@ class ChatTools
                 array_map(static fn ($k) => AnalysisStats::ODDS[$k], array_keys($stats['byOdds'])), array_values($groups($stats['byOdds']))),
             'by_number_of_runners' => array_combine(
                 array_map(static fn ($k) => AnalysisStats::SIZES[$k], array_keys($stats['bySize'])), array_values($groups($stats['bySize']))),
-            'winner_profiles' => [
+            'winners_named_and_missed' => [
                 'note' => 'Averages over winners the AI named ("named") and winners it did not name ("not_named"), by race type.',
                 'data' => array_combine(
                     array_map(static fn ($k) => $k === 'all' ? 'All' : (AnalysisStats::DISCIPLINES[$k] ?? 'Unknown'), array_keys($stats['profiles'])),

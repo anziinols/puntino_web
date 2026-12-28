@@ -9,7 +9,7 @@ use App\Models\RaceAnalysisModel;
 
 /**
  * Saved races (System menu): every saved AI analysis of the user, whatever its status (waiting for a result,
- * resulted, reviewed, abandoned), with permanent deletion. Each user only sees and deletes their own.
+ * resulted, abandoned), with permanent deletion. Each user only sees and deletes their own.
  * GET saved-races           the list (filters and page in the query string)
  * POST saved-races/delete   hard delete (JSON: ids, or all: true with filters = every race matching them)
  */

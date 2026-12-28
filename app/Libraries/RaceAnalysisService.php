@@ -2,7 +2,6 @@
 
 namespace App\Libraries;
 
-use App\Models\RaceProfileModel;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -24,37 +23,25 @@ class RaceAnalysisService
      * Appended to the admin's prompt so the page can always render the reply. {max} is Config\Ai::$raceAnalysisMaxAdjust.
      *
      * The market is the baseline: the model rates runners as an adjustment to their odds-implied chance, and
-     * rate() turns that into final chances, the ranked picks and the value tip. Reviews showed the model losing
+     * rate() turns that into final chances, the ranked picks and the value tip. Past races showed the model losing
      * most when it ranked runners itself against the market.
      *
      * {rating_value}, {rating_rules} and {bets_rule} come from MARKET_FORMAT, or from NO_ODDS_FORMAT for a race without
      * a usable market (MarketOdds::chances() is null): there the model gives its own win chances.
      */
-    /** A guideline given this many importance points (0-10) or fewer must not shape a rating. */
-    public const LOW_POINTS = 3;
-
     private const OUTPUT_FORMAT = <<<'TXT'
         Reply with ONE JSON object only — no prose, no code fences — in exactly this shape:
         {
-          "guideline_scores": [{"ref": "G1", "points": 0, "runners": [0], "why": "one short sentence: the fact in this race's data that makes it matter or not"}],
           "summary": "2-4 sentences: race shape, likely pace, key factors",
           "ratings": [
             {"number": 0, "name": "", {rating_value}, "confidence": "high|medium|low", "reason": "1-2 sentences: the evidence in the data for this rating",
-             "advantages": ["short point in its favour, with a figure"], "risks": ["short point against it, with a figure"], "refs": ["G1", "C2", "P"]}
+             "advantages": ["short point in its favour, with a figure"], "risks": ["short point against it, with a figure"]}
           ],
-          "roughie": {"number": 0, "name": "", "reason": "", "advantages": [], "risks": [], "refs": []},
-          "references": [{"ref": "G1", "how": "one sentence: what it made you do in this race"}],
+          "roughie": {"number": 0, "name": "", "reason": "", "advantages": [], "risks": []},
           "avoid": [{"number": 0, "name": "", "reason": ""}],
           "bets": ["short suggested bets, e.g. \"#4 place\", \"4-7-2 trifecta box\""],
           "warnings": ["data gaps or risks, e.g. wet track, first-up runners, missing form"]
         }
-        "guideline_scores" comes first, before you rate any runner: one entry for every house guideline given (G1, G2…), also those that
-        do not matter here; empty when none are given. "points" from 0 to 10 = how important it is in THIS race, judged only on facts in the
-        race data, not on how sensible it sounds: 0 = what it describes is not in this race; 1-3 = barely; 4-6 = applies to some runners but
-        other factors matter more; 7-8 = clearly applies; 9-10 = a main factor of this race. "runners" = the numbers it applies to (empty
-        when it is about the whole race or does not apply). "why" must name the fact. Do not give all of them similar points.
-        Then let the points guide the ratings: do not cite or act on a guideline with {low} points or fewer; one with 4-6 supports a small
-        adjustment at most; the higher the points, the more it may count. No guideline outweighs clear evidence in the data.
         {rating_rules}
         Every rated runner (and the roughie) gets 1-3 "advantages" and 1-3 "risks": short points that can be measured. Each one must have
         a figure in digits, copied from the data, and say what it is compared with: a time or speed, wins or placings out of a number of
@@ -66,9 +53,6 @@ class RaceAnalysisService
         the bigger help: it can move towards the rail and take a shorter turn. An empty box on its outside only means less crowding.
         Weigh it with early speed (a slow beginner may not use the room) and the odds, which may already allow for it, and name it in
         that runner's advantages when it matters. It is a modest factor, not a reason on its own for a large adjustment.
-        "refs": the ids of what shaped that rating, only from those given: house guidelines (G1, G2…), case notes from past race
-        reviews (C1, C2…) and the winner profiles of past races like this one (P). Empty when none did. Never invent an id.
-        "references": one entry per id you cited anywhere, saying how it changed your ratings in this race; empty when none.
         "roughie" is a longer-priced runner with a real case for a place; it may be null. {bets_rule}
         Use runner numbers and names exactly as given. Only include runners that are in the field and not scratched.
         TXT;
@@ -93,8 +77,8 @@ class RaceAnalysisService
         '{rating_value}' => '"chance": 0',
         '{rating_rules}' => <<<'TXT'
             This race has no odds yet (none, or too few runners are priced), so there is no market_pct and no market to start from.
-            This replaces every instruction, also in the guidelines, to start from the market or adjust a market chance: where a
-            guideline moves a runner up or down, move your own estimate instead. Never guess or invent odds, a favourite or a price move.
+            This replaces every instruction to start from the market or adjust a market chance. Never guess or invent odds, a
+            favourite or a price move.
             Rules for "ratings":
             - Rate every runner in fields of 8 or fewer; in larger fields rate at least the 6 with the best chances.
             - "chance" is your own estimate of the runner's chance to win, in percent, from 1 to 90. The chances of the whole field,
@@ -169,7 +153,7 @@ class RaceAnalysisService
 
         $noOdds = is_array($race) && MarketOdds::chances($race['runners'] ?? []) === null;
 
-        // From here on nothing may see the prices: not the prompt, the profiles, the measured points or the ratings
+        // From here on nothing may see the prices: not the prompt, the measured points or the ratings
         $held = [];
         if ($withoutOdds && is_array($race) && ! $noOdds) {
             foreach ($race['runners'] as $r) {
@@ -192,29 +176,6 @@ class RaceAnalysisService
 
         $context = $this->raceContext($race);
 
-        // Each runner's own profile (type and traits), and how it matches the winners of past races like this one
-        $profileModel = new RaceProfileModel();
-        try {
-            $matches = $profileModel->runnerMatches($race, $raceId);
-            $scores  = $profileModel->profileScores($race, $raceId); // null with too few past races
-        } catch (\Throwable $e) {
-            log_message('error', 'AI race analysis: runner profiles failed: {msg}', ['msg' => $e->getMessage()]);
-            $matches = [];
-            $scores  = null;
-        }
-        foreach ($context['runners'] ?? [] as $i => $r) {
-            $m = $matches[(string) ($r['number'] ?? '')] ?? null;
-            if ($m !== null) {
-                $context['runners'][$i]['profile'] = $m['profile'];
-                if ($m['match'] !== '') {
-                    $context['runners'][$i]['profile_match'] = $m['match'];
-                }
-                if ($scores !== null) {
-                    $context['runners'][$i]['profile_score'] = $m['score'];
-                }
-            }
-        }
-
         // Advantages and risks with figures, worked out here: the AI builds on them and they fill the gaps it leaves
         $measured = MeasuredPoints::forField($race);
         foreach ($context['runners'] ?? [] as $i => $r) {
@@ -231,17 +192,6 @@ class RaceAnalysisService
             ['type' => 'text', 'text' => 'Analyse this race and give your tips in the JSON format described.'],
         ];
 
-        // What won past races like this one (race and winner profiles made by post-race reviews)
-        $profiles = $profileModel->promptBlock($race, $raceId);
-        if ($profiles !== '') {
-            array_splice($userParts, 1, 0, [['type' => 'text', 'text' => "Winner profiles (cite as P):\n" . $profiles
-                . "\nEach runner in the race data has a \"profile\" (its type and traits, worked out the same way as these winners') and, where it"
-                . ' has one, a "profile_match": the traits that won clearly more or less often than chance in these races, summed up as'
-                . ' "profile_score" (above 0 matches these winners, below 0 does not; the highest is the best match). Use a match in that'
-                . ' runner\'s advantages or risks and cite P. The samples are small: it must not override clear evidence in the form, the market'
-                . ' or the speed map, and a trait about as common in winners as in the field is no reason to move a runner.']]);
-        }
-
         // Patterns that beat the odds over many races (PatternStats). Usually none: then nothing is added
         try {
             $patterns = PatternStats::promptBlock((string) ($race['discipline'] ?? ''));
@@ -254,46 +204,20 @@ class RaceAnalysisService
                 . $patterns . "\nWhere a runner's \"measured\" points match one, a small adjustment in that direction is justified; name the pattern in the reason."]]);
         }
 
-        // Case notes: the reviews of the past races most like this one, with their single-race lessons (weaker evidence)
-        $cases = (new PastCases())->forRace($race, $raceId);
-        if ($cases['text'] !== '') {
-            array_splice($userParts, count($userParts) - 1, 0, [['type' => 'text', 'text' => $cases['text'] . "\n" . PastCases::PROMPT]]);
-        }
-
-        // Guidelines learned from post-race reviews (Racing → Guidelines), for this race type and distance
-        $insights    = new ReviewInsightsService();
-        $band        = RaceProfiler::preRaceKey($race)['distance_band'];
-        $guidelines  = $insights->promptBlock((string) ($race['discipline'] ?? ''), $band);
-        $guidelineId = $guidelines !== '' ? $insights->currentId() : null; // saved with the analysis: accuracy per version
-
-        // What the analysis may cite: G1… guidelines, C1… case notes, P the winner profiles
-        $sources = [];
-        foreach ($insights->applied((string) ($race['discipline'] ?? ''), $band) as $ref => $text) {
-            $sources[$ref] = ['kind' => 'guideline', 'text' => $text];
-        }
-        foreach ($cases['refs'] as $ref => $c) {
-            $sources[$ref] = ['kind' => 'case', 'text' => $c['label'], 'analysis_id' => $c['id']];
-        }
-        if ($profiles !== '') {
-            $sources['P'] = ['kind' => 'profiles', 'text' => 'Winner profiles of past races like this one'];
-        }
-
         $config = config('Ai');
-        $format = strtr(strtr(self::OUTPUT_FORMAT, $noOdds ? self::NO_ODDS_FORMAT : self::MARKET_FORMAT), ['{max}' => (string) max(0, $config->raceAnalysisMaxAdjust), '{low}' => (string) self::LOW_POINTS]);
+        $format = strtr(strtr(self::OUTPUT_FORMAT, $noOdds ? self::NO_ODDS_FORMAT : self::MARKET_FORMAT), ['{max}' => (string) max(0, $config->raceAnalysisMaxAdjust)]);
 
         $reply = $this->ai->chatJson(self::FEATURE, [
-            ['role' => 'system', 'content' => $settings['prompt'] . ($guidelines !== '' ? "\n\n" . $guidelines : '') . "\n\n" . $format],
+            ['role' => 'system', 'content' => $settings['prompt'] . "\n\n" . $format],
             ['role' => 'user', 'content' => $userParts],
         ], $this->options());
 
         $data   = $this->decode($reply);
-        $rating = $this->rate($data, $race['runners'], $config, array_keys($sources));
+        $rating = $this->rate($data, $race['runners'], $config);
 
         $result = [
-            // with the profile match scores shown on the form guide, so later reviews can see how the best match ran
-            'analysis'    => MeasuredPoints::apply($this->clean($data, $race['runners'], $rating, $sources), $measured,
-                json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . $profiles) + ($scores !== null ? ['profile_match' => $scores] : [])
-                + ($held !== [] ? ['odds_withheld' => true] : []),
+            'analysis'    => MeasuredPoints::apply($this->clean($data, $race['runners'], $rating), $measured,
+                json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) + ($held !== [] ? ['odds_withheld' => true] : []),
             'model'       => $reply['model'],
             'tokens'      => (int) ($reply['usage']['total_tokens'] ?? 0),
             'cost'        => isset($reply['usage']['cost']) ? (float) $reply['usage']['cost'] : null,
@@ -302,8 +226,6 @@ class RaceAnalysisService
             'discipline'  => (string) ($race['discipline'] ?? ''),
             'meeting'     => (string) ($race['meeting'] ?? ''),
             'preRace'     => MeasuredPoints::addTopics($this->preRace($race, $rating, $held), $measured),
-            'guidelineId' => $guidelineId,
-            'caseIds'     => $cases['ids'],
         ];
 
         cache()->save($cacheKey, $result, self::CACHE_TTL);
@@ -347,10 +269,10 @@ class RaceAnalysisService
     {
         $model  = service('aiSettings')->modelFor(self::FEATURE) ?? '';
         $config = config('Ai');
-        $rules  = "mb6:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
+        $rules  = "mb7:{$config->raceAnalysisMaxAdjust}/{$config->valueMinEdge}/{$config->valueMinChance}";
 
         return 'ai_race_' . md5(implode('|', [$source, $raceId, $date, $model, $this->features->fingerprint(self::FEATURE), $rules,
-            (new ReviewInsightsService())->fingerprint(), ...($withoutOdds ? ['without-odds'] : [])]));
+            ...($withoutOdds ? ['without-odds'] : [])]));
     }
 
     private function options(): array
@@ -365,7 +287,7 @@ class RaceAnalysisService
         return $options;
     }
 
-    /** The race as the model sees it: everything on the page except results, silks and ids. Also used by the post-race review. */
+    /** The race as the model sees it: everything on the page except results, silks and ids. */
     public function raceContext(array $race): array
     {
         $runners = [];
@@ -495,7 +417,7 @@ class RaceAnalysisService
      *
      * @return array{baseline: string, picks: list<array>, value: ?array, chances: array<string, float>, market: array<string, float>, adjust: array<string, int>}
      */
-    public function rate(array $data, array $runners, \Config\Ai $config, ?array $refs = null): array
+    public function rate(array $data, array $runners, \Config\Ai $config): array
     {
         $market = MarketOdds::chances($runners) ?? [];
         $noOdds = $market === [];
@@ -520,7 +442,7 @@ class RaceAnalysisService
                 'adjust'     => is_numeric($x['adjust'] ?? null) ? (float) $x['adjust'] : null,
                 'confidence' => in_array($confidence, ['high', 'medium', 'low'], true) ? $confidence : '',
                 'reason'     => self::text($x['reason'] ?? ''),
-            ] + self::points($x, $refs);
+            ] + self::points($x);
         }
 
         if ($ratings === []) {
@@ -568,7 +490,6 @@ class RaceAnalysisService
                 'adjust'     => $adjust[$n] ?? null,
                 'advantages' => $x['advantages'] ?? [],
                 'risks'      => $x['risks'] ?? [],
-                'refs'       => $x['refs'] ?? [],
             ];
         };
 
@@ -642,25 +563,16 @@ class RaceAnalysisService
     }
 
     /**
-     * The advantages, risks and cited references of one rated runner, cleaned: up to 3 short points each, and refs
-     * only from $refs (the ids the prompt offered; null = any id shaped like G1, C1 or P).
+     * The advantages and risks of one rated runner, cleaned: up to 3 short points each.
      *
-     * @return array{advantages: list<string>, risks: list<string>, refs: list<string>}
+     * @return array{advantages: list<string>, risks: list<string>}
      */
-    public static function points(mixed $x, ?array $refs = null): array
+    public static function points(mixed $x): array
     {
         $x    = is_array($x) ? $x : [];
         $list = static fn ($v) => array_values(array_filter(array_map(static fn ($s) => self::text($s, 200), array_slice((array) $v, 0, 3))));
 
-        $cited = [];
-        foreach ((array) ($x['refs'] ?? []) as $r) {
-            $r = strtoupper(self::text($r, 6));
-            if (($refs === null ? preg_match('/^(?:[GC]\d{1,2}|P)$/', $r) : in_array($r, $refs, true)) && ! in_array($r, $cited, true)) {
-                $cited[] = $r;
-            }
-        }
-
-        return ['advantages' => $list($x['advantages'] ?? []), 'risks' => $list($x['risks'] ?? []), 'refs' => $cited];
+        return ['advantages' => $list($x['advantages'] ?? []), 'risks' => $list($x['risks'] ?? [])];
     }
 
     /**
@@ -694,86 +606,8 @@ class RaceAnalysisService
         return $text . ($near !== [] ? ' ' . ucfirst(implode(', ', $near)) . '.' : '');
     }
 
-    /**
-     * The guidelines, case notes and winner profiles the analysis cited, in the order offered (G…, C…, P): what each
-     * is, how the AI says it used it, and which tipped runners cite it. Only ids that were offered and cited.
-     *
-     * @param array<string, array{kind: string, text: string, analysis_id?: string}> $sources what the prompt offered, by id
-     * @param list<?array>                                                           $tips    picks, value and roughie
-     *
-     * @return list<array{ref: string, kind: string, text: string, how: string, runners: list<string>, analysis_id?: string}>
-     */
-    public static function references(mixed $listed, array $sources, array $tips): array
-    {
-        $how = [];
-        foreach ((array) $listed as $r) {
-            $id = is_array($r) ? strtoupper(self::text($r['ref'] ?? '', 6)) : '';
-            if (isset($sources[$id]) && ! isset($how[$id])) {
-                $how[$id] = self::text($r['how'] ?? '', 300);
-            }
-        }
-
-        $runners = [];
-        foreach ($tips as $t) {
-            foreach (is_array($t) ? ($t['refs'] ?? []) : [] as $id) {
-                if (! in_array((string) $t['number'], $runners[$id] ?? [], true)) {
-                    $runners[$id][] = (string) $t['number'];
-                }
-            }
-        }
-
-        $out = [];
-        foreach ($sources as $id => $s) {
-            if (isset($how[$id]) || isset($runners[$id])) {
-                $out[] = ['ref' => (string) $id, 'kind' => $s['kind'], 'text' => $s['text'], 'how' => $how[$id] ?? '', 'runners' => $runners[$id] ?? []]
-                    + (isset($s['analysis_id']) ? ['analysis_id' => $s['analysis_id']] : []);
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * The importance points (0-10) the AI gave each guideline for this race before rating the runners. Every guideline
-     * offered has an entry; points is null when the AI skipped it. used = the analysis cited it.
-     *
-     * @param array<string, array{kind: string, text: string}> $sources what the prompt offered, by id
-     * @param list<string>                                     $field   numbers of the runners in the race
-     * @param list<string>                                     $used    ids the analysis cited
-     *
-     * @return list<array{ref: string, text: string, points: ?int, why: string, runners: list<string>, used: bool}>
-     */
-    public static function guidelineScores(mixed $scores, array $sources, array $field, array $used): array
-    {
-        $given = [];
-        foreach ((array) $scores as $s) {
-            $id = is_array($s) ? strtoupper(self::text($s['ref'] ?? '', 6)) : '';
-            $given[$id] ??= $s;
-        }
-
-        $out = [];
-        foreach ($sources as $id => $source) {
-            if ($source['kind'] !== 'guideline') {
-                continue;
-            }
-            $s       = $given[$id] ?? [];
-            $points  = preg_replace('~\s*/\s*10$~', '', self::text($s['points'] ?? '', 10)); // "7/10" is 7
-            $numbers = array_map(static fn ($n) => self::text($n, 10), (array) ($s['runners'] ?? []));
-            $out[]   = [
-                'ref'     => (string) $id,
-                'text'    => $source['text'],
-                'points'  => is_numeric($points) ? max(0, min(10, (int) round((float) $points))) : null,
-                'why'     => self::text($s['why'] ?? '', 300),
-                'runners' => array_values(array_unique(array_intersect($numbers, $field))),
-                'used'    => in_array((string) $id, $used, true),
-            ];
-        }
-
-        return $out;
-    }
-
     /** Never trust the model: keep known keys, plain strings, and only runners that are in the field. */
-    private function clean(array $data, array $runners, array $rating, array $sources = []): array
+    private function clean(array $data, array $runners, array $rating): array
     {
         $field = [];
 
@@ -798,28 +632,18 @@ class RaceAnalysisService
         };
 
         $list    = static fn ($v, int $max) => array_values(array_filter(array_map(static fn ($s) => self::text($s, 300), array_slice((array) $v, 0, $max))));
-        $refKeys = array_keys($sources);
         $roughie = $runner($data['roughie'] ?? null);
         if ($roughie !== null) {
-            $roughie += self::points($data['roughie'], $refKeys);
-        }
-
-        // Cited anywhere, also for a rated runner that did not make the picks
-        $references = self::references($data['references'] ?? [], $sources, [...$rating['picks'], $rating['value'], $roughie]);
-        $used       = array_column($references, 'ref');
-        foreach ((array) ($data['ratings'] ?? []) as $x) {
-            $used = [...$used, ...self::points($x, $refKeys)['refs']];
+            $roughie += self::points($data['roughie']);
         }
 
         return [
-            'guideline_scores' => self::guidelineScores($data['guideline_scores'] ?? [], $sources, array_map('strval', array_keys($field)), $used),
             'summary'  => self::text($data['summary'] ?? '', 1200),
             'baseline' => $rating['baseline'],
             'picks'    => $rating['picks'],
             'value'    => $rating['value'],
             'roughie'  => $roughie,
-            'references' => $references,
-            // the system ranks the picks, so the AI's avoid list can name one of them: reviews flagged that contradiction
+            // the system ranks the picks, so the AI's avoid list can name one of them
             'avoid'    => array_values(array_filter(array_map($runner, array_slice((array) ($data['avoid'] ?? []), 0, 4)),
                 static fn ($x) => $x !== null && ! in_array($x['number'], array_column($rating['picks'], 'number'), true))),
             'bets'     => $list($data['bets'] ?? [], 6),
@@ -830,8 +654,7 @@ class RaceAnalysisService
     /**
      * What the race looked like when the analysis was made, for judging it later: the odds the model saw
      * (the result snapshot only has the post-race prices), the market and final chances, and time to the jump.
-     * "held" = the price of a runner when the user left the odds out: the analysis never saw it, but the profile of
-     * the race's winner (RaceProfiler) still needs it.
+     * "held" = the price of a runner when the user left the odds out: the analysis never saw it, but it stays on record.
      *
      * @param array<string, ?float> $held
      */

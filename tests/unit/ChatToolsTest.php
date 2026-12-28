@@ -13,12 +13,10 @@ final class ChatToolsTest extends CIUnitTestCase
     {
         $names = array_map(static fn ($t) => $t['function']['name'], ChatTools::definitions());
 
-        $this->assertSame(['search_saved_analyses', 'get_saved_analysis', 'get_performance_stats', 'list_meetings', 'get_race_card', 'get_guidelines'], $names);
+        $this->assertSame(['search_saved_analyses', 'get_saved_analysis', 'get_performance_stats', 'list_meetings', 'get_race_card'], $names);
         foreach ($names as $name) {
             $this->assertDoesNotMatchRegularExpression('/user|audit|setting|key/i', $name);
         }
-        // the definitions must encode as a JSON schema object, even with no parameters
-        $this->assertStringContainsString('"properties":{}', json_encode(ChatTools::definitions()[5]));
     }
 
     public function testUnknownToolsAndBadIdsComeBackAsErrorsForTheModel(): void
@@ -35,7 +33,7 @@ final class ChatToolsTest extends CIUnitTestCase
     {
         $item = ChatTools::summary([
             'id' => 'X', 'race_date' => '2026-12-16', 'meeting' => 'Taree', 'race_title' => 'R5', 'discipline' => 'T', 'model' => 'm',
-            'settled_at' => '2026-12-16 05:00:00', 'reviewed_at' => null,
+            'settled_at' => '2026-12-16 05:00:00',
             'analysis' => json_encode(['picks' => [['number' => '1', 'name' => 'A'], ['number' => '2'], ['number' => '3']]]),
             'outcome'  => json_encode(['status' => 'resulted', 'runners' => [
                 ['n' => '1', 'nm' => 'A', 'pos' => 4], ['n' => '2', 'pos' => 1, 'nm' => 'B', 'odd' => 3.5], ['n' => '3', 'pos' => 3],

@@ -50,10 +50,6 @@ class Ai extends BaseController
             throw PageNotFoundException::forPageNotFound();
         }
 
-        if (isset(config('Ai')->features[$key]['page'])) {
-            return redirect()->to(AiFeatureService::page($key)); // configured on a page of its own
-        }
-
         return view('admin_ai_feature_form', [
             'key'      => $key,
             'feature'  => config('Ai')->features[$key],
@@ -148,7 +144,7 @@ class Ai extends BaseController
 
     private function backTo(string $key, string $type, string $message)
     {
-        return redirect()->to(AiFeatureService::page($key))->with($type, $message);
+        return redirect()->to('admin/ai/features/' . $key)->with($type, $message);
     }
 
     public function saveKey()

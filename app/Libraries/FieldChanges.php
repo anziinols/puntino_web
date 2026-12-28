@@ -6,7 +6,7 @@ namespace App\Libraries;
  * Scratchings (and reinstatements) after an AI race analysis was made.
  *
  * The field the analysis saw is in its pre_race snapshot; the feed has the field now. The differences are kept in the
- * analysis itself under "scratchings", so the page can warn about them and the post-race review can judge them:
+ * analysis itself under "scratchings", so the page can warn about them:
  *
  *   {number, name, change: scratched|reinstated, role, effects: [], noted_at, included}
  *
@@ -102,35 +102,6 @@ class FieldChanges
 
         return array_map(static fn ($e) => ['included' => true] + $e,
             self::log((array) ($old[self::KEY] ?? []), self::between($oldPreRace, $race, $old), $now));
-    }
-
-    /** Changes the analysis was made without knowing. */
-    public static function pending(array $analysis): array
-    {
-        return array_values(array_filter((array) ($analysis[self::KEY] ?? []), static fn ($e) => is_array($e) && empty($e['included'])));
-    }
-
-    /** The log in plain words for the post-race reviewer, or ''. */
-    public static function reviewNote(array $analysis): string
-    {
-        $line = static fn ($e) => '- #' . $e['number'] . ' ' . $e['name'] . ' ' . $e['change']
-            . ($e['role'] !== '' ? " (it was {$e['role']})" : '') . '.' . ($e['effects'] !== [] ? ' ' . implode(' ', $e['effects']) : '');
-        $log  = array_filter((array) ($analysis[self::KEY] ?? []), 'is_array');
-        $late = self::pending($analysis);
-        $in   = array_filter($log, static fn ($e) => ! empty($e['included']));
-
-        $out = [];
-        if ($late !== []) {
-            $out[] = "The field changed AFTER this analysis was made, and it did not know:\n" . implode("\n", array_map($line, $late))
-                . "\nThe pre-race data above shows the field as the analysis saw it. Do not count not knowing this as a reasoning mistake; say in the"
-                . ' summary whether the change mattered to the result (a tip that did not run, room or pace it changed) and whether a re-run could have helped.';
-        }
-        if ($in !== []) {
-            $out[] = "The analysis was re-run after these changes to the field, so it did know them (roles are from the analysis before):\n"
-                . implode("\n", array_map($line, $in)) . "\nSay whether it weighed them well.";
-        }
-
-        return implode("\n\n", $out);
     }
 
     /** What the analysis had the runner as: "pick 1", "the value bet", "the roughie"; '' when not tipped. */

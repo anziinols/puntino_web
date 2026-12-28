@@ -1,26 +1,22 @@
 <?php
 /**
- * Prompt and context files of one AI feature: shared by its page on System → AI and by features with a page of their own.
+ * Prompt and context files of one AI feature, on its page under System → AI.
  *
  * @var string $key
  * @var array  $settings
  * @var list<array> $files
  * @var \Config\Ai $config
  */
-$promptDraft = ($draft['target'] ?? '') === 'prompt' ? $draft : null; // AI draft of the prompt, not saved yet
 ?>
 <div class="sys-card" id="prompt">
     <h2>Prompt</h2>
-    <?php if ($promptDraft): ?>
-        <p class="ai-note"><strong>AI draft, not saved yet.</strong> <?= esc($promptDraft['summary']) ?></p>
-    <?php endif; ?>
     <form action="<?= site_url('admin/ai/features/' . $key) ?>" method="post">
         <?= csrf_field() ?>
         <div class="field-check sys-check">
             <label><input type="checkbox" name="enabled" value="1" <?= $settings['enabled'] ? 'checked' : '' ?>> Feature switched on</label>
         </div>
         <label class="block-label">Instructions for the AI
-            <textarea name="prompt" class="sys-input wide mono" rows="16" maxlength="20000" spellcheck="true"><?= esc($promptDraft['text'] ?? $settings['prompt']) ?></textarea>
+            <textarea name="prompt" class="sys-input wide mono" rows="16" maxlength="20000" spellcheck="true"><?= esc($settings['prompt']) ?></textarea>
         </label>
         <p class="note">Clear the box and save to go back to the built-in prompt.</p>
         <button type="submit" class="btn-gold btn-inline">Save settings</button>

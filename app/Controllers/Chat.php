@@ -74,7 +74,7 @@ class Chat extends BaseController
             'label'  => ChatService::raceLabel($r),
             'type'   => AnalysisStats::DISCIPLINES[$r['discipline']] ?? '',
             'model'  => $r['model'],
-            'status' => $r['reviewed_at'] ? 'reviewed' : ($r['settled_at'] ? 'result in' : 'no result yet'),
+            'status' => $r['settled_at'] ? 'result in' : 'no result yet',
         ], $rows)]);
     }
 

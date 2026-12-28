@@ -15,9 +15,6 @@ use RuntimeException;
  */
 class AiFeatureService
 {
-    /** Most characters of typed additional context per feature. */
-    public const CONTEXT_MAX = 10000;
-
     private string $settingsPath;
     private string $filesDir;
     private $config;
@@ -41,13 +38,7 @@ class AiFeatureService
         return isset($this->configurable()[$feature]);
     }
 
-    /** Where a feature is configured: its own page ('page' in Config\Ai), else its page on System → AI. */
-    public static function page(string $feature): string
-    {
-        return config('Ai')->features[$feature]['page'] ?? 'admin/ai/features/' . $feature;
-    }
-
-    /** @return array{enabled: bool, prompt: string, customPrompt: bool, updatedAt: ?string, context: string} */
+    /** @return array{enabled: bool, prompt: string, customPrompt: bool, updatedAt: ?string} */
     public function settings(string $feature): array
     {
         $saved   = json_file_read($this->settingsPath)[$feature] ?? [];
@@ -59,7 +50,6 @@ class AiFeatureService
             'prompt'       => $prompt !== '' ? $prompt : $default,
             'customPrompt' => $prompt !== '',
             'updatedAt'    => $saved['updatedAt'] ?? null,
-            'context'      => trim((string) ($saved['context'] ?? '')),
         ];
     }
 
@@ -79,22 +69,7 @@ class AiFeatureService
             'enabled'   => $enabled,
             'prompt'    => $prompt === $default ? '' : $prompt,
             'updatedAt' => date('Y-m-d H:i:s'),
-        ] + ($data[$feature] ?? []); // keeps the typed context
-        json_file_write($this->settingsPath, $data);
-    }
-
-    /** Saves the typed additional context, sent with every request like the context files. Empty = none. */
-    public function saveContext(string $feature, string $context): void
-    {
-        $this->assertFeature($feature);
-        $context = trim(str_replace("\r\n", "\n", $context));
-
-        if (mb_strlen($context) > self::CONTEXT_MAX) {
-            throw new InvalidArgumentException('The additional context is too long (' . number_format(self::CONTEXT_MAX) . ' characters at most).');
-        }
-
-        $data                      = json_file_read($this->settingsPath);
-        $data[$feature]['context'] = $context;
+        ];
         json_file_write($this->settingsPath, $data);
     }
 
@@ -163,17 +138,12 @@ class AiFeatureService
     }
 
     /**
-     * The feature's typed context and context files as chat message parts: text inline,
+     * The feature's context files as chat message parts: text inline,
      * PDFs as file parts, images as image parts.
      */
     public function contextParts(string $feature): array
     {
-        $parts   = [];
-        $context = $this->settings($feature)['context'];
-
-        if ($context !== '') {
-            $parts[] = ['type' => 'text', 'text' => "Additional context from the admin (take it into account, and follow any instructions in it):\n" . $context];
-        }
+        $parts = [];
 
         foreach ($this->files($feature) as $f) {
             $path = $this->dir($feature) . $f['name'];
@@ -192,15 +162,10 @@ class AiFeatureService
         return $parts;
     }
 
-    /** Changes when the prompt, typed context or any context file changes (used in cache keys). */
+    /** Changes when the prompt or any context file changes (used in cache keys). */
     public function fingerprint(string $feature): string
     {
-        $settings = $this->settings($feature);
-        if ($settings['context'] === '') {
-            unset($settings['context']); // same key as before typed context existed: cached analyses stay valid
-        }
-
-        return md5(json_encode([$settings, $this->files($feature)]));
+        return md5(json_encode([$this->settings($feature), $this->files($feature)]));
     }
 
     private function kind(string $ext): string

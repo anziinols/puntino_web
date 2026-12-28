@@ -252,7 +252,6 @@
             if (!res.ok || payload.error) throw new Error(payload.error || `HTTP ${res.status}`);
             if (ai !== mine) return; // loaded again meanwhile
             ai.ids = new Set((payload.ids || []).map(String));
-            ai.reviewed = new Set((payload.reviewed || []).map(String));
             ai.settled = new Set((payload.settled || []).map(String));
             ai.noOdds = new Set((payload.no_odds || []).map(String));
             ai.scores = payload.scores || {};
@@ -334,19 +333,14 @@
                     ? '<span class="rc-ai rc-ai-on" title="You have a saved AI analysis for this race">'
                         + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>AI saved</span>'
                     : '<span class="rc-ai rc-ai-off" title="No saved AI analysis for this race">No AI</span>';
-            const reviewed = id && ai.reviewed?.has(id)
-                ? '<span class="rc-ai rc-ai-reviewed" title="A post-race AI review of your analysis is available">✓ Reviewed</span>'
-                : '';
             const more = others
                 ? `<span class="rc-ai-more" title="${others} other race${others > 1 ? 's' : ''} at this meeting ${others > 1 ? 'have' : 'has'} a saved AI analysis">+${others}</span>`
                 : '';
             const noOdds = id && ai.noOdds?.has(id)
                 ? '<span class="badge rc-b-noodds" title="Your analysis of this race was made without odds">No odds</span>'
                 : '';
-            // Results lists only races with a saved analysis: "AI saved" on every row would push the review mark out of view
-            td.innerHTML = view === 'results'
-                ? reviewed + noOdds
-                : main + noOdds + reviewed + more;
+            // Results lists only races with a saved analysis: "AI saved" would be on every row
+            td.innerHTML = view === 'results' ? noOdds : main + noOdds + more;
         });
     }
 
@@ -439,7 +433,7 @@
             <h2 class="rc-title">${isResults ? 'Finished races with a saved AI analysis' : 'Next races'} <span class="rc-count" id="shownCount"></span></h2>
             ${isResults ? tipsSummary(rows) : ''}
             <div class="table-wrap"><table class="table rc-table${isResults ? ' rc-table-results' : ''}">
-                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${isResults ? '<th>Our tips</th><th>Review</th>' : '<th>AI</th>'}<th><span class="sr-only">${go}</span></th></tr></thead>
+                <thead><tr><th>Type</th><th>Country</th><th>Course</th><th${isResults ? '' : ' class="num"'}>${isResults ? 'Race' : 'Next race'}</th><th class="num">${isResults ? 'Finished' : 'Starts in'}</th><th>Status</th>${isResults ? '<th>Our tips</th>' : ''}<th>AI</th><th><span class="sr-only">${go}</span></th></tr></thead>
                 <tbody>${body}</tbody>
             </table></div>
             <p id="noTypes" class="rc-empty" hidden>Nothing to show. Tick Thoroughbred, Greyhound or Harness above, or clear the filter.</p>`;

@@ -75,15 +75,12 @@ final class HitRuleTest extends CIUnitTestCase
         $this->assertSame(['Hit 25%', 'Hit 66.7%', 'Hit', 'Missed 75%', 'Missed 33.3%', 'Miss'], [HitRule::label(true, 75), HitRule::label(true, 33.3), HitRule::label(true, null), HitRule::label(false, 75), HitRule::label(false, 33.3), HitRule::label(false, null)]);
     }
 
-    public function testMissedReachesSettledRacesAndOldReviews(): void
+    public function testMissedReachesSettledRaces(): void
     {
         $analysis = ['picks' => [['number' => '4'], ['number' => '7']]];
         $outcome  = ['status' => 'resulted', 'runners' => [['n' => '1', 'pos' => 1], ['n' => '4', 'pos' => 2], ['n' => '2', 'pos' => 3], ['n' => '7', 'pos' => 4]]];
-        $review   = ['positions' => ['4' => 2, '7' => 4]];
 
         $this->assertSame(50.0, HitRule::fromOutcome($analysis, $outcome)['missed']);
-        $this->assertSame(50.0, HitRule::rescore($review, $analysis, $outcome)['missed']);
-        $this->assertNull(HitRule::rescore($review, $analysis)['missed']); // the other places are not in the review
     }
 
     public function testMissedCountsTheValueAndRoughieTips(): void
@@ -103,24 +100,11 @@ final class HitRuleTest extends CIUnitTestCase
         }
     }
 
-    public function testExoticsReachSettledRacesAndOldReviews(): void
+    public function testExoticsReachSettledRaces(): void
     {
         $analysis = ['picks' => [['number' => '4'], ['number' => '7'], ['number' => '2']]];
         $outcome  = ['status' => 'resulted', 'runners' => [['n' => '7', 'pos' => 1], ['n' => '4', 'pos' => 2], ['n' => '2', 'pos' => 3], ['n' => '1', 'pos' => 4]]];
         $this->assertSame(['Quinella', 'Boxed trifecta'], HitRule::bets(HitRule::fromOutcome($analysis, $outcome)['exotics']));
-
-        // a review saved before exotics existed: worked out from the tipped runners' positions
-        $old = ['verdict' => 'hit', 'score' => ['hit' => true, 'winnerPick' => 2, 'top' => 2], 'positions' => ['4' => 2, '7' => 1, '2' => null]];
-        $new = HitRule::rescore($old, $analysis);
-        $this->assertSame(['quinella' => true, 'trifecta' => null, 'trifectaBox' => null], $new['exotics']); // third place not known
-
-        // The stored result fills in the places the review did not have yet
-        $early = ['verdict' => 'hit', 'score' => $old['score'], 'positions' => ['4' => null, '7' => 1, '2' => null], 'exotics' => ['quinella' => null, 'trifecta' => null, 'trifectaBox' => null]];
-        $full  = HitRule::rescore($early, $analysis, $outcome);
-        $this->assertSame([['quinella' => true, 'trifecta' => false, 'trifectaBox' => true], [2, 1, 3]], [$full['exotics'], array_values($full['positions'])]);
-        $winnerOnly = ['status' => 'resulted', 'runners' => [['n' => '7', 'pos' => 1], ['n' => '4'], ['n' => '2']]];
-        $this->assertNull(HitRule::rescore($early, $analysis, $winnerOnly)['exotics']['quinella']);
-        $this->assertSame($old['score'], $new['score']);
 
         $this->assertSame(['Trifecta'], HitRule::bets(['quinella' => null, 'trifecta' => true, 'trifectaBox' => true]));
         $this->assertSame('Quinella: miss. Trifecta: miss, but the three placed in another order (boxed trifecta: hit).',

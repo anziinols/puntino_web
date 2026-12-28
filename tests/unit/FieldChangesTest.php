@@ -1,11 +1,10 @@
 <?php
 
 use App\Libraries\FieldChanges;
-use App\Libraries\RaceReviewService;
 use CodeIgniter\Test\CIUnitTestCase;
 
 /**
- * Scratchings after an analysis: detected, kept in the analysis, carried over a re-run and told to the reviewer.
+ * Scratchings after an analysis: detected, kept in the analysis, and carried over a re-run.
  *
  * @internal
  */
@@ -66,22 +65,9 @@ final class FieldChangesTest extends CIUnitTestCase
 
         $this->assertSame([['2', 'first', true], ['5', 'rerun', true]], array_map(static fn ($e) => [$e['number'], $e['noted_at'], $e['included']], $new));
         $this->assertNotSame([], $new[0]['effects']);
-        $this->assertSame([], FieldChanges::pending(['scratchings' => $new]));
 
         // a later scratching is pending on top of them
         $later = FieldChanges::log($new, FieldChanges::between($this->snapshot([2, 5]), $this->race([2, 4, 5]), self::ANALYSIS), 'late');
-        $this->assertSame(['4'], array_column(FieldChanges::pending(['scratchings' => $later]), 'number'));
-    }
-
-    public function testReviewerIsToldAndSeesTheFieldAsItWas(): void
-    {
-        $analysis = self::ANALYSIS + ['scratchings' => FieldChanges::log([], FieldChanges::between($this->snapshot([]), $this->race([2]), self::ANALYSIS))];
-
-        $this->assertStringContainsString('#2 R2 scratched (it was pick 2 and the value bet)', FieldChanges::reviewNote($analysis));
-        $this->assertStringContainsString('AFTER this analysis', FieldChanges::reviewNote($analysis));
-        $this->assertSame('', FieldChanges::reviewNote(self::ANALYSIS));
-
-        [$before] = (new RaceReviewService())->beforeRace($this->race([2]), json_encode($this->snapshot([])));
-        $this->assertFalse($before['runners'][1]['scratched']);
+        $this->assertSame(['4'], array_column(array_filter($later, static fn ($e) => empty($e['included'])), 'number'));
     }
 }

@@ -8,9 +8,7 @@
          data-ai-url="<?= esc(site_url('racing/ai-analysis'), 'attr') ?>"
          data-ai-save-url="<?= esc(site_url('racing/ai-analysis/save'), 'attr') ?>"
          data-ai-saved-url="<?= esc(site_url('racing/ai-analysis/saved'), 'attr') ?>"
-         data-ai-reason="<?= esc($aiReason ?? '', 'attr') ?>"
-         data-ai-review-url="<?= esc(site_url('racing/ai-analysis/review'), 'attr') ?>"
-         data-ai-review-reason="<?= esc($reviewReason ?? '', 'attr') ?>">
+         data-ai-reason="<?= esc($aiReason ?? '', 'attr') ?>">
 
     <a href="<?= site_url('dashboard') ?>" class="btn-back">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -45,11 +43,8 @@
     <p id="sourceNote" class="fg-note"></p>
     <div id="content"><p class="rc-empty">Select a meeting to view its form guide.</p></div>
 
-    <?php /* Floating buttons, shown by form_guide.js when they have somewhere to go */ ?>
+    <?php /* Floating button, shown by form_guide.js once the top is out of view */ ?>
     <div class="fg-jump">
-        <button type="button" id="toReview" class="fg-jump-btn fg-jump-review" title="Go to the analysis review" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span>Review</span>
-        </button>
         <button type="button" id="toTop" class="fg-jump-btn" title="Back to the top" aria-label="Back to the top" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
         </button>

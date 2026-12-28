@@ -91,4 +91,21 @@ final class MeasuredPointsTest extends CIUnitTestCase
         $this->assertCount(2, $out['roughie']['risks']);
         $this->assertTrue($out['measured']);
     }
+
+    public function testTheRaceIsPutBackAsTheAnalysisSawIt(): void
+    {
+        $line = static fn (string $s): array => ['Speed map: Leader', "Price moves: {$s}", 'Gear: Tongue tie'];
+        $race = ['runners' => [
+            ['number' => 1, 'odds' => 13, 'scratched' => true, 'details' => $line('opened $10, now $13 (drifted), market mover')],
+            ['number' => 2, 'odds' => 11, 'scratched' => false, 'details' => $line('opened $8.50, now $11 (drifted)')],
+            ['number' => 3, 'odds' => 9, 'scratched' => false, 'details' => $line('opened $5, now $9 (drifted)')],
+        ]];
+        $before = MeasuredPoints::beforeRace($race, ['runners' => [['n' => '1', 'odd' => 9], ['n' => '2', 'odd' => 6.5, 'scr' => 1], ['n' => '3']]])['runners'];
+
+        $this->assertSame([9, 6.5, null], array_column($before, 'odds')); // #3 had no price then
+        $this->assertSame([false, true, false], array_column($before, 'scratched'));
+        $this->assertSame($line('opened $10, now $9 (steady)'), $before[0]['details']);
+        $this->assertSame($line('opened $8.5, now $6.5 (firmed)'), $before[1]['details']);
+        $this->assertSame(['Speed map: Leader', 'Gear: Tongue tie'], $before[2]['details']);
+    }
 }

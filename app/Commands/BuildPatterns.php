@@ -4,7 +4,6 @@ namespace App\Commands;
 
 use App\Libraries\MeasuredPoints;
 use App\Libraries\PatternStats;
-use App\Libraries\RaceReviewService;
 use App\Libraries\RacingFeeds;
 use App\Models\RaceAnalysisModel;
 use CodeIgniter\CLI\BaseCommand;
@@ -28,7 +27,6 @@ class BuildPatterns extends BaseCommand
     {
         $analyses = new RaceAnalysisModel();
         $feeds    = new RacingFeeds();
-        $reviews  = new RaceReviewService();
         $done     = $failed = 0;
 
         try {
@@ -36,11 +34,11 @@ class BuildPatterns extends BaseCommand
                 try {
                     $race = $feeds->ladbrokesRace((string) $row['race_id'])['race'] ?? null;
                     $pre  = json_decode((string) $row['pre_race'], true);
-                    if (! is_array($race) || empty($race['runners']) || ! is_array($pre)) {
+                    if (! is_array($race) || empty($race['runners']) || ! is_array($pre['runners'] ?? null)) {
                         throw new \RuntimeException('not in the feed any more');
                     }
-                    [$before] = $reviews->beforeRace($race, (string) $row['pre_race']);
-                    $analyses->update($row['id'], ['pre_race' => json_encode(MeasuredPoints::addTopics($pre, MeasuredPoints::forField($before)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+                    $measured = MeasuredPoints::forField(MeasuredPoints::beforeRace($race, $pre));
+                    $analyses->update($row['id'], ['pre_race' => json_encode(MeasuredPoints::addTopics($pre, $measured), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
                     $done++;
                 } catch (Throwable $e) {
                     $failed++;

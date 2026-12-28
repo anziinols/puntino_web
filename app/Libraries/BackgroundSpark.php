@@ -11,7 +11,7 @@ use RuntimeException;
 class BackgroundSpark
 {
     /**
-     * @param string       $command spark command name, e.g. reviews:auto
+     * @param string       $command spark command name, e.g. patterns:build
      * @param list<string> $args    plain options such as --days=3 (letters, digits, - = : only)
      */
     public static function start(string $command, array $args = []): void

@@ -5,8 +5,6 @@ namespace App\Controllers;
 use App\Libraries\HitRule;
 use App\Libraries\RacingFeeds;
 use App\Libraries\RaceAnalysisService;
-use App\Libraries\RaceReviewService;
-use App\Libraries\ReviewTriggerService;
 use App\Models\AuditLogModel;
 use App\Models\RaceAnalysisModel;
 use InvalidArgumentException;
@@ -96,63 +94,6 @@ class RaceAnalysis extends BaseController
             'savedAt'     => date('c', strtotime($row['updated_at'] ?? $row['created_at'])),
             'cached'      => false,
             'saved'       => true,
-            'review'      => $row['reviewed_at'] === null ? null : [
-                // reviews written before the picks-in-the-top-N rule are shown re-scored by it
-                'review'     => \App\Libraries\HitRule::rescore(json_decode((string) $row['review'], true) ?: [], json_decode($row['analysis'], true) ?: [],
-                    json_decode((string) $row['outcome'], true) ?: null),
-                'model'      => (string) $row['review_model'],
-                'reviewedAt' => date('c', strtotime($row['reviewed_at'])),
-            ],
-        ]]);
-    }
-
-    /**
-     * POST racing/ai-analysis/review  (JSON: source, race)
-     * AI review of the user's saved analysis against the race result; saved on the analysis row.
-     */
-    public function review()
-    {
-        if ($this->throttled('ai-review', 5)) {
-            return $this->reply(429, ['error' => 'Too many reviews in a minute. Wait a moment and try again.']);
-        }
-
-        $userId = (string) session()->get('user_id');
-        session()->close(); // the model can take a while: keep the rest of the page responsive
-
-        $in     = $this->request->getJSON(true) ?? [];
-        $source = (string) ($in['source'] ?? '');
-        $race   = (string) ($in['race'] ?? '');
-        $audit  = new AuditLogModel();
-
-        try {
-            $result = (new RaceReviewService())->review($userId, $source, $race);
-        } catch (InvalidArgumentException $e) {
-            return $this->reply(422, ['error' => $e->getMessage()]);
-        } catch (Throwable $e) {
-            $message = $e instanceof RuntimeException ? $e->getMessage() : 'The review failed. Details are in the application log.';
-            log_message('error', 'AI race review failed: {msg}', ['msg' => $e->getMessage()]);
-            $audit->record('ai_review', false, "Analysis review failed ({$source} {$race}): {$message}", $race);
-
-            return $this->reply(502, ['error' => $message]);
-        }
-
-        $audit->record('ai_review', true, "Analysis review: {$result['race']} · " . strtoupper($result['review']['verdict'])
-            . " · {$result['model']}, {$result['tokens']} tokens" . ($result['cost'] !== null ? ', $' . $result['cost'] : '') . '.', $race);
-
-        // Decision model: sort the recommendations; if the same kind keeps recurring, start the background learning run
-        $trigger = (new ReviewTriggerService())->afterReview($result['id'], $result['review']);
-        if ($trigger !== null) {
-            $result['review']['themes'] = $trigger['themes'];
-            if ($trigger['started']) {
-                $audit->record('ai_insights', true, 'Review trigger: ' . $trigger['message'], $race);
-            }
-        }
-
-        return $this->reply(200, ['review' => [
-            'review'     => $result['review'],
-            'model'      => $result['model'],
-            'reviewedAt' => $result['reviewedAt'],
-            'learning'   => $trigger['message'] ?? '',
         ]]);
     }
 
@@ -176,12 +117,11 @@ class RaceAnalysis extends BaseController
         $races = (new RaceAnalysisModel())->savedRaces((string) session()->get('user_id'), $source, $date);
 
         return $this->reply(200, [
-            'ids'      => array_map('strval', array_keys($races)),
-            'reviewed' => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['reviewed']))), // races whose analysis has a post-race review
-            'settled'  => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['settled']))),  // races whose result is stored
-            'no_odds'  => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['noOdds']))),   // races analysed without odds
+            'ids'     => array_map('strval', array_keys($races)),
+            'settled' => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['settled']))),  // races whose result is stored
+            'no_odds' => array_map('strval', array_keys(array_filter($races, static fn ($r) => $r['noOdds']))),   // races analysed without odds
             // race id => did the analysis hit, which of its picks won (0 = none), and the exotic bets the picks would have won
-            'scores'   => (object) array_map(
+            'scores'  => (object) array_map(
                 static fn ($r) => ['hit' => $r['score']['hit'], 'pick' => $r['score']['winnerPick'], 'missed' => $r['score']['missed'],
                     'label' => HitRule::label($r['score']['hit'], $r['score']['missed']),
                     'detail' => HitRule::describe($r['score']) . '. ' . HitRule::describeMissed($r['score']['missed']),

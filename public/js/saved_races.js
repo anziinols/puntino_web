@@ -40,8 +40,8 @@
 
     // --- Deleting ---
     async function remove(body, what, btn) {
-        if (!confirm(`Permanently delete ${what}?\n\nEach saved analysis, its result and its post-race review are removed for good, `
-            + 'and they stop counting on the Analysis page and in the learning stats. This cannot be undone.')) return;
+        if (!confirm(`Permanently delete ${what}?\n\nEach saved analysis and its result are removed for good, `
+            + 'and they stop counting on the Analysis page. This cannot be undone.')) return;
 
         Puntino.busy(btn, true);
         try {

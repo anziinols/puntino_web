@@ -9,7 +9,6 @@ $filtered = array_filter($filters) !== [];
 $pageUrl  = static fn (int $p) => site_url('saved-races') . '?' . http_build_query(array_filter($filters + ['page' => $p > 1 ? $p : null]));
 $statusOf = static fn (array $r) => match (true) {
     $r['status'] === 'upcoming'                            => ['waiting', 'Waiting for result'],
-    $r['status'] === 'reviewed'                            => ['reviewed', 'Reviewed'],
     $r['status'] === 'resulted'                            => ['resulted', 'Resulted'],
     $r['status'] === 'abandoned'                           => ['none', 'Abandoned'],
     default                                               => ['none', 'No result'],
@@ -31,8 +30,8 @@ $statusOf = static fn (array $r) => match (true) {
     </div>
 
     <p class="an-rule">Every race you saved an AI analysis for, including races still waiting for a result.
-        Deleting a race removes its analysis, result and post-race review <strong>permanently</strong>: it cannot be undone,
-        and it stops counting on the Analysis page and in the learning stats.</p>
+        Deleting a race removes its analysis and result <strong>permanently</strong>: it cannot be undone,
+        and it stops counting on the Analysis page.</p>
 
     <?php /* Filters: plain GET form, submitted when a field changes (saved_races.js) */ ?>
     <form method="get" action="<?= site_url('saved-races') ?>" class="rc-controls an-filters" id="srFilters" data-no-ajax>

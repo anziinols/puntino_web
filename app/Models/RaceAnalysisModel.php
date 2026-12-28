@@ -27,9 +27,8 @@ class RaceAnalysisModel extends Model
     /** How long to wait before asking the feed again about a race that had no result yet. */
     public const RECHECK_MINUTES = 10;
 
-    /** A stored result with fewer than three placed runners (the feed had only the winner at the time), and its opposite. */
+    /** A stored result with fewer than three placed runners: the feed had only the winner at the time. */
     private const PLACES_MISSING = "outcome NOT LIKE '%\"pos\":%\"pos\":%\"pos\":%'";
-    private const PLACES_KNOWN   = "outcome LIKE '%\"pos\":%\"pos\":%\"pos\":%'";
 
     /** Missing placings are looked for until this many days after the race. */
     private const PLACES_DAYS = 14;
@@ -60,21 +59,12 @@ class RaceAnalysisModel extends Model
             ->whereIn('race_id', $raceIds)->findAll();
     }
 
-    /** Same as pendingFor(), for every user (the automatic review run settles races before reviewing them). */
-    public function pendingAll(int $limit = 0): array
+    private function pendingQuery(string $userId): self
     {
-        return $this->pendingQuery(null)->orderBy('race_date', 'ASC')->findAll($limit);
-    }
-
-    private function pendingQuery(?string $userId): self
-    {
-        if ($userId !== null) {
-            $this->where('user_id', $userId);
-        }
-
         // race_date is the meeting's local date (Australia/NZ run up to 13 hours ahead of the server's UTC),
         // so allow one day ahead: a race that has not run yet is just checked again later
-        return $this->groupStart()
+        return $this->where('user_id', $userId)
+            ->groupStart()
                 ->where('settled_at', null)
                 ->orGroupStart() // stored when only the winner was known: the other places are fetched later
                     ->like('outcome', '"status":"resulted"')
@@ -96,7 +86,7 @@ class RaceAnalysisModel extends Model
      */
     public function settledFor(string $userId, array $f = []): array
     {
-        $q = $this->select('id, source, race_id, race_date, race_title, discipline, meeting, model, case_ids, analysis, pre_race, minutes_to_jump, outcome, review')
+        $q = $this->select('id, source, race_id, race_date, race_title, discipline, meeting, model, analysis, pre_race, minutes_to_jump, outcome')
             ->where('user_id', $userId)
             ->where('settled_at IS NOT NULL');
 
@@ -136,7 +126,7 @@ class RaceAnalysisModel extends Model
      */
     public function chatRaces(string $userId, string $search = '', int $limit = 30): array
     {
-        $q = $this->select('id, race_title, meeting, race_date, discipline, model, settled_at, reviewed_at')
+        $q = $this->select('id, race_title, meeting, race_date, discipline, model, settled_at')
             ->where('user_id', $userId);
 
         if ($search !== '') {
@@ -148,11 +138,11 @@ class RaceAnalysisModel extends Model
 
     /**
      * The user's saved analyses for the chat's search tool, newest race first.
-     * $f: search (race or meeting), from, to (race dates), discipline (T/G/H), model, status (upcoming|resulted|reviewed).
+     * $f: search (race or meeting), from, to (race dates), discipline (T/G/H), model, status (upcoming|resulted).
      */
     public function chatSearch(string $userId, array $f, int $limit = 500): array
     {
-        $q = $this->select('id, race_title, meeting, race_date, discipline, model, analysis, outcome, settled_at, reviewed_at')
+        $q = $this->select('id, race_title, meeting, race_date, discipline, model, analysis, outcome, settled_at')
             ->where('user_id', $userId);
 
         if (($f['search'] ?? '') !== '') {
@@ -166,7 +156,6 @@ class RaceAnalysisModel extends Model
         match ($f['status'] ?? '') {
             'upcoming' => $q->where('settled_at IS NULL'),
             'resulted' => $q->where('settled_at IS NOT NULL'),
-            'reviewed' => $q->where('reviewed_at IS NOT NULL'),
             default    => null,
         };
 
@@ -177,7 +166,6 @@ class RaceAnalysisModel extends Model
     public const SAVED_STATUSES = [
         'waiting'   => 'Waiting for a result',
         'resulted'  => 'Resulted',
-        'reviewed'  => 'Reviewed',
         'no_result' => 'Abandoned or no result',
     ];
 
@@ -188,7 +176,7 @@ class RaceAnalysisModel extends Model
     public function savedList(string $userId, array $f, int $limit, int $offset = 0): array
     {
         return $this->savedQuery($userId, $f)
-            ->select('id, source, race_id, race_date, race_title, discipline, meeting, model, analysis, outcome, generated_at, settled_at, reviewed_at')
+            ->select('id, source, race_id, race_date, race_title, discipline, meeting, model, analysis, outcome, generated_at, settled_at')
             ->orderBy('race_date', 'DESC')->orderBy('generated_at', 'DESC')
             ->findAll($limit, $offset);
     }
@@ -219,7 +207,6 @@ class RaceAnalysisModel extends Model
         match ($f['status'] ?? '') {
             'waiting'   => $q->where('settled_at IS NULL'),
             'resulted'  => $q->where('settled_at IS NOT NULL')->like('outcome', '"status":"resulted"'),
-            'reviewed'  => $q->where('reviewed_at IS NOT NULL'),
             'no_result' => $q->where('settled_at IS NOT NULL')->notLike('outcome', '"status":"resulted"'),
             default     => null,
         };
@@ -228,7 +215,7 @@ class RaceAnalysisModel extends Model
     }
 
     /**
-     * Permanently deletes the user's own saved analyses (with their results and reviews): a hard delete, the rows
+     * Permanently deletes the user's own saved analyses (with their results): a hard delete, the rows
      * are gone. Ids that are not the user's are ignored.
      *
      * @param list<string> $ids
@@ -300,15 +287,14 @@ class RaceAnalysisModel extends Model
     }
 
     /**
-     * Same races as savedRaceIds(), by race id: whether the saved analysis has a post-race review, whether its race is
-     * settled, whether it was analysed without odds, and its hit / miss score (null until settled, or when the race has no winner to score).
+     * Same races as savedRaceIds(), by race id: whether its race is settled, whether it was analysed without odds, and its hit / miss score (null until settled, or when the race has no winner to score).
      *
-     * @return array<string, array{reviewed: bool, settled: bool, noOdds: bool, score: ?array{hit: bool, winnerPick: int, top: int, missed: ?float, exotics: array}}>
+     * @return array<string, array{settled: bool, noOdds: bool, score: ?array{hit: bool, winnerPick: int, top: int, missed: ?float, exotics: array}}>
      */
     public function savedRaces(string $userId, string $source, string $date): array
     {
         $day  = strtotime($date);
-        $rows = $this->select('race_id, reviewed_at, settled_at, analysis, outcome')
+        $rows = $this->select('race_id, settled_at, analysis, outcome')
             ->where(['user_id' => $userId, 'source' => $source])
             ->where('race_date >=', date('Y-m-d', strtotime('-2 days', $day)))
             ->where('race_date <=', date('Y-m-d', strtotime('+1 day', $day)))
@@ -319,141 +305,13 @@ class RaceAnalysisModel extends Model
             $settled  = $row['settled_at'] !== null;
             $analysis = json_decode((string) $row['analysis'], true) ?: [];
             $races[(string) $row['race_id']] = [
-                'reviewed' => $row['reviewed_at'] !== null,
-                'settled'  => $settled,
-                'noOdds'   => RaceAnalysisService::madeWithoutOdds($analysis),
-                'score'    => $settled ? HitRule::fromOutcome($analysis, json_decode((string) $row['outcome'], true) ?: []) : null,
+                'settled' => $settled,
+                'noOdds'  => RaceAnalysisService::madeWithoutOdds($analysis),
+                'score'   => $settled ? HitRule::fromOutcome($analysis, json_decode((string) $row['outcome'], true) ?: []) : null,
             ];
         }
 
         return $races;
-    }
-
-    /**
-     * Reviewed analyses of all users, newest review first, for learning guidelines from.
-     *
-     * @return list<array{race_title: string, discipline: ?string, race_date: string, model: string, analysis: string, review: string, pre_race: ?string}>
-     */
-    public function reviewed(int $limit, ?string $from = null, bool $marketOnly = false): array
-    {
-        return $this->reviewedQuery($from, $marketOnly)
-            ->select('id, race_title, discipline, race_date, model, guideline_id, case_ids, analysis, review, pre_race, outcome, reviewed_at')
-            ->orderBy('reviewed_at', 'DESC')
-            ->findAll($limit);
-    }
-
-    /**
-     * Ids of every review reviewed() would match, without its limit, newest review first.
-     *
-     * @return list<string>
-     */
-    public function reviewedIds(?string $from = null, bool $marketOnly = false): array
-    {
-        return array_column($this->reviewedQuery($from, $marketOnly)->select('id')->orderBy('reviewed_at', 'DESC')->orderBy('id', 'DESC')->findAll(), 'id');
-    }
-
-    /**
-     * reviewed() for a list of ids, in the same order; ones deleted since are left out.
-     *
-     * @param list<string> $ids
-     */
-    public function reviewedByIds(array $ids): array
-    {
-        if ($ids === []) {
-            return [];
-        }
-
-        return $this->reviewedQuery(null, false)
-            ->select('id, race_title, discipline, race_date, model, guideline_id, case_ids, analysis, review, pre_race, outcome, reviewed_at')
-            ->whereIn('id', $ids)->orderBy('reviewed_at', 'DESC')->orderBy('id', 'DESC')->findAll();
-    }
-
-    /** How many reviews reviewed() would read (before its limit). */
-    public function countReviewed(?string $from = null, bool $marketOnly = false): int
-    {
-        return $this->reviewedQuery($from, $marketOnly)->countAllResults();
-    }
-
-    /**
-     * Reviews written at or after $from (UTC, Y-m-d H:i:s), and with $marketOnly only of analyses
-     * made on the market baseline, whose pre-race snapshot says so.
-     */
-    private function reviewedQuery(?string $from, bool $marketOnly): self
-    {
-        $q = $this->where('reviewed_at IS NOT NULL');
-
-        if ($from !== null) {
-            $q->where('reviewed_at >=', $from);
-        }
-        if ($marketOnly) {
-            $q->like('pre_race', '"baseline":"market"');
-        }
-
-        return $q;
-    }
-
-    /**
-     * Saved analyses of every user due an automatic review: the race resulted (settled), no review yet, from
-     * the last $days days, and fewer than $maxAttempts failed tries. Oldest race first.
-     */
-    public function dueForReview(int $limit, int $days, int $maxAttempts): array
-    {
-        return $this->where('settled_at IS NOT NULL')
-            ->where('reviewed_at', null)
-            ->where('source', 'ladbrokes')
-            ->like('outcome', '"status":"resulted"')
-            ->where('review_attempts <', $maxAttempts)
-            ->groupStart() // wait for the full placings, but not for ever
-                ->where(self::PLACES_KNOWN, null, false)
-                ->orWhere('race_date <', date('Y-m-d', strtotime('-1 day')))
-            ->groupEnd()
-            ->where('race_date >=', date('Y-m-d', strtotime('-' . max(0, $days) . ' days')))
-            ->orderBy('race_date', 'ASC')
-            ->orderBy('generated_at', 'ASC')
-            ->findAll($limit);
-    }
-
-    /** Counts a failed automatic review, so dueForReview() gives up on the race after a few. */
-    public function recordReviewFailure(string $id): void
-    {
-        $this->set('review_attempts', 'review_attempts + 1', false)->where('id', $id)->update();
-    }
-
-    /** When the first analysis on the market baseline was made (UTC), or null. */
-    public function firstMarketAnalysis(): ?string
-    {
-        $row = $this->selectMin('generated_at', 'first')->like('pre_race', '"baseline":"market"')->first();
-
-        return $row['first'] ?? null;
-    }
-
-    /**
-     * Stores the post-race review on the saved analysis.
-     *
-     * @param array{review: array, model: string, tokens: int, cost: ?float} $result
-     */
-    public function saveReview(string $id, array $result): void
-    {
-        $this->update($id, [
-            'review'        => json_encode($result['review'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            'review_model'  => mb_substr($result['model'], 0, 120),
-            'review_tokens' => $result['tokens'],
-            'review_cost'   => $result['cost'],
-            'reviewed_at'   => date('Y-m-d H:i:s'),
-            'review_attempts' => 0,
-        ]);
-    }
-
-    /** Adds the review trigger's categories of the recommendations (ReviewTriggerService) to a saved review. */
-    public function saveThemes(string $id, array $themes): void
-    {
-        $row    = $this->select('review')->find($id);
-        $review = json_decode((string) ($row['review'] ?? ''), true);
-
-        if (is_array($review)) {
-            $review['themes'] = $themes;
-            $this->update($id, ['review' => json_encode($review, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
-        }
     }
 
     /**
@@ -498,10 +356,6 @@ class RaceAnalysisModel extends Model
             'race_date'    => $date,
             'race_title'   => mb_substr($result['race'], 0, 255),
             'model'        => mb_substr($result['model'], 0, 120),
-            // the guideline version attached to the prompt, to measure accuracy per version (null = none)
-            'guideline_id' => $result['guidelineId'] ?? null,
-            // the reviewed past races shown to it as case notes (PastCases), to compare with and without them (null = none)
-            'case_ids'     => ! empty($result['caseIds']) ? json_encode(array_values($result['caseIds'])) : null,
             'analysis'     => json_encode($result['analysis'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'tokens'       => $result['tokens'],
             'cost'         => $result['cost'],
@@ -509,7 +363,10 @@ class RaceAnalysisModel extends Model
             // the odds and chances the analysis was made on (absent from analyses cached before it existed)
             'pre_race'        => isset($result['preRace']) ? json_encode($result['preRace'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
             'minutes_to_jump' => $result['preRace']['minutes_to_jump'] ?? null,
-            // a review belongs to the analysis it reviewed: a new analysis starts without one
+            // of features removed in December 2026 (guidelines, past-race notes, reviews): what an older analysis has here is
+            // not of the one that replaces it
+            'guideline_id'  => null,
+            'case_ids'      => null,
             'review'        => null,
             'review_model'  => null,
             'review_tokens' => 0,

@@ -67,7 +67,7 @@ class MeasuredPoints
         // Best time, with the average speed over this distance
         $times = array_filter(array_map(static fn ($m) => $m ? (float) $m[1] : null, $detail('/^Best time:\s*([\d.]+)s/i')));
         if (count($times) >= 3) {
-            $ranks  = RaceProfiler::ranks($times, true);
+            $ranks  = self::ranks($times, true);
             $sorted = array_values($times);
             sort($sorted);
             foreach ($times as $k => $t) {
@@ -87,7 +87,7 @@ class MeasuredPoints
 
         // Recent form: placings in the last 5 starts and the last start
         foreach ($field as $k => $r) {
-            $f    = RaceProfiler::form((string) ($r['form'] ?? ''));
+            $f    = self::form((string) ($r['form'] ?? ''));
             $runs = min(5, $f['starts']);
             if ($runs === 0) {
                 continue;
@@ -156,7 +156,7 @@ class MeasuredPoints
         $draws = array_filter(array_map(static fn ($r) => (int) ($r['barrier'] ?? 0), $field));
         if (($race['discipline'] ?? '') !== 'H' && $n >= 6 && count($draws) === $n) {
             $word  = ($race['discipline'] ?? '') === 'G' ? 'Box' : 'Barrier';
-            $ranks = RaceProfiler::ranks(array_map('floatval', $draws), true);
+            $ranks = self::ranks(array_map('floatval', $draws), true);
             foreach ($draws as $k => $draw) {
                 if ($ranks[$k] <= 2) {
                     $add($k, true, 'draw', "{$word} {$draw}: " . ($ranks[$k] === 1 ? 'the innermost' : '2nd from the inside') . " of {$n} runners");
@@ -169,7 +169,7 @@ class MeasuredPoints
         // Prize money: the class it has raced in
         $prizes = array_filter(array_map(static fn ($m) => $m ? (float) str_replace(',', '', $m[1]) : null, $detail('/^Prize money:\s*\$([\d,]+)/i')));
         if (count($prizes) >= 3) {
-            foreach (RaceProfiler::ranks($prizes, false) as $k => $rank) {
+            foreach (self::ranks($prizes, false) as $k => $rank) {
                 $text = 'Prize money $' . number_format($prizes[$k]) . ': ';
                 if ($rank <= $third) {
                     $add($k, true, 'prize', $text . ($rank === 1 ? 'highest' : self::nth($rank) . ' highest') . ' of ' . count($prizes));
@@ -295,5 +295,87 @@ class MeasuredPoints
     private static function nth(int $n): string
     {
         return $n . (in_array($n % 100, [11, 12, 13], true) ? 'th' : (['th', 'st', 'nd', 'rd'][$n % 10] ?? 'th'));
+    }
+
+    /**
+     * The race as the analysis saw it: its odds, price moves and scratchings put back from the saved snapshot. No price in
+     * the snapshot = none when it was analysed.
+     *
+     * @param array $preRace race_analyses.pre_race, decoded
+     */
+    public static function beforeRace(array $race, array $preRace): array
+    {
+        $seen = array_column($preRace['runners'], null, 'n');
+        foreach ($race['runners'] as &$r) {
+            $snapshot = $seen[(string) ($r['number'] ?? '')] ?? null;
+            if ($snapshot !== null) {
+                $r['scratched'] = ! empty($snapshot['scr']);
+            }
+            $r['odds'] = $snapshot['odd'] ?? null;
+            $r         = self::movesUntil($r, $r['odds']);
+        }
+        unset($r);
+
+        return $race;
+    }
+
+    /** The runner with its "Price moves" line ending at the price the analysis saw; without that price the line goes. */
+    private static function movesUntil(array $runner, mixed $odds): array
+    {
+        if (! isset($runner['details'])) {
+            return $runner;
+        }
+
+        $details = [];
+        foreach ($runner['details'] as $d) {
+            if (str_starts_with((string) $d, 'Price moves:')) {
+                $d = preg_match('/opened \$([\d.]+)/', (string) $d, $m) ? RacingFeeds::moveLine((float) $m[1], (float) $odds) : '';
+            }
+            if ($d !== '') {
+                $details[] = $d;
+            }
+        }
+
+        return ['details' => $details] + $runner;
+    }
+
+    /**
+     * Recent form from an Australian form string, most recent start on the right: last finishing position
+     * (0 = 10th or worse), wins and top-3 finishes in the last 5 starts, and the number of starts shown.
+     * Letters (x = spell, f = fell, etc.) are skipped.
+     *
+     * @return array{last: ?int, wins5: int, places5: int, starts: int}
+     */
+    private static function form(string $form): array
+    {
+        $clean  = (string) preg_replace('/\D/', '', $form);
+        $digits = $clean === '' ? [] : array_map('intval', str_split($clean));
+        $last5  = array_slice($digits, -5);
+        $last   = $digits !== [] ? end($digits) : null;
+
+        return [
+            'last'    => $last === null ? null : ($last === 0 ? 10 : $last),
+            'wins5'   => count(array_filter($last5, static fn ($d) => $d === 1)),
+            'places5' => count(array_filter($last5, static fn ($d) => $d >= 1 && $d <= 3)),
+            'starts'  => count($digits),
+        ];
+    }
+
+    /**
+     * Rank 1..n of each value (lowest first when $lowFirst); equal values share a rank, nulls get none.
+     *
+     * @param array<string, float|null> $values
+     *
+     * @return array<string, int>
+     */
+    private static function ranks(array $values, bool $lowFirst): array
+    {
+        $known = array_filter($values, static fn ($v) => $v !== null);
+        $ranks = [];
+        foreach ($known as $k => $v) {
+            $ranks[$k] = 1 + count(array_filter($known, static fn ($o) => $lowFirst ? $o < $v - 1e-9 : $o > $v + 1e-9));
+        }
+
+        return $ranks;
     }
 }

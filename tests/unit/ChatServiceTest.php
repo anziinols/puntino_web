@@ -42,12 +42,12 @@ final class ChatServiceTest extends CIUnitTestCase
         $this->assertSame('because', $history[1]['content']);
     }
 
-    public function testRaceContextScoresAResultedRaceAndKeepsTheReview(): void
+    public function testRaceContextScoresAResultedRaceWithoutWhatWasRemoved(): void
     {
         $row = [
             'race_date' => '2026-12-16', 'meeting' => 'Flemington', 'race_title' => 'R3 Maiden', 'discipline' => 'T',
             'model' => 'm', 'generated_at' => '2026-12-16 03:00:00', 'minutes_to_jump' => 5, 'settled_at' => '2026-12-16 04:00:00',
-            'analysis' => json_encode(['picks' => [['number' => '1'], ['number' => '2'], ['number' => '3']], 'decision' => 'old']),
+            'analysis' => json_encode(['picks' => [['number' => '1'], ['number' => '2'], ['number' => '3']], 'decision' => 'old', 'guideline_scores' => [['ref' => 'G1']], 'references' => []]),
             'pre_race' => json_encode(['runners' => [['n' => '1', 'odd' => 3]]]),
             'outcome'  => json_encode(['status' => 'resulted', 'distance' => 1200, 'runners' => [
                 ['n' => '3', 'pos' => 5], ['n' => '1', 'pos' => 1], ['n' => '4', 'scr' => true], ['n' => '2', 'pos' => 2],
@@ -59,10 +59,10 @@ final class ChatServiceTest extends CIUnitTestCase
 
         $this->assertSame('2026-12-16 · Flemington · R3 Maiden', $context['race']['name']);
         $this->assertSame('Thoroughbred', $context['race']['type']);
-        $this->assertArrayNotHasKey('decision', $context['analysis']);
+        $this->assertSame(['picks'], array_keys($context['analysis']));
         $this->assertSame('hit', $context['score']['verdict']);
         $this->assertSame(['1', '2', '3', '4'], array_column($context['result']['runners'], 'n'));
-        $this->assertSame('fine', $context['post_race_review']['summary']);
+        $this->assertStringNotContainsString('fine', json_encode($context)); // reviews are kept in the database, but no longer used
     }
 
     public function testRaceContextOfARaceNotRunYetHasNoScore(): void
@@ -75,7 +75,6 @@ final class ChatServiceTest extends CIUnitTestCase
         $this->assertSame('2026-12-17 · R1', $context['race']['name']);
         $this->assertSame('not run or not settled yet', $context['race']['status']);
         $this->assertArrayNotHasKey('score', $context);
-        $this->assertArrayNotHasKey('post_race_review', $context);
     }
 
     public function testHistoryMarksThePageAQuestionWasAskedOn(): void

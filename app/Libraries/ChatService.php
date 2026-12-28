@@ -9,8 +9,7 @@ use RuntimeException;
  * AI chat (feature key: chat), shown on every page. It answers from racing data only:
  * - the page the user is on (its visible text, sent by the browser), except on admin pages;
  * - one race with a saved analysis the user may tag (its full data is added);
- * - tools the model can call to read the user's saved analyses, performance stats, the racing feed and the
- *   learnt racing guidelines (ChatTools). Users, the audit log and settings are never offered.
+ * - tools the model can call to read the user's saved analyses, performance stats and the racing feed (ChatTools). Users, the audit log and settings are never offered.
  * Nothing is stored: the browser keeps the conversation.
  */
 class ChatService
@@ -214,16 +213,16 @@ class ChatService
 
     /**
      * Everything saved about one analysed race: the race, the market when it was analysed, the analysis and tips,
-     * the result with each runner's form, the hit score and the post-race review (when there is one).
+     * and the result with each runner's form and the hit score.
      */
     public static function raceContext(array $row, ?array $raceCard = null): array
     {
         $json     = static fn ($v) => is_string($v) && $v !== '' ? (json_decode($v, true) ?: null) : null;
         $analysis = $json($row['analysis'] ?? null) ?? [];
-        unset($analysis['decision']); // the tip decision model was removed: older analyses still carry its verdict
+        // Of features since removed, still in older analyses
+        unset($analysis['decision'], $analysis['guideline_scores'], $analysis['references'], $analysis['profile_match']);
         $preRace  = $json($row['pre_race'] ?? null);
         $outcome  = $json($row['outcome'] ?? null) ?? [];
-        $review   = $json($row['review'] ?? null);
         $status   = (string) ($outcome['status'] ?? '') ?: ($row['settled_at'] ? 'unavailable' : 'not run or not settled yet');
 
         $runners = array_values(array_filter((array) ($outcome['runners'] ?? []), 'is_array'));
@@ -241,8 +240,7 @@ class ChatService
             ],
             'keys' => 'n = runner number, nm = name, pos = finishing place, scr = scratched, bar = barrier/box, odd = decimal odds, '
                 . 'frm = form string (newest on the right, 0 = 10th or worse, x = spell), wt = weight, j = jockey/driver, t = trainer, '
-                . 'mkt = market win chance %, prob = the analysis\'s win chance %, adj = points it moved the runner off the market. '
-                . 'guideline_scores = how important the analysis judged each house guideline for this race (0-10 points) before rating the runners.',
+                . 'mkt = market win chance %, prob = the analysis\'s win chance %, adj = points it moved the runner off the market.',
             'market_when_analysed' => $preRace,
             'analysis'             => $analysis,
         ];
@@ -266,10 +264,6 @@ class ChatService
             $out['race_card_now'] = $raceCard;
         } elseif ($status !== 'resulted' && $runners === []) {
             $out['race_card_now'] = 'Not available: the feed could not be read. Only the market snapshot and the analysis are known.';
-        }
-
-        if (is_array($review)) {
-            $out['post_race_review'] = HitRule::rescore($review, $analysis, $outcome);
         }
 
         return $out;
