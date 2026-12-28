@@ -1,15 +1,21 @@
 <?php
 
+use App\Database\Migrations\AddBankersToRaceTickets;
 use App\Database\Migrations\CreatePushTables;
+use App\Database\Migrations\CreateRaceTickets;
 use App\Libraries\ExoticChances;
+use App\Libraries\RacingFeeds;
 use App\Libraries\TicketNotifier;
+use App\Libraries\TicketService;
 use App\Libraries\WebPush;
 use App\Models\PushSubscriptionModel;
+use App\Models\RaceTicketModel;
 use App\Models\TicketAlertModel;
 use CodeIgniter\Test\CIUnitTestCase;
 
 /**
- * Who is told what about a race, on an in-memory database made by the real migration. No push service is ever asked.
+ * Who is told what about a race, and the background check, on an in-memory database made by the real migrations. Neither the
+ * feed nor a push service is ever asked.
  *
  * @internal
  */
@@ -29,7 +35,11 @@ final class TicketNotifierTest extends CIUnitTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        require_once APPPATH . 'Database/Migrations/2026-12-28-000030_CreatePushTables.php';
+        foreach (['2026-12-27-000025_CreateRaceTickets', '2026-12-27-000026_AddBankersToRaceTickets', '2026-12-28-000030_CreatePushTables'] as $file) {
+            require_once APPPATH . "Database/Migrations/{$file}.php";
+        }
+        (new CreateRaceTickets())->up();
+        (new AddBankersToRaceTickets())->up();
         (new CreatePushTables())->up();
 
         $forge = Config\Database::forge();
@@ -40,12 +50,15 @@ final class TicketNotifierTest extends CIUnitTestCase
             ['id' => 'blocked', 'is_active' => 0, 'deleted_at' => null],
             ['id' => 'deleted', 'is_active' => 1, 'deleted_at' => '2026-12-01 00:00:00'],
         ]);
+        cache()->delete('tickets_watch_races');
     }
 
     protected function tearDown(): void
     {
+        cache()->delete('tickets_watch_races');
         Config\Database::forge()->dropTable('users');
         (new CreatePushTables())->down();
+        (new CreateRaceTickets())->down();
         parent::tearDown();
     }
 
@@ -140,5 +153,28 @@ final class TicketNotifierTest extends CIUnitTestCase
         (new CreatePushTables())->down();
         $this->assertSame(0, $this->tell(self::STRONG));
         (new CreatePushTables())->up();
+    }
+
+    public function testTheBackgroundCheckSavesAndTellsOnlyRacesAboutToStart(): void
+    {
+        $this->device('phone');
+        $starts = ['soon' => 100, 'running late' => -200, 'closed' => 60, 'later' => 900, 'long gone' => -900];
+        $asked  = [];
+        $feeds  = $this->createStub(RacingFeeds::class);
+        $feeds->method('ladbrokesMeetingsAround')->willReturnCallback(static fn ($hours, $type) => $type === 'T'
+            ? throw new RuntimeException('down') // one list fails: the others are still used
+            : ['meetings' => $type !== 'G' ? [] : [['date' => date('Y-m-d'), 'races' => array_map(static fn ($id, $s) => ['id' => $id, 'start' => gmdate('c', time() + $s)], array_keys($starts), $starts)]]]);
+        $feeds->method('ladbrokesRace')->willReturnCallback(static function ($id) use ($starts, &$asked) {
+            $asked[] = $id;
+
+            return ['as_of' => gmdate('c'), 'race' => self::race(self::STRONG, time() + $starts[$id], $id === 'closed' ? 'Closed' : 'Open')];
+        });
+
+        $did = (new TicketService(new RaceTicketModel(), $feeds))->watch($this->notifier());
+
+        $this->assertSame(['running late', 'closed', 'soon'], $asked);
+        $this->assertSame(['races' => 3, 'saved' => 2, 'sent' => 2, 'settled' => 0], $did);
+        $this->assertSame(2, (new RaceTicketModel())->countAllResults());
+        $this->assertTrue(TicketService::isWatched());
     }
 }

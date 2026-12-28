@@ -33,6 +33,7 @@ class Tickets extends BaseController
     {
         return view('tickets_race_index', [
             'saving'  => (new RaceTicketModel())->ready(),
+            'watched' => TicketService::isWatched(),
             'pushKey' => $this->pushKey(),
         ]);
     }

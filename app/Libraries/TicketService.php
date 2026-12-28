@@ -10,8 +10,9 @@ use Throwable;
  * (TicketStats).
  * It reads and writes the race_tickets table only.
  *
- * There is no cron: a ticket is saved when the open page reads its race inside the last two minutes, and results are
- * looked up while that page is open and when the results page opens.
+ * A ticket is saved when its race is read inside the last two minutes: by an open Tickets page, and with no page open by
+ * watch(), when the system's scheduler runs php spark tickets:watch every minute. Results are looked up by both, and when
+ * the results page opens.
  */
 class TicketService
 {
@@ -29,6 +30,13 @@ class TicketService
 
     /** No new lookup is started after this many seconds, so a slow feed cannot hold a request for long. */
     private const MAX_SECONDS = 10;
+
+    /** Most races start a little late: the background check reads them this long after their time, as the page does. */
+    private const WATCH_AFTER = 8 * MINUTE;
+
+    /** The background check asks for the list of races this often, and starts no new race after this many seconds. */
+    private const LIST_EVERY  = 3 * MINUTE;
+    private const WATCH_SECONDS = 40;
 
     public function __construct(
         private ?RaceTicketModel $tickets = null,
@@ -99,6 +107,97 @@ class TicketService
             'bankers'  => array_map($slim, $tickets['bankers']),
         ];
     }
+
+    // ---------------- The background check ----------------
+
+    /**
+     * Reads the races that are about to start, saves their tickets, sends their notifications and looks for results.
+     *
+     * @return array{races: int, saved: int, sent: int, settled: int}|null saved = races with a ticket on late odds; null =
+     *     the check of a minute ago is still running
+     */
+    public function watch(?TicketNotifier $notifier = null): ?array
+    {
+        $lock = fopen(self::watchFile(), 'c');
+        if ($lock === false || ! flock($lock, LOCK_EX | LOCK_NB)) {
+            return null;
+        }
+        touch(self::watchFile());
+        $notifier ??= new TicketNotifier();
+        $from       = microtime(true);
+        $did        = ['races' => 0, 'saved' => 0, 'sent' => 0, 'settled' => 0];
+
+        foreach ($this->aboutToStart() as $r) {
+            if (microtime(true) - $from > self::WATCH_SECONDS) {
+                break;
+            }
+            $did['races']++;
+
+            try {
+                ['race' => $race, 'as_of' => $asOf] = $this->feeds->ladbrokesRace($r['id']);
+                $tickets = self::isLate($race, $asOf) ? ExoticChances::forRace($race) : null;
+                if ($tickets === null) {
+                    continue;
+                }
+                $did['sent'] += $notifier->race($r['id'], $race, $tickets); // first: a race is about to start
+                $this->save($r['id'], $race, $asOf, $tickets, $r['date'], ExoticChances::BAR, max(ExoticChances::TRIFECTA_BETS));
+                $did['saved']++;
+            } catch (Throwable $e) {
+                log_message('warning', 'Tickets: background check of race {race}: {msg}', ['race' => $r['id'], 'msg' => $e->getMessage()]);
+            }
+        }
+
+        $did['settled'] = $this->settle()['settled'];
+        cache()->deleteMatching('racing_feed_*'); // each reply is good for a minute and then stays on disk
+        fclose($lock);
+
+        return $did;
+    }
+
+    /** Did the background check run in the last three minutes? */
+    public static function isWatched(): bool
+    {
+        return is_file(self::watchFile()) && filemtime(self::watchFile()) > time() - 3 * MINUTE;
+    }
+
+    /** Locked while a check runs; its time is that of the last check. */
+    private static function watchFile(): string
+    {
+        return WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'tickets-watch.lock';
+    }
+
+    /** @return list<array{id: string, date: string, start: int}> races whose odds are late, or soon will be; earliest first */
+    private function aboutToStart(): array
+    {
+        $races = cache('tickets_watch_races');
+        if (! is_array($races)) {
+            $races  = [];
+            $failed = false;
+            foreach (RacingFeeds::CATEGORIES as $type) {
+                try {
+                    foreach ($this->feeds->ladbrokesMeetingsAround(1, $type)['meetings'] as $meeting) {
+                        foreach ($meeting['races'] as $race) {
+                            $races[] = ['id' => $race['id'], 'date' => $meeting['date'], 'start' => (int) strtotime((string) $race['start'])];
+                        }
+                    }
+                } catch (Throwable $e) {
+                    $failed = true;
+                    log_message('warning', 'Tickets: background check, list of {type} races: {msg}', ['type' => $type, 'msg' => $e->getMessage()]);
+                }
+            }
+            if (! $failed) {
+                cache()->save('tickets_watch_races', $races, self::LIST_EVERY);
+            }
+        }
+
+        $now   = time();
+        $races = array_filter($races, static fn ($r) => $r['start'] > $now - self::WATCH_AFTER && $r['start'] <= $now + self::LATE);
+        usort($races, static fn ($a, $b) => $a['start'] <=> $b['start']);
+
+        return $races;
+    }
+
+    // ---------------- Results ----------------
 
     /**
      * Looks up the tickets that are due, a few at a time.

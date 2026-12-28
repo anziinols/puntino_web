@@ -7,6 +7,7 @@ use App\Libraries\TicketStats;
  * The races and their tickets are loaded by public/js/tickets.js.
  *
  * @var bool    $saving  false until the race_tickets table exists
+ * @var bool    $watched the background check is running (php spark tickets:watch)
  * @var ?string $pushKey the server's key for notifications; '' = their tables do not exist yet, null = it cannot send any
  */
 
@@ -39,7 +40,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         They hit more often than the rest, but no profit is proven.</p>
 
     <?php if ($saving): ?>
-        <p class="an-rule"><strong>Tickets and bankers are saved while this page is open</strong>, also when it is minimised on a computer: each race of the types ticked below, strong or not, from the odds of its last two minutes.
+        <p class="an-rule"><?php if ($watched): ?><strong>Tickets and bankers are saved in the background</strong>, also when this page is closed: every race, strong or not, from the odds of its last two minutes.<?php else: ?><strong>Tickets and bankers are saved while this page is open</strong>, also when it is minimised on a computer: each race of the types ticked below, strong or not, from the odds of its last two minutes. A phone stops a minimised page after a while; the background check, which works with no page open, is not running.<?php endif; ?>
             Once a race has run, its hits are counted under <a class="link" href="<?= site_url('tickets/results') ?>" data-results="<?= esc(site_url('tickets/results'), 'attr') ?>">Results of saved tickets</a>.</p>
     <?php else: ?>
         <div class="flash flash-error" role="alert">Tickets are not saved yet: an administrator has to run the new database migration first (System → Migrations).</div>
@@ -48,7 +49,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     <?php if ($pushKey === ''): ?>
         <div class="flash flash-error" role="alert">Notifications are not available yet: an administrator has to run the new database migration first (System → Migrations).</div>
     <?php elseif ($pushKey !== null): ?>
-        <div id="tkAlerts" class="tk-alerts" data-url="<?= esc(site_url('tickets/alerts'), 'attr') ?>" data-key="<?= esc($pushKey, 'attr') ?>">
+        <div id="tkAlerts" class="tk-alerts" data-url="<?= esc(site_url('tickets/alerts'), 'attr') ?>" data-key="<?= esc($pushKey, 'attr') ?>"<?= $watched ? ' data-watched' : '' ?>>
             <div>
                 <strong>Notifications on this device</strong>
                 <p data-alerts-text role="status">Checking…</p>

@@ -43,7 +43,7 @@
         toggle.classList.toggle('btn-ghost', !!subscription);
         test.hidden = !subscription;
         text.textContent = message || (denied ? 'Blocked for this site. Allow notifications in the browser\'s or phone\'s settings, then reload the page.'
-            : subscription ? `On: bankers, and quinellas and trifectas from ${bar.value}%, of the race types ticked below, about two minutes before the start.`
+            : subscription ? `On: bankers, and quinellas and trifectas from ${bar.value}%, of the race types ticked below, about two minutes before the start.${'watched' in panel.dataset ? '' : ' The background check is not running on the server: until it does, they come only while a Tickets page is open on a computer.'}`
             : 'Get a pop-up on this phone or computer for each banker, strong quinella and strong trifecta, also when the app is minimised.');
     }
 

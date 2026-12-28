@@ -11,7 +11,7 @@ use Throwable;
  * trifecta, by the bar, trifecta size and race types chosen on that device. Only on the odds of the last two minutes, when
  * the Tickets page calls a race Ready. Each device is told each of the three once per race.
  *
- * Called when an open Tickets page reads a race's late odds.
+ * Called wherever a race's late odds are read: by an open Tickets page and by the background check (php spark tickets:watch).
  */
 class TicketNotifier
 {
