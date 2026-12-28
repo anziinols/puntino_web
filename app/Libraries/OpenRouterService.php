@@ -26,22 +26,12 @@ class OpenRouterService
     ) {
     }
 
-    /**
-     * Model catalogue, sorted by name: text (chat) models plus decision models such as TypeSafe Jev.
-     * OpenRouter's /models lists text models only; decision models need ?output_modalities=decisions.
-     * Each entry has 'type' => 'text' | 'decision'. The key is optional for these endpoints.
-     */
+    /** Model catalogue (text models), sorted by name. The key is optional for this endpoint. */
     public function models(): array
     {
-        $key  = $this->keys->key();
-        $text = $this->request('GET', 'models', $key, null, false)['data'] ?? [];
-        $decision = array_filter(
-            $this->request('GET', 'models?output_modalities=decisions', $key, null, false)['data'] ?? [],
-            static fn ($m) => self::answersDecisions($m),
-        );
         $models = [];
 
-        foreach ([...array_map(static fn ($m) => [$m, 'text'], $text), ...array_map(static fn ($m) => [$m, 'decision'], $decision)] as [$m, $type]) {
+        foreach ($this->request('GET', 'models', $this->keys->key(), null, false)['data'] ?? [] as $m) {
             $id = (string) ($m['id'] ?? '');
 
             if ($id === '' || strlen($id) > 200 || ! preg_match(AiSettingsService::MODEL_PATTERN, $id) || isset($models[$id])) {
@@ -50,7 +40,6 @@ class OpenRouterService
 
             $models[$id] = [
                 'id'               => $id,
-                'type'             => $type,
                 'name'             => mb_substr((string) ($m['name'] ?? $id), 0, 150),
                 'context_length'   => (int) ($m['context_length'] ?? 0),
                 'prompt_price'     => self::price($m['pricing']['prompt'] ?? null),
@@ -63,26 +52,6 @@ class OpenRouterService
         usort($models, static fn ($a, $b) => strcasecmp($a['name'], $b['name']));
 
         return $models;
-    }
-
-    /**
-     * True for a decision model that serves the Decisions API. Some serve only /api/alpha/extractions; the decisions
-     * endpoint moved from /api/alpha/decisions to /api/v1/decisions, so any path ending in /decisions counts.
-     * A model that lists no endpoints is kept.
-     */
-    public static function answersDecisions(array $model): bool
-    {
-        if (! isset($model['endpoints'])) {
-            return true;
-        }
-
-        foreach ((array) $model['endpoints'] as $endpoint) {
-            if (is_string($endpoint) && preg_match('#/decisions/?$#', $endpoint)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /** Usage and limit for a key (the saved one when $key is null). Used to verify a key before saving. */
@@ -180,37 +149,7 @@ class OpenRouterService
         return is_array($data) ? $data : null;
     }
 
-    /**
-     * One call to the Decisions API with a decision model (e.g. TypeSafe Jev). The model answers typed
-     * questions (choice, noul, score) about $state with probabilities, not text.
-     *
-     * @param array $questions keyed by name, e.g. ['winner' => ['type' => 'choice', 'instructions' => ..., 'criteria' => [...]]]
-     *
-     * @return array{answers: array, model: string, usage: array, id: string}
-     */
-    public function decide(string $feature, array $state, array $questions): array
-    {
-        $model = $this->settings->modelFor($feature);
-
-        if ($model === null) {
-            throw new RuntimeException('No decision model is chosen yet. An admin can pick one under System → AI.');
-        }
-
-        $data = $this->request('POST', config('Ai')->decisionsUrl, $this->keys->key(), ['model' => $model, 'state' => $state, 'questions' => $questions]);
-
-        if (! is_array($data['answers'] ?? null)) {
-            throw new RuntimeException('The decision model returned no answers.');
-        }
-
-        return [
-            'answers' => $data['answers'],
-            'model'   => (string) ($data['model'] ?? $model),
-            'usage'   => (array) ($data['usage'] ?? []),
-            'id'      => (string) ($data['id'] ?? ''),
-        ];
-    }
-
-    /** $path is relative to Config\Ai::$baseUrl, or an absolute URL. */
+    /** $path is relative to Config\Ai::$baseUrl. */
     private function request(string $method, string $path, ?string $key, ?array $body = null, bool $keyRequired = true): array
     {
         if ($keyRequired && $key === null) {

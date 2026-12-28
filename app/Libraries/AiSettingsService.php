@@ -11,7 +11,7 @@ use InvalidArgumentException;
  */
 class AiSettingsService
 {
-    /** author/model, optionally ~author/model (OpenRouter "latest" aliases, e.g. ~typesafe/jev-latest). */
+    /** author/model, optionally ~author/model (OpenRouter "latest" aliases). */
     public const MODEL_PATTERN = '#^~?[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:-]*$#';
 
     private string $path;
@@ -35,9 +35,10 @@ class AiSettingsService
         return array_intersect_key($this->read()['models'] ?? [], $this->features);
     }
 
+    /** The loaded models. Lists loaded before 2026-12-28 also hold decision models, which no feature uses: those are left out. */
     public function catalog(): array
     {
-        return $this->read()['catalog'] ?? [];
+        return array_values(array_filter($this->read()['catalog'] ?? [], static fn ($m) => ($m['type'] ?? 'text') === 'text'));
     }
 
     public function catalogLoadedAt(): ?string
@@ -45,21 +46,12 @@ class AiSettingsService
         return $this->read()['catalogLoadedAt'] ?? null;
     }
 
-    /**
-     * The feature's own model, else the default model, else null.
-     * Decision features never fall back: the default is a chat model, which the Decisions API cannot use.
-     */
+    /** The feature's own model, else the default model, else null. */
     public function modelFor(string $feature): ?string
     {
         $models = $this->models();
 
-        return $models[$feature] ?? ($this->isDecision($feature) ? null : $models['default'] ?? null);
-    }
-
-    /** True for features that use a decision model (Config\Ai 'type' => 'decision'). */
-    public function isDecision(string $feature): bool
-    {
-        return ($this->features[$feature]['type'] ?? '') === 'decision';
+        return $models[$feature] ?? $models['default'] ?? null;
     }
 
     /** Replaces the catalogue. An empty list keeps the old one (a failed reload must not wipe it). */
@@ -82,12 +74,8 @@ class AiSettingsService
      */
     public function setAssignments(array $input): array
     {
-        $catalogTypes = [];
-        foreach ($this->catalog() as $m) {
-            $catalogTypes[$m['id']] = $m['type'] ?? 'text'; // catalogues loaded before decision models existed are all text
-        }
-        $catalogIds = array_keys($catalogTypes);
-        $before       = $this->models();
+        $catalogIds = array_column($this->catalog(), 'id');
+        $before     = $this->models();
         $models     = [];
 
         foreach ($this->features as $key => $feature) {
@@ -104,14 +92,6 @@ class AiSettingsService
             // A model that is already assigned may stay even if OpenRouter stopped listing it.
             if ($catalogIds && ! in_array($id, $catalogIds, true) && ($before[$key] ?? null) !== $id) {
                 throw new InvalidArgumentException("{$feature['label']}: \"{$id}\" is not in the loaded model list. Reload the models and try again.");
-            }
-
-            // Chat and decision models use different APIs: a feature only takes its own kind.
-            $type = $catalogTypes[$id] ?? null;
-            if ($type !== null && ($type === 'decision') !== $this->isDecision($key)) {
-                throw new InvalidArgumentException($this->isDecision($key)
-                    ? "{$feature['label']}: \"{$id}\" is a chat model. Choose a decision model, such as ~typesafe/jev-latest."
-                    : "{$feature['label']}: \"{$id}\" is a decision model. Choose a chat (text) model.");
             }
 
             $models[$key] = $id;

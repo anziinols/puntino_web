@@ -18,8 +18,6 @@ use CodeIgniter\Config\BaseConfig;
  *   where                where in the app the feature is used (omit for 'default')
  *   configurable         true = admins can edit its prompt and upload context files
  *   defaultPrompt        instructions used until an admin saves their own
- *   type                 'decision' = uses a decision model via service('openRouter')->decide()
- *                        (omit for chat models via chat())
  */
 class Ai extends BaseConfig
 {
@@ -110,13 +108,6 @@ class Ai extends BaseConfig
      * running PHP (under Apache, XAMPP's php\php.exe next to apache\), falling back to "php" on the PATH.
      */
     public string $phpBinary = '';
-
-    /**
-     * OpenRouter Decisions API (decision models such as TypeSafe Jev). Features with 'type' => 'decision'
-     * call it instead of chat completions and need a model from the decision model list. No feature uses one now.
-     * OpenRouter moved it out of alpha: models now list /api/v1/decisions.
-     */
-    public string $decisionsUrl = 'https://openrouter.ai/api/v1/decisions';
 
     /**
      * Output allowance for one race analysis. Reasoning ("thinking") models spend part of it
