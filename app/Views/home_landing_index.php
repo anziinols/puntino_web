@@ -8,15 +8,14 @@
         <p class="eyebrow">Race analysis</p>
         <h1>Read the field.<br><span class="gold">Back the form.</span></h1>
         <p class="lead">
-            Puntino keeps every race you've studied, compares our predictions with the results,
-            and uses what it learns to improve the method.
+            Puntino works out each race's chances from the latest odds, builds the quinella and
+            trifecta tickets most likely to hit, and compares them with the results.
         </p>
 
         <ul class="features">
-            <li><strong>Past races</strong> Previous results, always at hand.</li>
-            <li><strong>Analysis on record</strong> Every study is kept, nothing lost.</li>
-            <li><strong>Predicted vs. actual</strong> See where the picks landed.</li>
-            <li><strong>Always refining</strong> The protocol improves race by race.</li>
+            <li><strong>Form guides</strong> Runners, recent runs and results.</li>
+            <li><strong>Tickets</strong> Quinellas, trifectas and bankers with their chances.</li>
+            <li><strong>Predicted vs. actual</strong> See which tickets landed.</li>
         </ul>
     </div>
 
