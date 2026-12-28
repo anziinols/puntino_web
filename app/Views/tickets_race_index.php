@@ -34,7 +34,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         They hit more often than the rest, but no profit is proven.</p>
 
     <?php if ($saving): ?>
-        <p class="an-rule"><strong>Tickets and bankers are saved while this page is open</strong>, also in a background tab: each race of the types ticked below, strong or not, from the odds of its last two minutes.
+        <p class="an-rule"><strong>Tickets and bankers are saved while this page is open</strong>, also when it is minimised on a computer: each race of the types ticked below, strong or not, from the odds of its last two minutes.
             Once a race has run, its hits are counted under <a class="link" href="<?= site_url('tickets/results') ?>" data-results="<?= esc(site_url('tickets/results'), 'attr') ?>">Results of saved tickets</a>.</p>
     <?php else: ?>
         <div class="flash flash-error" role="alert">Tickets are not saved yet: an administrator has to run the new database migration first (System → Migrations).</div>
