@@ -1,18 +1,18 @@
-# Notifications of Racing → Tickets
+# Notifications of the Tickets page (the dashboard)
 
 A pop-up on the phone or computer for each **banker**, **strong quinella** and **strong trifecta**, also when the app is
 minimised or closed.
 
 ## How it works
 
-1. **Tickets → Notifications on this device → Turn on.** The browser gives an address for this device; it is saved in
+1. **Dashboard → Notifications on this device → Turn on.** The browser gives an address for this device; it is saved in
    `push_subscriptions` with the choices of the page (strong from 60, 70 or 80%, trifecta size, race types). Every device has
    its own choices, and changing them on the page changes its notifications.
 2. **A race is read on the odds of its last two minutes** (when the page says *Ready*): by an open Tickets page, or by the
    background check `php spark tickets:watch`, which needs no page.
 3. **`TicketNotifier` sends the message** through the browser maker's push service, which wakes the device. `ticket_alerts`
    records what each device was told, so it gets each of the three once per race, however many pages are open.
-4. **`public/sw.js` shows the pop-up.** Clicking it opens the Tickets page.
+4. **`public/sw.js` shows the pop-up.** Clicking it opens the dashboard.
 
 The background check also saves the tickets of every race and looks for results.
 
@@ -39,7 +39,7 @@ The background check also saves the tickets of every race and looks for results.
    * * * * * cd /path/to/puntino && php spark tickets:watch >/dev/null 2>&1
    ```
 
-3. Open Tickets on each phone and computer, turn the notifications on and press **Send a test**.
+3. Open the dashboard on each phone and computer, turn the notifications on and press **Send a test**.
 
 ## What a device needs
 

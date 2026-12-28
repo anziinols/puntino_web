@@ -164,7 +164,10 @@ The page went from "the AI had 3 more hits" to "the market alone had 2 more hits
 - The statement check reads the AI's text with patterns, so a few of the 167 may be misread.
 - Swapped runner details could not be counted. Data the feed does not have (sectionals, past runs in full) could not be tested.
 
-## 8. The Tickets page (Racing → Tickets)
+## 8. The Tickets page (the dashboard)
+
+Since 28 Dec it is the dashboard: `/dashboard` shows it, and `/tickets` leads there. The race table that was on the dashboard is gone, and so is the
+Form guide page: where this file mentions it, it describes the app before that.
 
 Files: `app/Libraries/ExoticChances.php` (chances and tickets), `app/Controllers/Tickets.php`, `app/Views/tickets_race_index.php`,
 `public/js/tickets.js`. It calls no AI. The tips, analyses, reviews and hit rule do not use it, and it does not change them. It
@@ -205,10 +208,14 @@ Dividends were known for 1,186 of the 1,514 races. The strong races are too few 
 The powers in section 4 were fitted on the analysed races, so the fresh day is the fairer test. The saved tickets are fairer still:
 they are fixed before the race.
 
-## 9. Saved tickets and their results (Tickets → Results of saved tickets)
+## 9. Saved tickets and their results (the Results tab and Analysis)
+
+Since 28 Dec the results have two places. The **Results** tab of the dashboard (`tickets/saved`) lists the saved races one by one, by the
+trifecta size, bar and race types chosen on the page. **Analysis** (`/analysis`) has the totals: hit rates, verdicts and the splits by day,
+type, field size and chance. "The results page" below is the analysis page, except in *Race by race*.
 
 Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app/Libraries/TicketStats.php` (counts them),
-`app/Models/RaceTicketModel.php`, `app/Views/tickets_results_index.php`, and the table `race_tickets` (migration
+`app/Models/RaceTicketModel.php`, `app/Views/tickets_analysis_index.php`, `app/Views/tickets_results_list.php`, and the table `race_tickets` (migration
 `2026-12-27-000025_CreateRaceTickets.php`). Nothing else reads or writes that table.
 
 - **What is saved:** every race of the ticked types, strong or not, as soon as its odds are from the last two minutes: the win
@@ -231,7 +238,7 @@ Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app
   *Are they getting better?* compares the later half of the races with the earlier half in the same way, with 30 needed in each.
 - **Improving them:** the tickets follow fixed rules, so their figures only change when the rules do. Each race's odds are saved
   with it, so a new rule can be tried on the races already saved before it goes live.
-- **Race by race** (`app/Views/tickets_results_card.php`): the cards of the Tickets page with the result on top. Each pick is ticked
+- **Race by race** (the Results tab, `app/Views/tickets_results_card.php`): the cards of the Tickets page with the result on top. Each pick is ticked
   or crossed: a runner number is green when it finished where the bet needed it. In a strong race a bet that was not strong is shown
   and marked too, but not counted. A banker keeps the chance it was saved with. The other chances to win and to finish in the first
   three are worked out again from the saved odds, so they follow the formulas if those change.
