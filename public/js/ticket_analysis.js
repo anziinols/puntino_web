@@ -1,11 +1,11 @@
 /**
- * Results of saved tickets (app/Views/tickets_results_index.php).
+ * Analysis of the saved tickets (app/Views/tickets_analysis_index.php).
  * - Filters: a plain GET form, submitted as soon as a field changes.
  * - Pending races: asks the server to check them for results a few at a time,
  *   then reloads so the new results are counted.
  */
 (() => {
-    const root = document.getElementById('ticketResults');
+    const root = document.getElementById('ticketAnalysis');
     if (!root) return;
 
     // --- Filters ---
@@ -29,7 +29,7 @@
                 data = await res.json();
                 if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
             } catch (err) {
-                console.error('[Ticket results Error]', err);
+                console.error('[Ticket analysis Error]', err);
                 text.textContent = `Could not check results: ${err.message}`;
                 box.querySelector('.ai-spinner')?.remove();
                 return;

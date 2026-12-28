@@ -12,7 +12,7 @@ use Throwable;
  *
  * A ticket is saved when its race is read inside the last two minutes: by an open Tickets page, and with no page open by
  * watch(), when the system's scheduler runs php spark tickets:watch every minute. Results are looked up by both, and when
- * the results page opens.
+ * the analysis page opens.
  */
 class TicketService
 {

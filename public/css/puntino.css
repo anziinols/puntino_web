@@ -1316,7 +1316,7 @@ button.is-busy::before {
 .sys-check { padding: 0; margin-bottom: 6px; }
 .sys-check label { color: var(--text); }
 
-/* ---------- Results of saved tickets: filters, tiles, tables ---------- */
+/* ---------- Analysis page: filters, tiles, tables ---------- */
 .analysis, .racing { --hit: #C08B1E; }
 .analysis [hidden] { display: none !important; }
 

@@ -3,7 +3,7 @@
 namespace App\Libraries;
 
 /**
- * How the saved tickets and top 3s of the Tickets page did (RaceTicketModel), for the Results tab and the results page. Pure: no database.
+ * How the saved tickets and top 3s of the Tickets page did (RaceTicketModel), for the Results tab and the analysis page. Pure: no database.
  *
  * A ticket hits when the winning quinella or trifecta is on it, dead heats included. A top 3 (the
  * three likeliest runners of a race) hits when at least two of them finish in the first three, in any order. Hits are set against the chances given when they were saved, so a run of easy races does
@@ -105,7 +105,7 @@ final class TicketStats
         ];
     }
 
-    /** Is a saved race under the Results tab, and counted on the results page, with these choices (as for build()): any race, or one with a strong chosen ticket or a banker? */
+    /** Is a saved race under the Results tab, and counted on the analysis page, with these choices (as for build()): any race, or one with a strong chosen ticket or a banker? */
     public static function listed(array $row, array $f): bool
     {
         $saved = json_decode($row['tickets'], true);

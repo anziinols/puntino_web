@@ -49,16 +49,16 @@
             if ([...input.options].some(o => o.value === value)) input.value = value;
         });
     } catch {}
-    linkResults();
+    linkAnalysis();
 
     function saveChoices() {
         try { localStorage.setItem('puntino_tickets', JSON.stringify({ types: typeBoxes.filter(b => b.checked).map(b => b.value), bets: betsInput.value, bar: barInput.value })); } catch {}
-        linkResults();
+        linkAnalysis();
     }
 
-    // The results page opens with the bar and the trifecta chosen here
-    function linkResults() {
-        root.querySelectorAll('[data-results]').forEach(a => { a.href = `${a.dataset.results}?${new URLSearchParams({ bar: barInput.value, trifecta: `t${betsInput.value}` })}`; });
+    // The analysis page opens with the bar and the trifecta chosen here
+    function linkAnalysis() {
+        root.querySelectorAll('[data-analysis]').forEach(a => { a.href = `${a.dataset.analysis}?${new URLSearchParams({ bar: barInput.value, trifecta: `t${betsInput.value}` })}`; });
     }
 
     // --- Helpers ---
@@ -383,7 +383,7 @@
         savedPage = Number(page);
         loadSaved().then(() => results.scrollIntoView());
     });
-    const asked = new URLSearchParams(location.search).get('view'); // bankers: from a notification about one; results: from the results page
+    const asked = new URLSearchParams(location.search).get('view'); // bankers: from a notification about one; results: from the analysis page
     if (viewTabs.querySelector(`[data-view="${CSS.escape(asked ?? '')}"]`)) show(asked);
     document.addEventListener('visibilitychange', tick);
 

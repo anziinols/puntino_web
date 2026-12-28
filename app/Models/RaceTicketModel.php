@@ -56,7 +56,7 @@ class RaceTicketModel extends Model
     }
 
     /**
-     * Saved tickets for the Results tab and the results page, whatever their status, newest race first.
+     * Saved tickets for the Results tab and the analysis page, whatever their status, newest race first.
      *
      * @param array{discipline?: string, from?: string, to?: string} $f discipline = one letter for each type wanted ("TG"), '' = all
      */

@@ -31,7 +31,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
             <p class="eyebrow">Welcome back, <?= esc($name) ?></p>
             <h1 class="h-page">Quinella and trifecta tickets</h1>
         </div>
-        <a class="btn-ghost btn-inline" href="<?= site_url('tickets/results') ?>" data-results="<?= esc(site_url('tickets/results'), 'attr') ?>">Results of saved tickets</a>
+        <a class="btn-ghost btn-inline" href="<?= site_url('analysis') ?>" data-analysis="<?= esc(site_url('analysis'), 'attr') ?>">Analysis</a>
     </div>
 
     <p class="an-rule">The races of the next hour, worked out from the win odds alone: no AI is used.
@@ -43,7 +43,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 
     <?php if ($saving): ?>
         <p class="an-rule"><?php if ($watched): ?><strong>Tickets and bankers are saved in the background</strong>, also when this page is closed: every race, strong or not, from the odds of its last two minutes.<?php else: ?><strong>Tickets and bankers are saved while this page is open</strong>, also when it is minimised on a computer: each race of the types ticked below, strong or not, from the odds of its last two minutes. A phone stops a minimised page after a while; the background check, which works with no page open, is not running.<?php endif; ?>
-            Once a race has run, its result is under the Results tab and its hits are counted under <a class="link" href="<?= site_url('tickets/results') ?>" data-results="<?= esc(site_url('tickets/results'), 'attr') ?>">Results of saved tickets</a>.</p>
+            Once a race has run, its result is under the Results tab and its hits are counted under <a class="link" href="<?= site_url('analysis') ?>" data-analysis="<?= esc(site_url('analysis'), 'attr') ?>">Analysis</a>.</p>
     <?php else: ?>
         <div class="flash flash-error" role="alert">Tickets are not saved yet: an administrator has to run the new database migration first (System → Migrations).</div>
     <?php endif; ?>

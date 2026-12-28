@@ -23,7 +23,7 @@ use Throwable;
  *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page)
  * GET tickets/saved       its Results tab: the saved races one by one, with their results (JSON with the cards as HTML; filters
  *                         in the query string)
- * GET tickets/results     how the saved tickets did, all together (filters in the query string)
+ * GET analysis            how the saved tickets did, all together (filters in the query string)
  * POST tickets/settle     look for the results of saved tickets, a few at a time (JSON)
  */
 class Tickets extends BaseController
@@ -89,13 +89,13 @@ class Tickets extends BaseController
         ])]);
     }
 
-    public function results()
+    public function analysis()
     {
         $model   = new RaceTicketModel();
         $filters = $this->filters();
         $rows    = $model->ready() ? $model->saved($filters) : [];
 
-        return view('tickets_results_index', [
+        return view('tickets_analysis_index', [
             'filters' => $filters,
             'saving'  => $model->ready(),
             'pending' => $model->ready() ? $model->countDue() : 0,
@@ -150,7 +150,7 @@ class Tickets extends BaseController
         return array_filter($rows, static fn ($r) => TicketStats::listed($r, $filters));
     }
 
-    /** The choices of the Results tab or the results page, checked; anything unknown becomes the default. */
+    /** The choices of the Results tab or the analysis page, checked; anything unknown becomes the default. */
     private function filters(): array
     {
         $val    = fn (string $k) => is_scalar($v = $this->request->getGet($k)) ? trim((string) $v) : '';

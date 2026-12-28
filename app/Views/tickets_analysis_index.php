@@ -51,15 +51,15 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
 ?>
 <?= $this->extend('templates/main_template') ?>
 
-<?= $this->section('title') ?>Ticket results<?= $this->endSection() ?>
+<?= $this->section('title') ?>Analysis<?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
-<?php /* ticket_results.js: submits the filters when one changes, and looks for new results (settle) */ ?>
-<section class="panel analysis racing" id="ticketResults" data-settle-url="<?= esc(site_url('tickets/settle'), 'attr') ?>" data-pending="<?= (int) $pending ?>">
+<?php /* ticket_analysis.js: submits the filters when one changes, and looks for new results (settle) */ ?>
+<section class="panel analysis racing" id="ticketAnalysis" data-settle-url="<?= esc(site_url('tickets/settle'), 'attr') ?>" data-pending="<?= (int) $pending ?>">
     <div class="panel-head db-head">
         <div>
-            <p class="eyebrow">Racing · Tickets</p>
-            <h1 class="h-page">Ticket results</h1>
+            <p class="eyebrow">Analysis</p>
+            <h1 class="h-page">How the saved tickets did</h1>
         </div>
         <a class="btn-ghost btn-inline" href="<?= site_url('dashboard?view=results') ?>">Race by race</a>
     </div>
@@ -73,7 +73,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
         <div class="flash flash-error" role="alert">Tickets are not saved yet: an administrator has to run the new database migration first (System → Migrations).</div>
     <?php endif; ?>
 
-    <form method="get" action="<?= site_url('tickets/results') ?>" class="rc-controls an-filters tk-filters" id="anFilters" data-no-ajax>
+    <form method="get" action="<?= site_url('analysis') ?>" class="rc-controls an-filters tk-filters" id="anFilters" data-no-ajax>
         <label class="an-field"><span class="an-label">Races</span>
             <select name="races">
                 <option value="strong">Strong or banker</option>
@@ -111,7 +111,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             <input type="date" name="to" class="rc-input" value="<?= esc($filters['to'], 'attr') ?>">
         </label>
         <noscript><button type="submit" class="btn-gold btn-inline">Apply</button></noscript>
-        <a href="<?= site_url('tickets/results') ?>" class="an-reset">Reset</a>
+        <a href="<?= site_url('analysis') ?>" class="an-reset">Reset</a>
     </form>
 
     <div id="settleBox" class="an-settle" role="status" <?= $pending ? '' : 'hidden' ?>>
@@ -124,7 +124,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             <p><strong>No saved tickets here yet.</strong></p>
             <p>Keep the <a class="link" href="<?= site_url('dashboard') ?>">dashboard</a> open, in a background tab if you like. Each race's tickets and bankers are saved two minutes before its start and counted here once it has run.</p>
             <?php if ($strong || $filters['discipline'] . $filters['from'] . $filters['to'] !== ''): ?>
-                <p class="muted-cell">Races that do not match the choices above are left out. <a class="link" href="<?= site_url('tickets/results?races=all') ?>">Count every saved race</a></p>
+                <p class="muted-cell">Races that do not match the choices above are left out. <a class="link" href="<?= site_url('analysis?races=all') ?>">Count every saved race</a></p>
             <?php endif; ?>
         </div>
     <?php else: ?>
@@ -214,5 +214,5 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
     <?php endif; ?>
 </section>
 
-<script src="<?= asset_url('public/js/ticket_results.js') ?>"></script>
+<script src="<?= asset_url('public/js/ticket_analysis.js') ?>"></script>
 <?= $this->endSection() ?>
