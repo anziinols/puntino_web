@@ -31,9 +31,6 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('saved-races', 'SavedRaces::index');
     $routes->post('saved-races/delete', 'SavedRaces::delete');
     $routes->post('chat', 'Chat::ask');
-    $routes->get('notifications', 'Notifications::index');
-    $routes->post('notifications/check', 'Notifications::check');
-    $routes->post('notifications/read', 'Notifications::read');
     $routes->get('profile', 'Profile::index');
     $routes->put('profile', 'Profile::update');
     $routes->put('profile/password', 'Profile::password');

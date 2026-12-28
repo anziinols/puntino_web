@@ -385,7 +385,6 @@ class RaceAnalysisModel extends Model
 
         if ($existing && $existing['generated_at'] !== $row['generated_at']) {
             try {
-                (new NotificationModel())->markReadForAnalysis($existing['id']);
             } catch (\Throwable $e) { // the analysis is saved: a notification left unread is no reason to fail
                 log_message('warning', 'Notifications not updated: {msg}', ['msg' => $e->getMessage()]);
             }
