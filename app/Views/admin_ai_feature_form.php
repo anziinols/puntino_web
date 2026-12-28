@@ -48,20 +48,6 @@
                     the performance stats the system measures and the current guidelines (for information). It returns an assessment and suggested updates and fixes,
                     shown on that page. Nothing is changed by it: updating the guidelines is a separate feature with its own button.
                 </p>
-            <?php elseif ($key === \App\Libraries\ChecklistService::BUILDER): ?>
-                <p class="note">
-                    "Generate checklist" analyses all the race and guideline data. The system measures which signals won more or less often than the market
-                    expected over every resulted race, and how each guideline did; the model gets those figures, notes from the post-race reviews, the current
-                    checklist with its results, your prompt and your additional context. It returns a complete checklist to check below: nothing changes until you save it.
-                    Each save is a new version. The checklist is scored on <a class="link" href="<?= site_url('checklist') ?>">Racing → Checklist</a> by
-                    <a class="link" href="<?= site_url('admin/ai/features/' . \App\Libraries\ChecklistService::SCORING) ?>">Checklist scoring</a>.
-                </p>
-            <?php elseif ($key === \App\Libraries\ChecklistService::SCORING): ?>
-                <p class="note">
-                    "Score checklist" on <a class="link" href="<?= site_url('checklist') ?>">Racing → Checklist</a> sends your prompt, the race data and the checklist items
-                    that apply to the race. The model only picks a point level and a short reason per runner and item; the system checks the conditions,
-                    asks a second time for items that depend on another item's score, and adds up the totals. Results never reach the race analysis or tips.
-                </p>
             <?php else: ?>
                 <p class="note">
                     Each request sends your prompt as the model's instructions, then the race data from the page,
@@ -71,10 +57,6 @@
             <?php endif; ?>
         </div>
     </div>
-
-    <?php if ($key === \App\Libraries\ChecklistService::BUILDER): ?>
-        <?= $this->include('admin_ai_checklist_card') ?>
-    <?php endif; ?>
 
     <?= $this->include('admin_ai_settings_cards') ?>
 </section>

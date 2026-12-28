@@ -30,8 +30,6 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('analysis/delete', 'Analysis::delete');
     $routes->post('analysis/patterns', 'Analysis::patterns');
     $routes->get('winner-profiles', 'WinnerProfiles::index');
-    $routes->get('checklist', 'Checklist::index');
-    $routes->post('checklist/score', 'Checklist::score');
     $routes->get('saved-races', 'SavedRaces::index');
     $routes->post('saved-races/delete', 'SavedRaces::delete');
     $routes->post('chat', 'Chat::ask');
@@ -81,8 +79,6 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->post('ai/features/(:segment)', 'Ai::saveFeature/$1');
     $routes->post('ai/features/(:segment)/files', 'Ai::uploadContext/$1');
     $routes->post('ai/features/(:segment)/files/delete', 'Ai::deleteContext/$1');
-    $routes->post('ai/checklist/draft', 'Ai::draftChecklist');
-    $routes->post('ai/checklist', 'Ai::saveChecklist');
 
     // System: self-update from Git
     $routes->get('updates', 'Updates::index');
