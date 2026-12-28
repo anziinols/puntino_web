@@ -1,0 +1,5 @@
+# The smallest OpenSSL configuration PHP accepts for creating a key (App\Libraries\WebPush): on Windows PHP finds none by itself.
+[req]
+distinguished_name = dn
+
+[dn]
