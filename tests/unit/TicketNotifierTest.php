@@ -26,6 +26,9 @@ final class TicketNotifierTest extends CIUnitTestCase
     private const BANKER = [1 => 1.5, 2 => 9.0, 3 => 9.5, 4 => 10.0, 5 => 11.0, 6 => 12.0, 7 => 13.0];
     private const WEAK   = [1 => 6.0, 2 => 6.5, 3 => 7.0, 4 => 7.5, 5 => 8.0, 6 => 8.5, 7 => 9.0, 8 => 9.5];
 
+    /** A banker and no strong bet, not even with six pairs: too many others with the same chance. */
+    private const ALONE = [1 => 1.4, 2 => 21.0, 3 => 21.5, 4 => 22.0, 5 => 22.5, 6 => 23.0, 7 => 23.5, 8 => 24.0, 9 => 24.5, 10 => 25.0, 11 => 25.5, 12 => 26.0];
+
     /** @var list<array{0: string, 1: array, 2: int}> endpoint, message and seconds to keep it */
     private array $sent = [];
 
@@ -109,6 +112,17 @@ final class TicketNotifierTest extends CIUnitTestCase
         $this->assertEqualsWithDelta(90 + 180, $ttl, 2);
     }
 
+    public function testWithTheBiggestSizeTheTicketsGrowWithTheRace(): void
+    {
+        $this->device('phone', ['bets' => 60]);
+
+        $this->tell(self::BANKER); // 45% with three pairs and 46% with 24 bets, 82% with six and 73% with 60
+        $this->assertMatchesRegularExpression('#^Banker 1 \(\d+%\)\nStrong quinella 82%: 1-2(, \d-\d){5}\nStrong trifecta 73%: 1-2 / 1-2-3-4-5-6-7 / 1-2-3-4-5-6-7$#', $this->sent[0][1]['body']);
+
+        $this->tell(self::STRONG, 'race-2'); // 79% with three pairs, 71% with 12 bets: enough
+        $this->assertMatchesRegularExpression('#\nStrong quinella 79%: 1-2, 1-3, 1-4\nStrong trifecta 71%: #', $this->sent[1][1]['body']);
+    }
+
     public function testNothingIsSentWhileTheyArePausedAndTheDeviceStays(): void
     {
         $this->device('phone');
@@ -124,7 +138,7 @@ final class TicketNotifierTest extends CIUnitTestCase
         $this->device('phone');
 
         $this->assertSame(0, $this->tell(self::WEAK));
-        $this->assertSame(1, $this->tell(self::BANKER));
+        $this->assertSame(1, $this->tell(self::ALONE));
         $this->assertSame('dashboard?view=bankers', $this->sent[0][1]['url']);
         $this->assertStringNotContainsString('Strong', $this->sent[0][1]['body']);
         $this->assertSame(1, $this->tell(self::STRONG)); // the same race became strong: told again, with everything

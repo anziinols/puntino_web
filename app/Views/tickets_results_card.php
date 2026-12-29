@@ -15,7 +15,8 @@ use App\Libraries\TicketStats;
 
 $result  = json_decode((string) $r['result'], true);
 $saved   = json_decode($r['tickets'], true);
-$score   = TicketStats::score($r, $bar ?? ExoticChances::BAR); // null = no result yet, or not counted
+$growTo  = $bar ?? ExoticChances::BAR;
+$score   = TicketStats::score($r, $growTo); // null = no result yet, or not counted
 $runners = TicketStats::runners($r); // likeliest first: every banker is among the first three
 $bankers = count($saved['bankers']);
 $fit     = $saved['fit']['mark'] ?? null; // null = saved before fits were
@@ -72,13 +73,13 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
                 <p class="tk-sum"><b><?= $pct(TicketStats::race($r)['top3']) ?></b> for all 3<?= $fit === null ? '' : ' ' . $marked($fit, TicketStats::FITS) ?><?php if ($strong && ! $bankers): ?><br>No banker, so not counted<?php endif; ?></p>
             </section>
 
-            <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; $isStrong = $bar !== null && TicketStats::strong($saved, $key, $bar); ?>
+            <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket($saved, $key, $growTo); $s = $score[$key] ?? null; $isStrong = $bar !== null && TicketStats::strong($saved, $key, $bar); ?>
                 <section class="tk-bet<?= $key[0] === 't' ? ' tk-trifecta' : '' ?>">
                     <h3 class="an-label"><?= $name ?>
                         <?php if ($isStrong): ?><span class="badge badge-pending">Strong</span><?php endif; ?>
                         <?= $badge($s['hit'] ?? null) ?></h3>
-                    <ul class="tk-lines<?= $isStrong ? ' is-gold' : '' ?>">
-                        <?php foreach (TicketStats::lines($r, $key) as $line): ?>
+                    <ul class="tk-lines<?= $isStrong ? ' is-gold' : '' ?><?= $key[0] === 'q' && $ticket['bets'] > 3 ? ' is-pairs' : '' ?>">
+                        <?php foreach (TicketStats::lines($r, $key, $growTo) as $line): ?>
                             <?php if ($line['label'] !== ''): ?><li><span class="tk-place"><?= $line['label'] ?></span><?= $mark($line['hit']) ?><span class="tk-set"><?= $nums($line['runners'], $line['placed']) ?></span></li>
                             <?php else: ?><li><?= $nums($line['runners'], $line['placed']) ?><span class="tk-pct"><?= $pct($line['chance']) ?></span><?= $mark($line['hit']) ?></li><?php endif; ?>
                         <?php endforeach; ?>

@@ -11,10 +11,11 @@
     const text   = panel.querySelector('[data-alerts-text]');
     const toggle = panel.querySelector('[data-alerts-toggle]');
     const test   = panel.querySelector('[data-alerts-test]');
-    const bets   = document.getElementById('tkBets');
+    const trifecta = document.getElementById('tkTrifecta');
     const bar    = document.getElementById('tkBar');
     const types  = [...document.querySelectorAll('#tkTypes input')];
     const chosen = select => (select.value === 'all' ? select.querySelector('[selected]') : select).value; // all = no choice: what the page starts with
+    const bets   = () => Math.max(...trifecta.selectedOptions[0].dataset.sizes.split(',')); // the biggest size it may have: up to that one it grows with the race
     let subscription = null;
 
     const bytes  = base64url => Uint8Array.from(atob(base64url.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -33,7 +34,7 @@
     // Tell the server where this device is and what counts as strong on it
     function save() {
         const { endpoint, keys } = subscription.toJSON();
-        return post('', { endpoint, p256dh: keys.p256dh, auth: keys.auth, bar: chosen(bar), bets: chosen(bets), types: types.filter(b => b.checked).map(b => b.value).join('') });
+        return post('', { endpoint, p256dh: keys.p256dh, auth: keys.auth, bar: chosen(bar), bets: bets(), types: types.filter(b => b.checked).map(b => b.value).join('') });
     }
 
     function render(message) {
@@ -94,7 +95,7 @@
             await post('/test', { endpoint: subscription.endpoint });
             return 'Sent: the pop-up should appear in a few seconds. If not, check that the phone or computer allows notifications of this browser or app and is not set to Do Not Disturb.';
         }));
-        [bets, bar, ...types].forEach(input => input.addEventListener('change', () => { if (subscription) run(null, save); }));
+        [trifecta, bar, ...types].forEach(input => input.addEventListener('change', () => { if (subscription) run(null, save); }));
 
         // On already: refresh what the server knows, and subscribe again when its key has changed
         await run(null, async () => {

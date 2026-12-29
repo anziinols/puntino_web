@@ -34,8 +34,8 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     </div>
 
     <p class="an-rule">The races of the next hour, worked out from the win odds alone: no AI is used.
-        A ticket is <strong>strong</strong> when its own chance reaches the bar you choose: the three pairs together for the quinella, the ticket of the size you choose for the trifecta, or each size on its own with <strong>All sizes</strong>.
-        A higher bar means fewer races and more hits (table at the end of the page). With <strong>All races</strong> there is no bar: every race is shown and no ticket is called strong.
+        A ticket is <strong>strong</strong> when its own chance reaches the bar you choose. One that <strong>grows with the race</strong> is the smallest that gets there: <?= implode(' or ', ExoticChances::PAIRS) ?> pairs for the quinella, up to <?= implode(', ', array_slice(ExoticChances::TRIFECTA_BETS, 0, -1)) ?> or <?= max(ExoticChances::TRIFECTA_BETS) ?> bets for the trifecta. If none does, you see the biggest.
+        A higher bar means fewer races and more hits (table at the end of the page). With <strong>All races</strong> there is no bar: every race is shown, tickets grow up to <?= ExoticChances::BAR ?>% and none is called strong.
         A <strong>banker</strong> is a runner with a chance of at least <?= round(100 * ExoticChances::BANKER) ?>% of finishing in the first three. The <strong>first 3</strong> are a hit when all 3 of them finish in the first three, in any order.
         Gold runner numbers mark strong bets and bankers. Use them once the race says <strong>Ready</strong>: odds from the last two minutes are as good as the final ones, earlier odds are not.
         They hit more often than the rest, but no profit is proven.</p>
@@ -65,12 +65,24 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     <?php endif; ?>
 
     <div class="rc-controls db-controls">
+        <?php /* The tickets by their keys in TicketStats::TICKETS; data-sizes = the sizes tickets.js chooses from */ ?>
         <div class="rc-source">
-            <label for="tkBets">Trifecta bets</label>
-            <select id="tkBets">
-                <option value="all">All sizes</option>
+            <label for="tkQuinella">Quinella</label>
+            <select id="tkQuinella">
+                <option value="qgrow" data-sizes="<?= implode(',', ExoticChances::PAIRS) ?>" selected>Grows with the race</option>
+                <?php foreach (ExoticChances::PAIRS as $n): ?>
+                    <option value="q<?= $n ?>" data-sizes="<?= $n ?>"><?= $n ?> pairs</option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+
+        <div class="rc-source">
+            <label for="tkTrifecta">Trifecta</label>
+            <select id="tkTrifecta">
+                <option value="tgrow" data-sizes="<?= implode(',', ExoticChances::TRIFECTA_BETS) ?>" selected>Grows with the race</option>
+                <option value="all" data-sizes="<?= implode(',', ExoticChances::TRIFECTA_BETS) ?>">All sizes</option>
                 <?php foreach (ExoticChances::TRIFECTA_BETS as $n): ?>
-                    <option value="<?= $n ?>" <?= $n === max(ExoticChances::TRIFECTA_BETS) ? 'selected' : '' ?>>up to <?= $n ?></option>
+                    <option value="t<?= $n ?>" data-sizes="<?= $n ?>">up to <?= $n ?> bets</option>
                 <?php endforeach; ?>
             </select>
         </div>
@@ -138,7 +150,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
             </tbody>
         </table></div>
         <p class="an-sub"><?= number_format($ticket['past']['all'][1]) ?> finished races of 11 to 28 December 2026 with <?= ExoticChances::MIN_RUNNERS ?> or more runners, at their final odds.
-            The best pair is counted in the races whose three pairs together were strong.</p>
+            The best pair is counted in the races whose three pairs together were strong. In all races, tickets that grow do so up to <?= ExoticChances::BAR ?>%.</p>
         <p class="an-sub"><b>First 3</b> in the same races, all 3 of them in the first three: <?= $past(TicketStats::TOP3_PAST['banker']) ?> with a banker, <?= $past(TicketStats::TOP3_PAST['all']) ?> in all races. About 2 races in 9 had a banker.
             A place bet pays only the first two when a race has 5 to 7 runners: there 76% of the bankers made that.</p>
         <p class="an-sub"><b>Fit</b> of the first 3 in the same races:

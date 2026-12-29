@@ -1284,6 +1284,9 @@ button.is-busy::before {
 .tk-bet h3 .badge { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
 .tk-lines { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .tk-lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+/* Six pairs: two columns of three, so that a coming race stays as low as with three */
+.tk-race:not(:has(.tk-body)) .is-pairs { grid-template-rows: repeat(3, auto); grid-auto-flow: column; justify-content: start; column-gap: 20px; }
+.tk-race:not(:has(.tk-body)) .tk-bet:has(> .is-pairs) { flex-basis: 236px; }
 .tk-num { min-width: 30px; padding: 3px 6px; border-radius: 7px; background: rgba(255, 255, 255, .09); text-align: center; font-variant-numeric: tabular-nums; }
 .is-gold .tk-num { background: rgba(233, 185, 73, .2); color: var(--gold-light); }
 .tk-place { width: 2.3em; color: var(--text-muted); font-size: .85rem; }

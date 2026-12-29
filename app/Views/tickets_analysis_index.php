@@ -163,6 +163,7 @@ $changes = [
         <h2 class="an-h">How the tickets and the first 3 did</h2>
         <p class="an-sub">Gold bar: how often it hit. White line: how often it said it would.
             Verdict: better or worse only when the gap is too big for luck.
+            One that grows with the race is the smallest ticket that reaches <?= $filters['bar'] ?>%, or else the biggest. Tickets of 6 pairs and 60 bets came on 29 December 2026: for races saved before, they are worked out from the same saved odds.
             Past test: the same on <?= number_format(TicketStats::TICKETS['q1']['past']['all'][1]) ?> races of 11 to 28 December 2026, all types, at their final odds.
             Paid back: what each $1 bet returned at the average tote dividend. Under $1.00 is a loss, however often it hits.</p>
         <div class="table-wrap"><table class="table an-group an-stack tk-each">

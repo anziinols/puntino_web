@@ -21,8 +21,8 @@ use Throwable;
  * bankers and strong tickets (TicketNotifier; TicketAlerts turns that on and off).
  * GET dashboard           the page; its script lists the races (racing/feed) and asks for the tickets of each
  * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date,
- *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page; for 'all' it is
- *                         saved with the defaults)
+ *                         bar, quinella and trifecta = the bar for a strong ticket and the tickets chosen on the page; for
+ *                         'all' it is saved with the defaults)
  * GET tickets/saved       its Results tab: the saved races one by one, with their results (JSON with the cards as HTML; filters
  *                         in the query string; bar and trifecta can be 'all')
  * GET analysis            how the saved tickets did, all together, and the patterns in them (TicketPatterns; filters in the
@@ -150,9 +150,11 @@ class Tickets extends BaseController
     /** False when the ticket could not be saved: the page still shows it. */
     private function save(string $id, array $feed, array $tickets): bool
     {
+        ['bar' => $bar, 'quinella' => $quinella, 'trifecta' => $trifecta] = $this->filters();
+
         try {
             (new TicketService())->save($id, $feed['race'], $feed['as_of'], $tickets, (string) $this->request->getGet('date'),
-                $this->bar(), $this->oneOf('bets', ExoticChances::TRIFECTA_BETS, max(ExoticChances::TRIFECTA_BETS)));
+                $bar, $quinella === 'all' ? 'qgrow' : $quinella, $trifecta === 'all' ? 'tgrow' : $trifecta);
 
             return true;
         } catch (Throwable $e) {
@@ -168,7 +170,7 @@ class Tickets extends BaseController
         return array_filter($rows, static fn ($r) => TicketStats::listed($r, $filters));
     }
 
-    /** The choices of the Results tab or the analysis page, checked; anything unknown becomes the default. A bet can be 'all': every size side by side. */
+    /** The choices of the page in the query string, checked; anything unknown becomes the default. A bet can be 'all': every size side by side. */
     private function filters(): array
     {
         $val    = fn (string $k) => is_scalar($v = $this->request->getGet($k)) ? trim((string) $v) : '';
@@ -177,19 +179,13 @@ class Tickets extends BaseController
 
         return [
             'races'      => $val('races') === 'all' ? 'all' : 'strong',
-            'bar'        => $this->bar(),
+            'bar'        => $this->oneOf('bar', ExoticChances::BARS, ExoticChances::BAR),
             'discipline' => implode('', array_intersect(array_keys(TicketStats::DISCIPLINES), str_split($val('discipline')))), // the Results tab can ask for two: "TG"
-            'quinella'   => $ticket('quinella', 'q3'),
-            'trifecta'   => $ticket('trifecta', 't24'),
+            'quinella'   => $ticket('quinella', 'qgrow'),
+            'trifecta'   => $ticket('trifecta', 'tgrow'),
             'from'       => $date($val('from')),
             'to'         => $date($val('to')),
         ];
-    }
-
-    /** The bar for a strong ticket in the query string. */
-    private function bar(): int
-    {
-        return $this->oneOf('bar', ExoticChances::BARS, ExoticChances::BAR);
     }
 
     /** A number in the query string, when it is one of the choices. */

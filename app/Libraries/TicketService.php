@@ -65,10 +65,10 @@ class TicketService
      *
      * @param array  $tickets ExoticChances::forRace() of $race
      * @param string $date    the meeting's own date, as the race list gives it
-     * @param int    $bar     the bar (ExoticChances::BARS) and the trifecta size (ExoticChances::TRIFECTA_BETS) chosen on the
-     * @param int    $bets    page: they decide which bets it called strong
+     * @param int    $bar     the bar (ExoticChances::BARS) and the tickets (TicketStats::TICKETS) chosen on the page: they decide
+     *                        which bets it called strong
      */
-    public function save(string $raceId, array $race, ?string $asOf, array $tickets, string $date, int $bar, int $bets): void
+    public function save(string $raceId, array $race, ?string $asOf, array $tickets, string $date, int $bar = ExoticChances::BAR, string $quinella = 'qgrow', string $trifecta = 'tgrow'): void
     {
         $start = strtotime((string) $race['start']);
         $time  = static fn (int $t): string => date('Y-m-d H:i:s', $t);
@@ -83,8 +83,8 @@ class TicketService
             'discipline'      => $race['discipline'],
             'field'           => count($tickets['runners']),
             'odds_at'         => $time($asOf === null ? time() : strtotime($asOf)),
-            'quinella_strong' => (int) TicketStats::strong($saved, 'q3', $bar),
-            'trifecta_strong' => (int) TicketStats::strong($saved, "t{$bets}", $bar),
+            'quinella_strong' => (int) TicketStats::strong($saved, $quinella, $bar),
+            'trifecta_strong' => (int) TicketStats::strong($saved, $trifecta, $bar),
             'bankers'         => count($tickets['bankers']),
             'odds'            => json_encode(array_column($tickets['runners'], 'odds', 'number')),
             'tickets'         => json_encode($saved + ['country' => (string) ($race['country'] ?? '')]), // the country is for TicketPatterns
@@ -142,7 +142,7 @@ class TicketService
                     continue;
                 }
                 $did['sent'] += $notifier->race($r['id'], $race, $tickets); // first: a race is about to start
-                $this->save($r['id'], $race, $asOf, $tickets, $r['date'], ExoticChances::BAR, max(ExoticChances::TRIFECTA_BETS));
+                $this->save($r['id'], $race, $asOf, $tickets, $r['date']);
                 $did['saved']++;
             } catch (Throwable $e) {
                 log_message('warning', 'Tickets: background check of race {race}: {msg}', ['race' => $r['id'], 'msg' => $e->getMessage()]);

@@ -51,10 +51,10 @@ final class TicketServiceTest extends CIUnitTestCase
         return new TicketService(new RaceTicketModel(), $feeds);
     }
 
-    private function save(array $odds, int $start, string $id = 'race-1', string $date = '', int $bar = 70, int $bets = 24): void
+    private function save(array $odds, int $start, string $id = 'race-1', string $date = '', int $bar = 70, string $quinella = 'q3', string $trifecta = 't24'): void
     {
         $race = self::race($odds, $start);
-        $this->service()->save($id, $race, gmdate('c', $start - 90), ExoticChances::forRace($race), $date, $bar, $bets);
+        $this->service()->save($id, $race, gmdate('c', $start - 90), ExoticChances::forRace($race), $date, $bar, $quinella, $trifecta);
     }
 
     private function row(string $id = 'race-1'): ?array
@@ -94,7 +94,7 @@ final class TicketServiceTest extends CIUnitTestCase
         $this->assertEquals(self::STRONG, json_decode($row['odds'], true));
         $this->assertSame(array_column($shown['quinella']['pairs'], 'runners'), array_column($tickets['quinella'], 'runners'));
         $this->assertSame(array_column($shown['trifecta']['tickets'], 'places'), array_column($tickets['trifecta'], 'places'));
-        $this->assertSame([6, 12, 24], array_keys($tickets['trifecta']));
+        $this->assertSame([ExoticChances::TRIFECTA_BETS, 5], [array_keys($tickets['trifecta']), count($tickets['quinella'])]); // six pairs, but no more than half of the ten
         $this->assertEqualsWithDelta($shown['quinella']['pairs'][0]['chance'], $tickets['quinella'][0]['chance'], .00001);
         $this->assertEquals(2, $row['bankers']);
         $this->assertSame([1, 2], array_column($tickets['bankers'], 'number'));
@@ -112,7 +112,7 @@ final class TicketServiceTest extends CIUnitTestCase
         }
         unset($r);
         $shown = ExoticChances::forRace($race);
-        $this->service()->save('race-1', $race, null, $shown, '', 70, 24);
+        $this->service()->save('race-1', $race, null, $shown, '');
         $saved = json_decode($this->row()['tickets'], true)['roughies'];
 
         $this->assertSame([[5, 'good', ['many 2nds and 3rds'], []], [4, 'poor', [], ['3 runs or fewer', 'first run after a break']]],
@@ -128,7 +128,7 @@ final class TicketServiceTest extends CIUnitTestCase
         }
         unset($r);
         $shown = ExoticChances::forRace($race);
-        $this->service()->save('race-1', $race, null, $shown, '', 70, 24);
+        $this->service()->save('race-1', $race, null, $shown, '');
 
         $this->assertSame('good', $shown['fit']['mark']);
         $this->assertSame(['score' => round($shown['fit']['score'], 3), 'mark' => 'good'], json_decode($this->row()['tickets'], true)['fit']);
@@ -162,21 +162,43 @@ final class TicketServiceTest extends CIUnitTestCase
         $this->assertSame(1, (new RaceTicketModel())->countAllResults());
     }
 
-    public function testTheBarAndTheTrifectaChosenOnThePageDecideWhatItCalledStrong(): void
+    public function testTheBarAndTheTicketsChosenOnThePageDecideWhatItCalledStrong(): void
     {
         $start = time() + 60;
         $flags = fn (string $id = 'race-1') => array_map('intval', [$this->row($id)['quinella_strong'], $this->row($id)['trifecta_strong']]);
 
-        // The three pairs have 79% together; the trifectas of up to 6, 12 and 24 bets 51%, 71% and 89%
-        foreach ([[60, 24, [1, 1]], [70, 12, [1, 1]], [70, 6, [1, 0]], [80, 24, [0, 1]], [80, 12, [0, 0]]] as [$bar, $bets, $strong]) {
-            $this->save(self::STRONG, $start, "at-{$bar}-{$bets}", bar: $bar, bets: $bets);
-            $this->assertSame($strong, $flags("at-{$bar}-{$bets}"), "{$bar}% with {$bets} bets");
+        // Three pairs have 79% together, five 93%; the trifectas of up to 6, 12 and 24 bets 51%, 71% and 89%
+        foreach ([[60, 'q3', 't24', [1, 1]], [70, 'q3', 't12', [1, 1]], [70, 'q3', 't6', [1, 0]], [80, 'q3', 't24', [0, 1]], [80, 'q3', 't12', [0, 0]], [80, 'q6', 't12', [1, 0]], [80, 'qgrow', 'tgrow', [1, 1]]] as [$bar, $quinella, $trifecta, $strong]) {
+            $this->save(self::STRONG, $start, $id = "at-{$bar}-{$quinella}-{$trifecta}", '', $bar, $quinella, $trifecta);
+            $this->assertSame($strong, $flags($id), $id);
         }
 
-        $this->save(self::STRONG, $start, bar: 80, bets: 12);
+        $this->save(self::STRONG, $start, bar: 80, trifecta: 't12');
         $this->assertSame([0, 0], $flags());
         $this->save([6 => 51.0] + self::STRONG, $start, bar: 60); // a page with a lower bar calls it strong
         $this->assertSame([[1, 1], 6], [$flags(), (int) $this->row()['field']]);
+    }
+
+    public function testWithoutAChoiceTheTicketsGrowWithTheRace(): void
+    {
+        $race = self::race(self::BANKER, time() + 60); // 45% with three pairs and 46% with 24 bets, 82% with six and 73% with 60
+        $this->service()->save('race-1', $race, null, ExoticChances::forRace($race), '');
+
+        $this->assertEquals([1, 1], [$this->row()['quinella_strong'], $this->row()['trifecta_strong']]);
+    }
+
+    public function testRacesSavedBeforeTheBiggerTicketsComeWithThem(): void
+    {
+        $this->save(self::BANKER, time() + 60);
+        $all = json_decode($this->row()['tickets'], true);
+        $old = ['quinella' => array_slice($all['quinella'], 0, 3), 'trifecta' => array_diff_key($all['trifecta'], [60 => 0])] + $all;
+        $this->set(['tickets' => json_encode($old)]);
+        $now = json_decode((new RaceTicketModel())->saved([])[0]['tickets'], true);
+
+        $this->assertCount(6, $now['quinella']);
+        $this->assertSame(array_column($all['trifecta'], 'places'), array_column($now['trifecta'], 'places'));
+        $this->assertEqualsWithDelta($all['trifecta'][60]['chance'], $now['trifecta'][60]['chance'], .00001);
+        $this->assertEquals($old, json_decode($this->row()['tickets'], true)); // only read: the table keeps what was saved
     }
 
     public function testABankerIsKeptButNeverInPlaceOfAStrongBet(): void

@@ -1,5 +1,6 @@
 <?php
 
+use App\Libraries\ExoticChances;
 use App\Libraries\TicketPatterns;
 use App\Libraries\TicketStats;
 use CodeIgniter\Test\CIUnitTestCase;
@@ -36,13 +37,21 @@ final class TicketPatternsTest extends CIUnitTestCase
      */
     private function patterns(array $races, array $f = [], array $counted = []): array
     {
-        $lines = [implode(',', [...array_keys(self::RACE), 'q1', 'q3', 't6', 't12', 't24', 'top3', 'hits'])];
+        $lines = [];
         foreach ($races as [$n, $chance, $hits, $more]) {
             for ($i = 0; $i < $n; $i++) {
-                $lines[] = implode(',', [...array_values(array_replace(self::RACE, $more)), ...array_fill(0, 6, (int) round(10000 * $chance)), str_repeat($i < $hits ? '1' : '0', 6)]);
+                $lines[] = [...array_values(array_replace(self::RACE, $more)), ...array_fill(0, 8, (int) round(10000 * $chance)), str_repeat($i < $hits ? '1' : '0', 8)];
             }
         }
-        file_put_contents($this->file, implode("\r\n", $lines) . "\r\n"); // as Git writes it on Windows
+
+        return $this->build($lines, $f, $counted);
+    }
+
+    /** @param list<array> $lines the past races as in the file of the app */
+    private function build(array $lines, array $f = [], array $counted = []): array
+    {
+        $lines = [[...array_keys(self::RACE), 'q1', 'q3', 'q6', 't6', 't12', 't24', 't60', 'top3', 'hits'], ...$lines];
+        file_put_contents($this->file, implode("\r\n", array_map(static fn ($line) => implode(',', $line), $lines)) . "\r\n"); // as Git writes it on Windows
 
         return TicketPatterns::build($counted, $f + self::CHOICES, $this->file);
     }
@@ -106,8 +115,20 @@ final class TicketPatternsTest extends CIUnitTestCase
         $this->assertSame(['q3' => '150+2', 't24' => '150+2', 'top3' => '150+2'], $all($this->patterns($past, [], $mine)));
         $this->assertSame(['q3' => '90+2', 't24' => '90+2', 'top3' => '90+2'], $all($this->patterns($past, ['discipline' => 'G'], $mine))); // the saved ones come chosen by type already
         $this->assertSame(['q3' => '100+1', 't24' => '100+1', 'top3' => '50+1'], $all($this->patterns($past, ['races' => 'strong'], $mine))); // the first 3 by their bankers
-        $this->assertSame(['q1', 'q3', 't6', 't12', 't24', 'top3'], array_keys($this->patterns($past, ['quinella' => 'all', 'trifecta' => 'all'])['tickets']));
+        $this->assertSame(['q1', 'q3', 'q6', 't6', 't12', 't24', 't60', 'top3'], array_keys($this->patterns($past, ['quinella' => 'all', 'trifecta' => 'all'])['tickets']));
         $this->assertSame(['past' => 110, 'saved' => 1], $this->patterns($past, ['races' => 'strong', 'bar' => 80], $mine)['races']); // with any of the tickets: 60 strong ones, 50 with a banker
+    }
+
+    public function testAPastTicketGrowsUntilItReachesTheBar(): void
+    {
+        // Chances of 1, 3 and 6 pairs, of up to 6, 12, 24 and 60 bets, and of the first 3; and which of them hit
+        $race  = static fn (int $q3, int $q6, int $t24, int $t60, string $hits) => [...array_values(self::RACE), 3000, $q3, $q6, 2000, 4000, $t24, $t60, 1000, $hits];
+        $lines = [...array_fill(0, 30, $race(7200, 8800, 7100, 9000, '01000100')), ...array_fill(0, 30, $race(6000, 7000, 6999, 7600, '00100010')), ...array_fill(0, 30, $race(3000, 5000, 4000, 6500, '00000010'))];
+        $did   = fn (array $f) => array_map(static fn ($t) => [$t['all']['past']['hits'], $t['all']['past']['races'], round($t['all']['past']['expected'], 1)], array_slice($this->build($lines, $f + ['quinella' => 'qgrow', 'trifecta' => 'tgrow'])['tickets'], 0, 2));
+
+        $this->assertSame(['qgrow' => [60, 60, 42.6], 'tgrow' => [60, 60, 44.1]], $did(['races' => 'strong']));               // 3 pairs and 24 bets, then 6 pairs and 60 bets
+        $this->assertSame(['qgrow' => [60, 90, 57.6], 'tgrow' => [90, 90, 63.6]], $did([]));                                 // in all races: the biggest where none gets there
+        $this->assertSame(['qgrow' => [0, 30, 26.4], 'tgrow' => [0, 30, 27.0]], $did(['races' => 'strong', 'bar' => 80])); // grown past the size that hit
     }
 
     public function testTheKindsOfRaceWhereATicketHitsMostAndLeast(): void
@@ -177,12 +198,15 @@ final class TicketPatternsTest extends CIUnitTestCase
     /** The file of the app gives the figures that the page and the dashboard name as the past test. */
     public function testThePastRacesAreThoseOfThePastTest(): void
     {
-        foreach (array_keys(TicketStats::TICKETS['q1']['past']) as $bar) { // 60, 70, 80 and all
-            $tickets = TicketPatterns::build([], ['races' => $bar === 'all' ? 'all' : 'strong', 'bar' => (int) $bar, 'quinella' => 'all', 'trifecta' => 'all'] + self::CHOICES)['tickets'];
+        foreach ([...ExoticChances::BARS, 'all'] as $bar) {
+            $choices = ['races' => $bar === 'all' ? 'all' : 'strong', 'bar' => $bar === 'all' ? ExoticChances::BAR : $bar] + self::CHOICES;
+            $tickets = TicketPatterns::build([], ['quinella' => 'all', 'trifecta' => 'all'] + $choices)['tickets'];
+            $grown   = TicketPatterns::build([], ['quinella' => 'qgrow', 'trifecta' => 'tgrow'] + $choices)['tickets'];
             $past    = array_map(static fn ($t) => $t['past'][$bar], TicketStats::TICKETS) + ['top3' => TicketStats::TOP3_PAST[$bar === 'all' ? 'all' : 'banker']];
 
             foreach ($past as $key => [$hits, $races]) {
-                $this->assertSame([$hits, $races], [$tickets[$key]['all']['past']['hits'], $tickets[$key]['all']['past']['races']], "{$key} from {$bar}");
+                $all = ($tickets + $grown)[$key]['all']['past'];
+                $this->assertSame([$hits, $races], [$all['hits'], $all['races']], "{$key} from {$bar}");
             }
         }
 

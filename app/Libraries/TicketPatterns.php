@@ -153,9 +153,15 @@ final class TicketPatterns
     {
         $lines   = file($file, FILE_IGNORE_NEW_LINES);
         $columns = array_flip(explode(',', $lines[0]));
-        $place   = array_flip(array_slice(array_keys($columns), $columns['q1'], -1)); // of a ticket in the last column
         $all     = $f['races'] === 'all';
         unset($lines[0]);
+
+        // The columns of each ticket shown, from its smallest size to its biggest, and the place of each in the last column
+        $sizes = [];
+        foreach ($shown as $ticket) {
+            $sizes[$ticket] = $ticket === 'top3' ? ['top3'] : array_map(static fn ($size) => $ticket[0] . $size, TicketStats::TICKETS[$ticket]['sizes']);
+        }
+        $place = array_flip(array_slice(array_keys($columns), $columns['q1'], -1));
 
         foreach ($lines as $line) {
             $race = explode(',', $line);
@@ -166,11 +172,15 @@ final class TicketPatterns
             }
 
             $did = [];
-            foreach ($shown as $ticket) {
+            foreach ($sizes as $ticket => $names) {
+                foreach ($names as $name) { // as TicketStats::ticket(): the smallest that reaches the bar, or else the biggest
+                    if ($race[$columns[$name]] >= 100 * $f['bar']) {
+                        break;
+                    }
+                }
                 // As TicketStats::strong(): the best pair goes by its three pairs, the first 3 by a banker
-                $strong = $all || ($ticket === 'top3' ? $race[$columns['bankers']] > 0 : $race[$columns[$ticket === 'q1' ? 'q3' : $ticket]] >= 100 * $f['bar']);
-                if ($strong) {
-                    $did[$ticket] = [$race[$columns[$ticket]] / 10000, $race[$columns['hits']][$place[$ticket]] === '1'];
+                if ($all || ($ticket === 'top3' ? $race[$columns['bankers']] > 0 : $race[$columns[$ticket === 'q1' ? 'q3' : $name]] >= 100 * $f['bar'])) {
+                    $did[$ticket] = [$race[$columns[$name]] / 10000, $race[$columns['hits']][$place[$name]] === '1'];
                 }
             }
             if ($did !== []) {

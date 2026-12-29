@@ -99,12 +99,13 @@ class TicketNotifier
             $found['banker'] = (count($saved['bankers']) > 1 ? 'Bankers ' : 'Banker ')
                 . implode(', ', array_map(static fn ($b) => "{$b['number']} ({$pct($b['chance'])})", $saved['bankers']));
         }
-        if (TicketStats::strong($saved, 'q3', $bar)) {
-            $found['quinella'] = 'Strong quinella ' . $pct(array_sum(array_column($saved['quinella'], 'chance'))) . ': '
-                . implode(', ', array_map(static fn ($p) => implode('-', $p['runners']), $saved['quinella']));
+        if (TicketStats::strong($saved, 'qgrow', $bar)) {
+            ['runners' => $pairs, 'chance' => $chance] = TicketStats::ticket($saved, 'qgrow', $bar);
+            $found['quinella'] = 'Strong quinella ' . $pct($chance) . ': ' . implode(', ', array_map(static fn ($pair) => implode('-', $pair), $pairs));
         }
-        if (TicketStats::strong($saved, "t{$bets}", $bar)) {
-            ['places' => $places, 'chance' => $chance] = $saved['trifecta'][$bets];
+        $trifecta = $bets === max(ExoticChances::TRIFECTA_BETS) ? 'tgrow' : "t{$bets}"; // of the biggest size: one that grows up to it
+        if (TicketStats::strong($saved, $trifecta, $bar)) {
+            ['runners' => $places, 'chance' => $chance] = TicketStats::ticket($saved, $trifecta, $bar);
             $boxed             = count($places[0]) === count($places[2]); // the same runners in every place
             $found['trifecta'] = 'Strong trifecta ' . $pct($chance) . ': ' . ($boxed ? 'box ' : '')
                 . implode(' / ', array_map(static fn ($place) => implode('-', $place), $boxed ? [$places[0]] : $places));

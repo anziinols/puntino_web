@@ -5,27 +5,33 @@ namespace App\Libraries;
 /**
  * How the saved tickets and top 3s of the Tickets page did (RaceTicketModel), for the Results tab and the analysis page. Pure: no database.
  *
- * A ticket hits when the winning quinella or trifecta is on it, dead heats included. A top 3 (the
- * three likeliest runners of a race) hits when all three of them finish in the first three, in any order. Hits are set against the chances given when they were saved, so a run of easy races does
- * not look like an improvement. What a ticket paid back counts only where the tote dividends are known. Not counted: races
- * that were abandoned or have no result, and races that lost a runner after their tickets were saved (bets on it are
- * refunded, and the chances no longer hold).
+ * A ticket hits when the winning quinella or trifecta is on it, dead heats included. A top 3 (the three likeliest runners of a
+ * race) hits when all three of them finish in the first three, in any order. Hits are set against the chances given when they
+ * were saved, so a run of easy races does not look like an improvement. What a ticket paid back counts only where the tote
+ * dividends are known. Not counted: races that were abandoned or have no result, and races that lost a runner after their
+ * tickets were saved (bets on it are refunded, and the chances no longer hold).
  */
 final class TicketStats
 {
     public const DISCIPLINES = ['T' => 'Thoroughbred', 'G' => 'Greyhound', 'H' => 'Harness'];
 
     /**
-     * The five tickets of a race. size = how many quinella pairs it holds, or the most trifecta bets. past = the same ticket
-     * on past races at their final odds, in those where it was strong at each bar (ExoticChances::BARS) and in all: hits,
-     * races, and what each $1 paid back (dev_guide/tickets-and-analysis-review.md).
+     * The tickets of a race. sizes = how many quinella pairs it holds, or the most trifecta bets (ExoticChances::PAIRS and
+     * TRIFECTA_BETS). One with several sizes grows with the race: it is the smallest that reaches the bar, or else the biggest.
+     * past = the same ticket on past races at their final odds, in those where it was strong at each bar (ExoticChances::BARS)
+     * and in all, where one that grows does so up to the default bar: hits, races, and what each $1 paid back
+     * (dev_guide/quinella-trifecta-review.md, section 15).
      */
     public const TICKETS = [
-        'q1'  => ['name' => 'Quinella: best pair',     'bet' => 'quinella', 'size' => 1,  'past' => [60 => [697, 1928, 1.02], 70 => [308, 705, 1.08], 80 => [76, 147, 1.03], 'all' => [2140, 10483, .94]]],
-        'q3'  => ['name' => 'Quinella: best 3 pairs',  'bet' => 'quinella', 'size' => 3,  'past' => [60 => [1337, 1928, .96], 70 => [547, 705, .94], 80 => [114, 147, .72], 'all' => [4685, 10483, .95]]],
-        't6'  => ['name' => 'Trifecta: up to 6 bets',  'bet' => 'trifecta', 'size' => 6,  'past' => [60 => [29, 42, 1.01], 70 => [4, 6, 1.78], 80 => [1, 1, 1.47], 'all' => [1887, 10483, .88]]],
-        't12' => ['name' => 'Trifecta: up to 12 bets', 'bet' => 'trifecta', 'size' => 12, 'past' => [60 => [279, 415, .90], 70 => [86, 117, .76], 80 => [21, 26, .88], 'all' => [2969, 10483, .89]]],
-        't24' => ['name' => 'Trifecta: up to 24 bets', 'bet' => 'trifecta', 'size' => 24, 'past' => [60 => [1441, 1970, .96], 70 => [767, 954, .94], 80 => [301, 338, .98], 'all' => [4328, 10483, .87]]],
+        'q1'    => ['name' => 'Quinella: best pair',            'bet' => 'quinella', 'sizes' => [1],  'past' => [60 => [697, 1928, 1.02], 70 => [308, 705, 1.08], 80 => [76, 147, 1.03], 'all' => [2140, 10483, .94]]],
+        'q3'    => ['name' => 'Quinella: best 3 pairs',         'bet' => 'quinella', 'sizes' => [3],  'past' => [60 => [1337, 1928, .96], 70 => [547, 705, .94], 80 => [114, 147, .72], 'all' => [4685, 10483, .95]]],
+        'q6'    => ['name' => 'Quinella: best 6 pairs',         'bet' => 'quinella', 'sizes' => [6],  'past' => [60 => [4951, 6586, .96], 70 => [3462, 4308, .94], 80 => [1719, 1975, .91], 'all' => [6696, 10483, .94]]],
+        'qgrow' => ['name' => 'Quinella: grows with the race',  'bet' => 'quinella', 'sizes' => ExoticChances::PAIRS, 'past' => [60 => [4624, 6586, .98], 70 => [3363, 4308, .94], 80 => [1698, 1975, .90], 'all' => [6597, 10483, .94]]],
+        't6'    => ['name' => 'Trifecta: up to 6 bets',         'bet' => 'trifecta', 'sizes' => [6],  'past' => [60 => [29, 42, 1.01], 70 => [4, 6, 1.78], 80 => [1, 1, 1.47], 'all' => [1887, 10483, .88]]],
+        't12'   => ['name' => 'Trifecta: up to 12 bets',        'bet' => 'trifecta', 'sizes' => [12], 'past' => [60 => [279, 415, .90], 70 => [86, 117, .76], 80 => [21, 26, .88], 'all' => [2969, 10483, .89]]],
+        't24'   => ['name' => 'Trifecta: up to 24 bets',        'bet' => 'trifecta', 'sizes' => [24], 'past' => [60 => [1441, 1970, .96], 70 => [767, 954, .94], 80 => [301, 338, .98], 'all' => [4328, 10483, .87]]],
+        't60'   => ['name' => 'Trifecta: up to 60 bets',        'bet' => 'trifecta', 'sizes' => [60], 'past' => [60 => [4361, 5748, .85], 70 => [3114, 3831, .84], 80 => [1602, 1814, .80], 'all' => [6300, 10483, .86]]],
+        'tgrow' => ['name' => 'Trifecta: grows with the race',  'bet' => 'trifecta', 'sizes' => ExoticChances::TRIFECTA_BETS, 'past' => [60 => [4095, 5748, .88], 70 => [3035, 3831, .85], 80 => [1592, 1814, .80], 'all' => [6221, 10483, .87]]],
     ];
 
     /** The top 3 in the same past races, where it had a banker and in all: hits, races. */
@@ -139,13 +145,15 @@ final class TicketStats
     }
 
     /**
-     * The tickets that these choices (as for build()) break down: the chosen quinella and trifecta, or 'all' of either, and the top 3.
+     * The tickets that these choices (as for build()) break down: the chosen quinella and trifecta, or 'all' sizes of either, and the top 3.
      *
      * @return list<string>
      */
     public static function shown(array $f): array
     {
-        return [...array_keys(array_filter(self::TICKETS, static fn ($t, $key) => in_array($f[$t['bet']], ['all', $key], true), ARRAY_FILTER_USE_BOTH)), 'top3'];
+        $chosen = static fn ($t, $key) => $f[$t['bet']] === $key || ($f[$t['bet']] === 'all' && count($t['sizes']) === 1); // one that grows is one of the sizes
+
+        return [...array_keys(array_filter(self::TICKETS, $chosen, ARRAY_FILTER_USE_BOTH)), 'top3'];
     }
 
     /** Is a saved race under the Results tab, and counted on the analysis page, with these choices (as for build()): any race, or one with a strong chosen ticket or a banker? */
@@ -165,14 +173,37 @@ final class TicketStats
     }
 
     /**
-     * Is a ticket strong: does its own chance, rounded down as the pages show it, reach the bar (ExoticChances::BARS)? The
-     * best pair goes by its three pairs together, the quinella ticket the Tickets page marks (public/js/tickets.js).
+     * Is a ticket strong: does its own chance reach the bar (ExoticChances::BARS)? The best pair goes by its three pairs together.
      *
      * @param array $saved the row's tickets, decoded
      */
     public static function strong(array $saved, string $key, int $bar): bool
     {
-        return floor(100 * self::ticket($saved, $key === 'q1' ? 'q3' : $key)['chance'] + 1e-9) >= $bar;
+        return self::reaches(self::ticket($saved, $key === 'q1' ? 'q3' : $key, $bar)['chance'], $bar);
+    }
+
+    /** Does a chance reach a bar in percent? It is rounded down first, as the pages show it (public/js/tickets.js does the same). */
+    public static function reaches(float $chance, int $bar): bool
+    {
+        return floor(100 * $chance + 1e-9) >= $bar;
+    }
+
+    /**
+     * A saved race with every ticket of TICKETS. Those saved before 29 December 2026 have three pairs and no trifecta of up to 60
+     * bets: the bigger ones are worked out from the same saved odds. What was saved stays as it is.
+     */
+    public static function complete(array $row): array
+    {
+        if (str_contains($row['tickets'], '"' . max(ExoticChances::TRIFECTA_BETS) . '":')) {
+            return $row;
+        }
+        $saved = json_decode($row['tickets'], true);
+        $all   = ExoticChances::tickets(self::fromOdds($row));
+
+        $saved['quinella'] = [...$saved['quinella'], ...array_slice($all['quinella']['pairs'], count($saved['quinella']))];
+        $saved['trifecta'] += $all['trifecta']['tickets'];
+
+        return ['tickets' => json_encode($saved)] + $row;
     }
 
     /**
@@ -196,7 +227,7 @@ final class TicketStats
         $score = [];
 
         foreach (self::TICKETS as $key => ['bet' => $bet]) {
-            $ticket = self::ticket($saved, $key);
+            $ticket = self::ticket($saved, $key, $bar);
             $hits   = array_filter($won[$bet], static fn ($order) => self::holds($ticket['runners'], $bet, $order));
             $back   = array_map(static fn ($order) => $paid[$bet][self::combination($bet, $order)] ?? null, $hits);
 
@@ -227,30 +258,42 @@ final class TicketStats
     /** A saved race's runners and chances, worked out again from its saved odds (ExoticChances::chances()). */
     public static function race(array $row, bool $first3 = true): array
     {
+        return ExoticChances::chances(self::fromOdds($row), $first3);
+    }
+
+    /** A saved race as ExoticChances takes one, from its saved odds. */
+    private static function fromOdds(array $row): array
+    {
         $odds = json_decode($row['odds'], true);
 
-        return ExoticChances::chances(['discipline' => $row['discipline'], 'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'odds' => $o], array_keys($odds), $odds)], $first3);
+        return ['discipline' => $row['discipline'], 'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'odds' => $o], array_keys($odds), $odds)];
     }
 
     /**
-     * One of a race's saved tickets. runners = the quinella's pairs, or the trifecta's runners for first, second and third.
+     * One of a race's saved tickets: the smallest of its sizes that reaches the bar, or else the biggest. runners = the
+     * quinella's pairs, or the trifecta's runners for first, second and third.
      *
      * @param array $saved the row's tickets, decoded
      *
      * @return array{chance: float, bets: int, runners: list<list<int|string>>}
      */
-    public static function ticket(array $saved, string $key): array
+    public static function ticket(array $saved, string $key, int $bar): array
     {
-        ['bet' => $bet, 'size' => $size] = self::TICKETS[$key];
+        ['bet' => $bet, 'sizes' => $sizes] = self::TICKETS[$key];
 
-        if ($bet === 'trifecta') {
-            ['chance' => $chance, 'bets' => $bets, 'places' => $places] = $saved[$bet][$size];
-
-            return ['chance' => $chance, 'bets' => $bets, 'runners' => $places];
+        foreach ($sizes as $size) {
+            if ($bet === 'trifecta') {
+                $ticket = ['chance' => $saved[$bet][$size]['chance'], 'bets' => $saved[$bet][$size]['bets'], 'runners' => $saved[$bet][$size]['places']];
+            } else {
+                $pairs  = array_slice($saved[$bet], 0, $size);
+                $ticket = ['chance' => array_sum(array_column($pairs, 'chance')), 'bets' => count($pairs), 'runners' => array_column($pairs, 'runners')];
+            }
+            if (self::reaches($ticket['chance'], $bar)) {
+                break;
+            }
         }
-        $pairs = array_slice($saved[$bet], 0, $size);
 
-        return ['chance' => array_sum(array_column($pairs, 'chance')), 'bets' => count($pairs), 'runners' => array_column($pairs, 'runners')];
+        return $ticket;
     }
 
     /**
@@ -262,12 +305,12 @@ final class TicketStats
      *     placed = the runners that finished where the line needed them; hit = the line has all it needed, null = no result
      *     yet, or not counted
      */
-    public static function lines(array $row, string $key): array
+    public static function lines(array $row, string $key, int $bar): array
     {
         $saved   = json_decode($row['tickets'], true);
         $result  = self::result($row);
         $won     = $result === null ? null : self::winners($result['places']);
-        $runners = self::ticket($saved, $key)['runners'];
+        $runners = self::ticket($saved, $key, $bar)['runners'];
         $line    = static fn (string $label, array $runners, array $needed, callable $hit, ?float $chance = null): array => [
             'label' => $label, 'runners' => $runners, 'chance' => $chance,
             'placed' => $placed = array_values(array_intersect($runners, $needed)),

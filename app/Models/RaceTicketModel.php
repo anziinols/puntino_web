@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Libraries\TicketStats;
 use App\Shared\Traits\HasUlid;
 use CodeIgniter\Model;
 
@@ -56,7 +57,8 @@ class RaceTicketModel extends Model
     }
 
     /**
-     * Saved tickets for the Results tab and the analysis page, whatever their status, newest race first.
+     * Saved tickets for the Results tab and the analysis page, whatever their status, newest race first, each with every size
+     * of ticket there is now (TicketStats::complete()).
      *
      * @param array{discipline?: string, from?: string, to?: string} $f discipline = one letter for each type wanted ("TG"), '' = all
      */
@@ -73,6 +75,6 @@ class RaceTicketModel extends Model
             $q->whereIn('discipline', str_split($f['discipline']));
         }
 
-        return $q->orderBy('race_start', 'DESC')->orderBy('id', 'DESC')->findAll();
+        return array_map(TicketStats::complete(...), $q->orderBy('race_start', 'DESC')->orderBy('id', 'DESC')->findAll());
     }
 }

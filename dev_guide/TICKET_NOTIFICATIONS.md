@@ -11,7 +11,7 @@ minimised or closed.
 ## How it works
 
 1. **Dashboard → Notifications on this device → Turn on.** The browser gives an address for this device; it is saved in
-   `push_subscriptions` with the choices of the page (strong from 60, 70 or 80%, trifecta size, race types). Every device has
+   `push_subscriptions` with the choices of the page (strong from 60, 70 or 80%, the biggest trifecta, race types; with up to 60 bets the tickets grow with the race). Every device has
    its own choices, and changing them on the page changes its notifications.
 2. **A race is read on the odds of its last two minutes** (when the page says *Ready*): by an open Tickets page, or by the
    background check `php spark tickets:watch`, which needs no page.

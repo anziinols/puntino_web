@@ -84,7 +84,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame([5, null], [$d['field'], $d['reason']]);
         $this->assertSame([1, 3, 4, 5, 6], array_column($d['tickets']['runners'], 'number')); // scratched #2 is in no ticket
         $this->assertSame([1, 3], $d['tickets']['quinella']['pairs'][0]['runners']);
-        $this->assertSame([6, 12, 24], array_keys($d['tickets']['trifecta']['tickets']));
+        $this->assertSame([[6, 12, 24, 60], 5], [array_keys($d['tickets']['trifecta']['tickets']), count($d['tickets']['quinella']['pairs'])]);
         $this->assertSame([1], array_column($d['tickets']['bankers'], 'number'));
         $this->assertEqualsWithDelta([.8185, .7231, .6285, .5230, .3069], array_column($d['tickets']['runners'], 'first3'), .0001);
         $this->assertSame([[5, 'normal'], [6, 'normal']], array_map(static fn ($x) => [$x['number'], $x['mark']], $d['tickets']['roughies']));
@@ -109,7 +109,7 @@ final class TicketsTest extends CIUnitTestCase
 
     public function testATicketIsSavedAsStrongAtTheBarChosenOnThePage(): void
     {
-        $odds  = [1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]; // the three pairs 79%, the trifectas 51%, 71% and 89%
+        $odds  = [1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]; // three pairs 79%, five 93%; the trifectas 51%, 71% and 89%
         $saved = function (array $choices) use ($odds): array {
             $this->makeTable();
             $this->race($odds, choices: $choices);
@@ -120,8 +120,8 @@ final class TicketsTest extends CIUnitTestCase
             return [(int) $row['quinella_strong'], (int) $row['trifecta_strong']];
         };
 
-        $this->assertSame([[1, 0], [0, 1], [0, 0]], [$saved(['bar' => '70', 'bets' => '6']), $saved(['bar' => '80', 'bets' => '24']), $saved(['bar' => '80', 'bets' => '12'])]);
-        $this->assertSame([[1, 1], [1, 1], [1, 1]], [$saved([]), $saved(['bar' => '10', 'bets' => ['x']]), $saved(['bar' => 'all', 'bets' => 'all'])]); // no such choice, or all: 70% and 24 bets
+        $this->assertSame([[1, 0], [0, 1], [0, 0]], [$saved(['bar' => '70', 'trifecta' => 't6']), $saved(['bar' => '80', 'quinella' => 'q3', 'trifecta' => 't24']), $saved(['bar' => '80', 'quinella' => 'q3', 'trifecta' => 't12'])]);
+        $this->assertSame([[1, 1], [1, 1], [1, 1], [1, 1]], [$saved([]), $saved(['bar' => '80']), $saved(['bar' => '10', 'quinella' => 't6', 'trifecta' => ['x']]), $saved(['bar' => 'all', 'trifecta' => 'all'])]); // no such choice, or all: 70% and tickets that grow
     }
 
     public function testARaceWithoutEveryPriceHasNoTicket(): void
@@ -154,11 +154,13 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('Welcome back, Test', $html);
         preg_match_all('~data-view="(\w+)"~', $html, $tabs);
         $this->assertSame(['strong', 'bankers', 'all', 'results'], $tabs[1]);
-        $this->assertMatchesRegularExpression('~<select id="tkBets">\s*<option value="all">All sizes</option>\s*<option value="6" >up to 6</option>\s*<option value="12" >up to 12</option>\s*<option value="24" selected>~', $html);
+        preg_match_all('~<option value="(\w+)" data-sizes="([\d,]+)"( selected)?>~', $html, $tickets, PREG_SET_ORDER);
+        $this->assertSame(['qgrow 3,6 selected', 'q3 3', 'q6 6', 'tgrow 6,12,24,60 selected', 'all 6,12,24,60', 't6 6', 't12 12', 't24 24', 't60 60'], array_map(static fn ($o) => "{$o[1]} {$o[2]}" . ($o[3] ?? ''), $tickets));
         $this->assertMatchesRegularExpression('~<select id="tkBar">\s*<option value="all">All races</option>\s*<option value="60" >60%</option>\s*<option value="70" selected>70%</option>\s*<option value="80" >80%</option>~', $html);
         $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
         $this->assertStringContainsString('Too rare <small class="muted-cell">4 of 6</small>', $html);
         $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
+        $this->assertStringContainsString('79% <small class="muted-cell">3,035 of 3,831</small>', $html); // the trifecta that grows
         $this->assertStringContainsString('26% <small class="muted-cell">583 of 2,281</small>', $html);
         $this->assertStringContainsString('15% <small class="muted-cell">480 of 3,145</small> with a good fit (the odds said 13%)', $html);
         $this->assertStringContainsString('63% <small class="muted-cell">6,610 of 10,483</small>', $html);
@@ -229,6 +231,9 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertMatchesRegularExpression('~<th scope="row">Normal signs</th>\s*<td>.*?1 of 2, said \d+%.*?Too few yet.*?37%, said 37%~s', $analysis);
         $this->assertStringNotContainsString('<article', $analysis); // the races are under the Results tab only
         $this->assertStringContainsString('10,483 past races, 1 of yours', $analysis);
+        preg_match_all('~role="tab" id="pt-tab-(\w+)"~', $analysis, $tabs);
+        $this->assertSame(['qgrow', 'tgrow', 'top3'], $tabs[1]);
+        $analysis = $this->page('analysis', ['quinella' => 'q3', 'trifecta' => 't24']);
         $this->assertMatchesRegularExpression('~<th scope="row">5 or 6 runners<br><span class="pt-and">\+</span> Two bankers<small>about 12 a day</small></th>\s*<td>.*?88%</span>.*?179 of 204, said 84%.*?</td>\s*<td><span class="pt-few">1 of 1</span>~s', $analysis); // this race was one
         $this->assertMatchesRegularExpression('~<th scope="row">1st</th>\s*<td class="pt-heat-6"><b>37%</b><small>0 of 1</small></td>\s*<td class="pt-heat-3"><b>21%</b><small>1 of 1</small>~', $analysis); // our 1st choice ran second
 
@@ -239,17 +244,20 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('<article class="tk-race is-settled is-', $html);
         $this->assertStringContainsString('</b> for all 3 <span class="badge badge-user">Normal fit</span>', $html);
         $this->assertMatchesRegularExpression('~Roughies</h3>.*?<b class="tk-num">5</b><span class="tk-pct" title="\d+% by the odds alone">\d+%</span><span class="tk-mark is-miss">.*?Unplaced</span>.*?<b class="tk-num is-placed">6</b><span class="tk-pct"[^>]*>\d+%</span><span class="tk-mark is-hit">.*?<span class="tk-place">3rd</span>\s*<span class="badge badge-user">Normal signs</span>~s', $html);
-        $this->assertStringContainsString('with 3 bets, paid $2.50', $html);
+        $this->assertStringContainsString('with 3 bets, paid $2.50', $html); // three pairs were enough for 70%
+        $this->assertStringContainsString('with 12 bets, paid $80.00', $html);
+        $this->assertStringContainsString('with 24 bets, paid $80.00', $this->saved(['bar' => '80']));
+        $this->assertStringContainsString('with 5 bets, paid $2.50', $this->saved(['bar' => '80']));
         $this->assertStringContainsString('<span class="tk-name">Sandown R5 Cup</span>', $html);
 
         // A bet that was not strong is shown and marked, but the strong view does not count it
         $this->assertStringNotContainsString('Not strong, so not counted', $html);
         $this->assertStringContainsString('1 of 2 hit', $this->saved(['trifecta' => 't6'])); // the trifecta of up to 6 bets had 51%
         $this->assertSame(1, substr_count($this->saved(['trifecta' => 't6']), 'Not strong, so not counted'));
-        $this->assertSame(2, substr_count($this->saved(['trifecta' => 't6', 'bar' => '80']), 'Not strong, so not counted'));
+        $this->assertSame(2, substr_count($this->saved(['quinella' => 'q3', 'trifecta' => 't6', 'bar' => '80']), 'Not strong, so not counted'));
         $this->assertStringNotContainsString('Not strong, so not counted', $this->saved(['trifecta' => 't6', 'races' => 'all']));
         $this->assertStringContainsString('<option value="80" selected>80%</option>', $strong = $this->page('analysis', ['bar' => '80']));
-        $this->assertMatchesRegularExpression('~whose own chance was <strong>80% or more</strong>.*?<a class="link" href="[^"]*bar=all&discipline=&quinella=q3&trifecta=t24~s', $strong);
+        $this->assertMatchesRegularExpression('~whose own chance was <strong>80% or more</strong>.*?<a class="link" href="[^"]*bar=all&discipline=&quinella=qgrow&trifecta=tgrow~s', $strong);
 
         // The analysis counts all races, unless a bar is chosen
         foreach ([[], ['bar' => 'all'], ['bar' => '55'], ['races' => 'all', 'bar' => '80']] as $choice) {
@@ -261,15 +269,15 @@ final class TicketsTest extends CIUnitTestCase
         // All sizes side by side
         $html = $this->page('analysis', ['quinella' => 'all', 'trifecta' => 'all']);
         preg_match_all('~role="tab" id="pt-tab-(\w+)"~', $html, $tabs);
-        $this->assertSame(['q1', 'q3', 't6', 't12', 't24', 'top3'], $tabs[1]);
+        $this->assertSame(['q1', 'q3', 'q6', 't6', 't12', 't24', 't60', 'top3'], $tabs[1]);
         $this->assertStringContainsString('Trifecta: up to 12 bets hit rate', $html);
-        $this->assertStringContainsString('<th>Quinella: best pair</th><th>Quinella: best 3 pairs</th><th>Trifecta: up to 6 bets</th>', $html);
+        $this->assertStringContainsString('<th>Quinella: best pair</th><th>Quinella: best 3 pairs</th><th>Quinella: best 6 pairs</th><th>Trifecta: up to 6 bets</th>', $html);
 
-        // Under the Results tab too, each strong or not by its own chance: 51, 71 and 89%, the pairs 79%
+        // Under the Results tab too, each strong or not by its own chance: 51, 71, 89 and 89%, the pairs 79%
         $heads = static fn (string $html) => preg_match_all('~<h3 class="an-label">((?:Quin|Trif)[^<]*?)\s*(<span class="badge badge-pending">Strong</span>)?\s*<span class="badge badge-(?:success|error)">~', $html, $m) ? array_map(static fn ($name, $strong) => [$name, $strong !== ''], $m[1], $m[2]) : [];
-        $this->assertSame([['Quinella', true], ['Trifecta: up to 6 bets', false], ['Trifecta: up to 12 bets', true], ['Trifecta: up to 24 bets', true]], $heads($html = $this->saved(['trifecta' => 'all'])));
+        $this->assertSame([['Quinella', true], ['Trifecta: up to 6 bets', false], ['Trifecta: up to 12 bets', true], ['Trifecta: up to 24 bets', true], ['Trifecta: up to 60 bets', true]], $heads($html = $this->saved(['trifecta' => 'all'])));
         $this->assertSame(1, substr_count($html, 'Not strong, so not counted'));
-        $this->assertSame([['Quinella', false], ['Trifecta: up to 6 bets', false], ['Trifecta: up to 12 bets', false], ['Trifecta: up to 24 bets', true]], $heads($this->saved(['trifecta' => 'all', 'bar' => '80'])));
+        $this->assertSame([['Quinella', false], ['Trifecta: up to 6 bets', false], ['Trifecta: up to 12 bets', false], ['Trifecta: up to 24 bets', true], ['Trifecta: up to 60 bets', true]], $heads($this->saved(['quinella' => 'q3', 'trifecta' => 'all', 'bar' => '80'])));
 
         // Without a bar every race is there and counted, and none is called strong
         $this->assertSame([['Quinella', false], ['Trifecta', false]], $heads($html = $this->saved(['bar' => 'all', 'races' => 'strong'])));

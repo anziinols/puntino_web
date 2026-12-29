@@ -38,8 +38,9 @@ final class ExoticChancesTest extends CIUnitTestCase
         $t = ExoticChances::forRace(self::race([3 => .15, 1 => .40, 6 => .04, 2 => .25, 5 => .06, 4 => .10]));
 
         $this->assertSame([1, 2, 3, 4, 5, 6], array_column($t['runners'], 'number')); // likeliest first
-        $this->assertSame([[1, 2], [1, 3], [1, 4]], array_column($t['quinella']['pairs'], 'runners'));
-        $this->assertEqualsWithDelta([.283, .168, .115], array_column($t['quinella']['pairs'], 'chance'), .0005);
+        $best = array_slice($t['quinella']['pairs'], 0, 3);
+        $this->assertSame([[1, 2], [1, 3], [1, 4]], array_column($best, 'runners'));
+        $this->assertEqualsWithDelta([.283, .168, .115], array_column($best, 'chance'), .0005);
     }
 
     /** Worked out apart from this code too (dev_guide/pre-jump-indicators-review.md). */
@@ -94,6 +95,27 @@ final class ExoticChancesTest extends CIUnitTestCase
         }
         $this->assertGreaterThan($t[6]['chance'], $t[12]['chance']);
         $this->assertGreaterThan($t[12]['chance'], $t[24]['chance']);
+        $this->assertGreaterThan($t[24]['chance'], $t[60]['chance']);
+    }
+
+    /** A ticket with every order of its race would hit by itself. */
+    public function testNoTicketHoldsMoreThanHalfOfWhatCanHappen(): void
+    {
+        $odds = [1 => .30, 2 => .22, 3 => .18, 4 => .16, 5 => .14];
+        $five = ExoticChances::forRace(self::race($odds));
+        $six  = ExoticChances::forRace(self::race([6 => .10] + $odds));
+
+        $this->assertSame([5, 6], [count($five['quinella']['pairs']), count($six['quinella']['pairs'])]); // of 10 and 15 pairs
+        $this->assertLessThanOrEqual(30, $five['trifecta']['tickets'][60]['bets']); // of 60 orders
+        $this->assertGreaterThan(24, $five['trifecta']['tickets'][60]['bets']);
+        $this->assertSame(60, $six['trifecta']['tickets'][60]['bets']); // of 120
+    }
+
+    public function testTheTicketsAloneAreThoseOfTheRace(): void
+    {
+        $race = self::race([1 => .30, 2 => .20, 3 => .15, 4 => .12, 5 => .09, 6 => .07, 7 => .04, 8 => .03], 'T');
+
+        $this->assertEquals(array_intersect_key(ExoticChances::forRace($race), ['top3' => 0, 'quinella' => 0, 'trifecta' => 0]), ExoticChances::tickets($race));
     }
 
     public function testAScratchedRunnerIsLeftOutAndTheOthersAreRepriced(): void

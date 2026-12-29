@@ -24,8 +24,10 @@
     const list      = document.getElementById('tkRaces');
     const status    = document.getElementById('tkStatus');
     const errorBox  = document.getElementById('tkErrors');
-    const betsInput = document.getElementById('tkBets');
-    const barInput  = document.getElementById('tkBar');
+    const quinellaInput = document.getElementById('tkQuinella');
+    const trifectaInput = document.getElementById('tkTrifecta');
+    const barInput      = document.getElementById('tkBar');
+    const choices       = { quinella: quinellaInput, trifecta: trifectaInput, bar: barInput }; // by their names on the server
     const viewTabs  = document.getElementById('tkViews');
     const strongTab = viewTabs.querySelector('[data-view="strong"]');
     const typeBoxes = [...document.querySelectorAll('#tkTypes input')];
@@ -46,25 +48,26 @@
     try {
         const saved = JSON.parse(localStorage.getItem('puntino_tickets') || 'null');
         if (Array.isArray(saved?.types)) typeBoxes.forEach(b => { b.checked = saved.types.includes(b.value); });
-        [[betsInput, saved?.bets], [barInput, saved?.bar]].forEach(([input, value]) => {
-            if ([...input.options].some(o => o.value === value)) input.value = value;
+        Object.entries(choices).forEach(([name, input]) => {
+            if ([...input.options].some(o => o.value === saved?.[name])) input.value = saved[name];
         });
     } catch {}
     linkAnalysis();
 
+    // What is chosen now, by name
+    function chosen() {
+        return Object.fromEntries(Object.entries(choices).map(([name, input]) => [name, input.value]));
+    }
+
     function saveChoices() {
-        try { localStorage.setItem('puntino_tickets', JSON.stringify({ types: typeBoxes.filter(b => b.checked).map(b => b.value), bets: betsInput.value, bar: barInput.value })); } catch {}
+        try { localStorage.setItem('puntino_tickets', JSON.stringify({ types: typeBoxes.filter(b => b.checked).map(b => b.value), ...chosen() })); } catch {}
         linkAnalysis();
     }
 
-    // The chosen trifecta as the server names it (TicketStats::TICKETS), or all sizes
-    function trifectaKey() {
-        return betsInput.value === 'all' ? 'all' : `t${betsInput.value}`;
-    }
-
-    // The analysis page opens with the trifecta chosen here, and with all races: the bar is chosen there
+    // The analysis page opens with the tickets chosen here, and with all races: the bar is chosen there
     function linkAnalysis() {
-        root.querySelectorAll('[data-analysis]').forEach(a => { a.href = `${a.dataset.analysis}?${new URLSearchParams({ trifecta: trifectaKey() })}`; });
+        const { quinella, trifecta } = chosen();
+        root.querySelectorAll('[data-analysis]').forEach(a => { a.href = `${a.dataset.analysis}?${new URLSearchParams({ quinella, trifecta })}`; });
     }
 
     // --- Helpers ---
@@ -151,7 +154,7 @@
     async function read(r) {
         const at = Date.now();
         try {
-            const d = await getJson(RACE_URL, { id: r.id, date: r.date, bar: barInput.value, bets: betsInput.value });
+            const d = await getJson(RACE_URL, { ...chosen(), id: r.id, date: r.date });
             if (CLOSED.test(d.status)) {
                 closed.add(r.id);
                 races.delete(r.id);
@@ -184,13 +187,22 @@
     }
 
     // --- Render ---
-    // A ticket is strong when its own chance reaches the bar, as in TicketStats::strong(): the three pairs together, and the trifecta
-    // of the chosen size, or any of them. Without a bar (all races) none is called strong, and every race with late odds is ready
+    // A ticket is strong when its own chance reaches the bar, as in TicketStats::strong(). Without a bar (all races) none is
+    // called strong, and every race with late odds is ready
     const noBar     = () => barInput.value === 'all';
-    const allPairs  = q => q.pairs.reduce((sum, p) => sum + p.chance, 0);
-    const sizes     = t => Object.entries(t.tickets).filter(([most]) => ['all', most].includes(betsInput.value)); // [most bets, ticket], smallest first
     const reaches   = chance => !noBar() && percent(chance) >= Number(barInput.value);
-    const isStrong  = r => !!r.tickets && (reaches(allPairs(r.tickets.quinella)) || sizes(r.tickets.trifecta).some(([, ticket]) => reaches(ticket.chance)));
+    // A ticket with several sizes grows with the race, as in TicketStats::ticket(): the smallest that reaches the bar, or else the
+    // biggest. Without a bar it grows up to the one the page starts with
+    const growTo    = () => Number((noBar() ? barInput.querySelector('[selected]') : barInput).value);
+    const grown     = tickets => tickets.find(t => percent(t.chance) >= growTo()) || tickets.at(-1);
+    const sizes     = input => input.selectedOptions[0].dataset.sizes.split(',').map(Number); // smallest first
+    const pairs     = (q, size) => ({ pairs: q.pairs.slice(0, size), chance: q.pairs.slice(0, size).reduce((sum, p) => sum + p.chance, 0) });
+    const theQuinella  = t => grown(sizes(quinellaInput).map(size => pairs(t.quinella, size)));
+    const theTrifectas = t => { // one, or every size side by side
+        const tickets = sizes(trifectaInput).map(most => ({ most, ...t.trifecta.tickets[most] }));
+        return trifectaInput.value === 'all' ? tickets : [grown(tickets)];
+    };
+    const isStrong  = r => !!r.tickets && [theQuinella(r.tickets), ...theTrifectas(r.tickets)].some(t => reaches(t.chance));
     const hasBanker = r => !!r.tickets && r.tickets.bankers.length > 0;
     const isReady   = r => r.late && !!r.tickets && (noBar() || isStrong(r) || hasBanker(r));
     const VIEWS     = { strong: isStrong, bankers: hasBanker, all: () => true }; // the tabs of coming races, and the races each shows
@@ -220,19 +232,18 @@
             <p class="tk-sum"><b>${pct(top3)}</b> for all 3 ${marked(fit.mark, 'fit')}${bankers.length && runners.length < 8 ? '<br>A place bet pays only the first two' : ''}</p>`);
     }
 
-    function quinella(q) {
-        const all    = allPairs(q);
-        const strong = reaches(all);
+    function quinella({ pairs, chance }) {
+        const strong = reaches(chance);
         return bet('Quinella', strong ? 'Strong' : '', `
-            <ul class="tk-lines${gold(strong)}">${q.pairs.map(p => `<li>${nums(p.runners)}<span class="tk-pct">${pct(p.chance)}</span></li>`).join('')}</ul>
-            ${q.pairs.length > 1 ? `<p class="tk-sum"><b>${pct(all)}</b> with all ${q.pairs.length} bets</p>` : ''}`);
+            <ul class="tk-lines${gold(strong)}${pairs.length > 3 ? ' is-pairs' : ''}">${pairs.map(p => `<li>${nums(p.runners)}<span class="tk-pct">${pct(p.chance)}</span></li>`).join('')}</ul>
+            <p class="tk-sum"><b>${pct(chance)}</b> with all ${pairs.length} bets</p>`);
     }
 
-    function trifecta([most, { places, bets, chance }]) {
+    function trifecta({ most, places, bets, chance }) {
         const strong = reaches(chance);
         const boxed  = places[0].length === places[2].length; // the same runners in every place
         const lines  = boxed ? [['Box', places[0]]] : [['1st', places[0]], ['2nd', places[1]], ['3rd', places[2]]];
-        return bet(betsInput.value === 'all' ? `Trifecta: up to ${most} bets` : 'Trifecta', strong ? 'Strong' : '', `
+        return bet(trifectaInput.value === 'all' ? `Trifecta: up to ${most} bets` : 'Trifecta', strong ? 'Strong' : '', `
             <ul class="tk-lines${gold(strong)}">${lines.map(([label, numbers]) => `<li><span class="tk-place">${label}</span><span class="tk-set">${nums(numbers)}</span></li>`).join('')}</ul>
             <p class="tk-sum"><b>${pct(chance)}</b> with ${bets} bets</p>`, ' tk-trifecta');
     }
@@ -257,7 +268,7 @@
             : !r.tickets ? `<span class="badge badge-error">${r.failed ? 'Not loaded' : 'No ticket'}</span>`
             : `<span class="badge ${isReady(r) ? 'badge-success' : 'rc-b-closed'}">${isReady(r) ? 'Ready' : r.late ? 'Not strong' : 'Early odds'}</span> <span class="tk-age" data-as-of="${r.asOf}"></span>${
                 r.late && SETTLE_URL ? ` <span class="tk-info">· ${r.saved ? 'saved' : 'not saved'}</span>` : ''}`;
-        const body = r.tickets ? `<div class="tk-bets">${firstThree(r.tickets)}${quinella(r.tickets.quinella)}${sizes(r.tickets.trifecta).map(trifecta).join('')}${roughies(r.tickets.roughies)}</div>${runners(r.tickets.runners)}`
+        const body = r.tickets ? `<div class="tk-bets">${firstThree(r.tickets)}${quinella(theQuinella(r.tickets))}${theTrifectas(r.tickets).map(trifecta).join('')}${roughies(r.tickets.roughies)}</div>${runners(r.tickets.runners)}`
             : `<p class="tk-wait">${!r.seen ? '' : r.failed ? 'The odds could not be loaded. They are asked for again on their own.' : esc(r.reason)}</p>`;
         return `<header class="tk-head">
                 <span class="countdown tk-time" data-start="${r.startMs}"></span>
@@ -328,9 +339,9 @@
         }
         if (!savedHtml) showSaved('<p class="rc-empty">Loading the results…</p>');
         if (!again) savedList.setAttribute('aria-busy', 'true');
-        const choices = Object.fromEntries([...results.querySelectorAll('[name]')].map(input => [input.name, input.value]));
+        const filters = Object.fromEntries([...results.querySelectorAll('[name]')].map(input => [input.name, input.value]));
         try {
-            const d = await getJson(SAVED_URL, { ...choices, bar: barInput.value, trifecta: trifectaKey(), discipline: types.join(''), page: savedPage });
+            const d = await getJson(SAVED_URL, { ...filters, ...chosen(), discipline: types.join(''), page: savedPage });
             if (asked !== savedAsked) return;
             savedPage = d.page;
             showSaved(d.html);
@@ -384,7 +395,7 @@
 
     // --- Events ---
     typeBoxes.forEach(b => b.addEventListener('change', () => { saveChoices(); render(); check(); chooseSaved(); }));
-    [betsInput, barInput].forEach(input => input.addEventListener('change', () => { saveChoices(); races.forEach(paint); chooseBar(); render(); chooseSaved(); })); // both decide what is strong
+    Object.values(choices).forEach(input => input.addEventListener('change', () => { saveChoices(); races.forEach(paint); chooseBar(); render(); chooseSaved(); })); // all of them decide what is strong
     function show(name) {
         view = name;
         viewTabs.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.view === name)));
