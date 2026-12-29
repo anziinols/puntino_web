@@ -11,11 +11,7 @@ use App\Libraries\TicketStats;
  */
 
 $strong = $filters['races'] === 'strong';
-$bets   = []; // heading => the ticket under it; its size is in the heading only when all sizes are side by side
-foreach (array_diff(TicketStats::shown($filters), ['top3']) as $key) {
-    ['bet' => $bet, 'name' => $name] = TicketStats::TICKETS[$key];
-    $bets[$filters[$bet] === 'all' ? $name : ucfirst($bet)] = $key;
-}
+$bets   = TicketStats::headings($filters);
 ?>
 <?php if ($total === 0): ?>
     <div class="an-empty">

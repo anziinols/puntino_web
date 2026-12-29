@@ -168,6 +168,24 @@ final class TicketStats
         return [...array_keys(array_filter(self::TICKETS, $chosen, ARRAY_FILTER_USE_BOTH)), 'top3'];
     }
 
+    /**
+     * The headings of the bets on a race's card, each with its ticket: 'Quinella' and 'Trifecta', or every size of them by its name.
+     *
+     * @param array $f as for build()
+     *
+     * @return array<string, string>
+     */
+    public static function headings(array $f): array
+    {
+        $bets = [];
+        foreach (array_diff(self::shown($f), ['top3']) as $key) {
+            ['bet' => $bet, 'name' => $name] = self::TICKETS[$key];
+            $bets[$f[$bet] === 'all' ? $name : ucfirst($bet)] = $key;
+        }
+
+        return $bets;
+    }
+
     /** Is a saved race under the Results tab, and counted on the analysis page, with these choices (as for build()): any race, or one with a strong chosen ticket or top 3? */
     public static function listed(array $row, array $f): bool
     {

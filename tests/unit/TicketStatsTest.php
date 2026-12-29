@@ -383,6 +383,8 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame(['q1', 'q3', 'q6', 't24', 'top3'], $keys(['quinella' => 'all'])); // each size once: one that grows is one of them
         $this->assertSame(['q1', 'q3', 'q6', 't6', 't12', 't24', 't60', 'top3'], $keys(['quinella' => 'all', 'trifecta' => 'all']));
         $this->assertSame(['qgrow', 'tgrow', 'top3'], $keys(['quinella' => 'qgrow', 'trifecta' => 'tgrow']));
+        $this->assertSame(['Quinella' => 'q3', 'Trifecta' => 't24'], TicketStats::headings(self::CHOICES));
+        $this->assertSame(['Quinella: best pair' => 'q1', 'Quinella: best 3 pairs' => 'q3', 'Quinella: best 6 pairs' => 'q6', 'Trifecta' => 'tgrow'], TicketStats::headings(['quinella' => 'all', 'trifecta' => 'tgrow'] + self::CHOICES));
 
         // All of them are looked at for a strong one too: 75% with 24 bets
         $row = self::row([], ['status' => null, 'result' => null, 'odds' => json_encode(self::OPEN), 'tickets' => self::tickets([.2, .1, .1], [.1, .2, .75], [], biggest: .76)]);
