@@ -193,22 +193,23 @@
         return [...races.values()].filter(r => types.includes(r.type)).sort((a, b) => a.startMs - b.startMs || a.name.localeCompare(b.name));
     }
 
-    function bet(name, mark, body) {
-        return `<section class="tk-bet"><h3 class="an-label">${name}${mark ? ` <span class="badge badge-pending">${mark}</span>` : ''}</h3>${body}</section>`;
+    function bet(name, mark, body, cls = '') {
+        return `<section class="tk-bet${cls}"><h3 class="an-label">${name}${mark ? ` <span class="badge badge-pending">${mark}</span>` : ''}</h3>${body}</section>`;
     }
 
     const gold = on => (on ? ' is-gold' : ''); // the runner numbers inside are gold
 
-    const FITS = { good: ['Good fit', 'badge-success'], normal: ['Normal fit', 'badge-user'], poor: ['Poor fit', 'badge-error'] };
+    // Good, normal or poor: the fit of the first 3, the signs of a roughie
+    const MARKS  = { good: 'badge-success', normal: 'badge-user', poor: 'badge-error' };
+    const marked = (mark, what) => `<span class="badge ${MARKS[mark]}">${mark[0].toUpperCase()}${mark.slice(1)} ${what}</span>`;
 
     // The likeliest three, each with its own chance of finishing in the first three: every banker is among them. They hit
     // when all three of them do (top3). Their fit says how well the race card backs them
     function firstThree({ runners, bankers, top3, fit }) {
-        const [fitName, fitClass] = FITS[fit.mark];
         const isBanker = x => bankers.some(b => b.number === x.number);
         return bet('First 3', bankers.length ? `Banker${bankers.length > 1 ? 's' : ''}` : '', `
             <ul class="tk-lines">${runners.slice(0, 3).map(x => `<li class="${gold(isBanker(x))}">${nums([x.number])}<span class="tk-pct">${pct(x.first3)}</span></li>`).join('')}</ul>
-            <p class="tk-sum"><b>${pct(top3)}</b> for all 3 <span class="badge ${fitClass}">${fitName}</span>${bankers.length && runners.length < 8 ? '<br>A place bet pays only the first two' : ''}</p>`);
+            <p class="tk-sum"><b>${pct(top3)}</b> for all 3 ${marked(fit.mark, 'fit')}${bankers.length && runners.length < 8 ? '<br>A place bet pays only the first two' : ''}</p>`);
     }
 
     function quinella(q) {
@@ -229,6 +230,14 @@
             <p class="tk-sum"><b>${pct(chance)}</b> with ${bets} bets</p>`);
     }
 
+    // The two runners outside the first 3 with the best chance of finishing in the first three, by the odds and the signs on
+    // the race card, and what those signs are
+    function roughies(rows) {
+        const why = x => [['For', x.for], ['Against', x.against]].filter(([, signs]) => signs.length).map(([side, signs]) => `${side}: ${signs.map(esc).join(', ')}.`).join(' ');
+        return bet('Roughies', '', `
+            <ul class="tk-lines">${rows.map(x => `<li>${nums([x.number])}<span class="tk-pct" title="${pct(x.said)} by the odds alone">${pct(x.chance)}</span>${marked(x.mark, 'signs')}<span class="tk-why">${why(x)}</span></li>`).join('')}</ul>`, ' tk-roughies');
+    }
+
     function runners(rows) {
         return `<details class="tk-runners"><summary>Runners and chances</summary>
             <table class="table"><thead><tr><th class="num">#</th><th>Runner</th><th class="num">Odds</th><th class="num">To win</th><th class="num">First 3</th></tr></thead>
@@ -241,7 +250,7 @@
             : !r.tickets ? `<span class="badge badge-error">${r.failed ? 'Not loaded' : 'No ticket'}</span>`
             : `<span class="badge ${isReady(r) ? 'badge-success' : 'rc-b-closed'}">${isReady(r) ? 'Ready' : r.late ? 'Not strong' : 'Early odds'}</span> <span class="tk-age" data-as-of="${r.asOf}"></span>${
                 r.late && SETTLE_URL ? ` <span class="tk-info">· ${r.saved ? 'saved' : 'not saved'}</span>` : ''}`;
-        const body = r.tickets ? `<div class="tk-bets">${firstThree(r.tickets)}${quinella(r.tickets.quinella)}${trifecta(r.tickets.trifecta)}</div>${runners(r.tickets.runners)}`
+        const body = r.tickets ? `<div class="tk-bets">${firstThree(r.tickets)}${quinella(r.tickets.quinella)}${trifecta(r.tickets.trifecta)}${roughies(r.tickets.roughies)}</div>${runners(r.tickets.runners)}`
             : `<p class="tk-wait">${!r.seen ? '' : r.failed ? 'The odds could not be loaded. They are asked for again on their own.' : esc(r.reason)}</p>`;
         return `<header class="tk-head">
                 <span class="countdown tk-time" data-start="${r.startMs}"></span>

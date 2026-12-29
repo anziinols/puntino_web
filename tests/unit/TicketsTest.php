@@ -160,6 +160,8 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
         $this->assertStringContainsString('26% <small class="muted-cell">583 of 2,281</small>', $html);
         $this->assertStringContainsString('15% <small class="muted-cell">480 of 3,145</small> with a good fit (the odds said 13%)', $html);
+        $this->assertStringContainsString('63% <small class="muted-cell">6,610 of 10,483</small>', $html);
+        $this->assertStringContainsString('36% <small class="muted-cell">2,947 of 8,179</small> with good signs (the odds said 33%)', $html);
     }
 
     public function testWithoutItsTableThePagesWorkAndSayThatNothingIsSaved(): void
@@ -222,6 +224,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertMatchesRegularExpression('~1st <b class="tk-num is-placed">3</b></span>\s*<span class="tk-finish">2nd <b class="tk-num is-placed">1</b></span>\s*<span class="tk-finish">3rd <b class="tk-num is-placed">6</b>~', $html);
         $this->assertStringContainsString('<article class="tk-race is-settled is-', $html);
         $this->assertStringContainsString('</b> for all 3 <span class="badge badge-user">Normal fit</span>', $html);
+        $this->assertMatchesRegularExpression('~Roughies</h3>.*?<b class="tk-num">5</b><span class="tk-pct" title="\d+% by the odds alone">\d+%</span><span class="tk-mark is-miss">.*?Unplaced</span>.*?<b class="tk-num is-placed">6</b><span class="tk-pct"[^>]*>\d+%</span><span class="tk-mark is-hit">.*?<span class="tk-place">3rd</span>\s*<span class="badge badge-user">Normal signs</span>~s', $html);
         $this->assertStringContainsString('with 3 bets, paid $2.50', $html);
         $this->assertStringContainsString('<span class="tk-name">Sandown R5 Cup</span>', $html);
 

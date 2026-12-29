@@ -18,6 +18,7 @@ $score   = TicketStats::score($r, $bar); // null = no result yet, or not counted
 $runners = TicketStats::runners($r); // likeliest first: every banker is among the first three
 $bankers = count($saved['bankers']);
 $fit     = $saved['fit']['mark'] ?? null; // null = saved before fits were
+$places  = array_column($runners, 'place', 'number');
 
 // What counts in the totals of the page, and how much of it hit
 $counted = [];
@@ -35,6 +36,7 @@ $count   = static fn (int $n, string $what) => $n . ' ' . $what . ($n === 1 ? ''
 $ordinal = static fn (int $n) => $n . (in_array($n % 100, [11, 12, 13], true) ? 'th' : (['th', 'st', 'nd', 'rd'][$n % 10] ?? 'th'));
 $mark    = static fn (?bool $hit) => $hit === null ? '' : '<span class="tk-mark ' . ($hit ? 'is-hit' : 'is-miss') . '"><span aria-hidden="true">' . ($hit ? '✓' : '✕') . '</span><span class="sr-only">' . ($hit ? 'Hit' : 'Miss') . '</span></span>';
 $badge   = static fn (?bool $hit) => $hit === null ? '' : '<span class="badge ' . ($hit ? 'badge-success' : 'badge-error') . '">' . ($hit ? '✓ Hit' : '✕ Miss') . '</span>';
+$marked  = static fn (string $mark, array $names) => '<span class="badge ' . ['good' => 'badge-success', 'normal' => 'badge-user', 'poor' => 'badge-error'][$mark] . '">' . $names[$mark]['name'] . '</span>';
 $nums    = static fn (array $numbers, array $placed) => implode('', array_map(static fn ($n) => '<b class="tk-num' . (in_array($n, $placed) ? ' is-placed' : '') . '">' . esc($n) . '</b>', $numbers));
 ?>
 <article class="tk-race<?= $score === null ? '' : ' is-settled' ?><?= $outcome === '' ? '' : " is-{$outcome}" ?>">
@@ -66,7 +68,7 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
                             <?php if ($x['hit'] !== null): ?><span class="tk-place"><?= $x['place'] === null ? 'Unplaced' : $ordinal($x['place']) ?></span><?php endif; ?></li>
                     <?php endforeach; ?>
                 </ul>
-                <p class="tk-sum"><b><?= $pct(TicketStats::race($r)['top3']) ?></b> for all 3<?php if ($fit !== null): ?> <span class="badge <?= ['good' => 'badge-success', 'normal' => 'badge-user', 'poor' => 'badge-error'][$fit] ?>"><?= TicketStats::FITS[$fit]['name'] ?></span><?php endif; ?><?php if ($strong && ! $bankers): ?><br>No banker, so not counted<?php endif; ?></p>
+                <p class="tk-sum"><b><?= $pct(TicketStats::race($r)['top3']) ?></b> for all 3<?= $fit === null ? '' : ' ' . $marked($fit, TicketStats::FITS) ?><?php if ($strong && ! $bankers): ?><br>No banker, so not counted<?php endif; ?></p>
             </section>
 
             <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; $isStrong = TicketStats::strong($saved, $key, $bar); ?>
@@ -83,6 +85,19 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
                     <p class="tk-sum"><b><?= $pct($ticket['chance']) ?></b> with <?= $count($ticket['bets'], 'bet') ?><?= ! empty($s['hit']) && $s['back'] !== null ? ', paid&nbsp;$' . number_format($s['back'], 2) : '' ?><?php if ($strong && ! $isStrong): ?><br>Not strong, so not counted<?php endif; ?></p>
                 </section>
             <?php endforeach; ?>
+
+            <?php if (! empty($saved['roughies'])): ?>
+                <section class="tk-bet tk-roughies">
+                    <h3 class="an-label">Roughies</h3>
+                    <ul class="tk-lines">
+                        <?php foreach ($saved['roughies'] as $x): $place = $places[$x['number']] ?? null; $in = $score === null ? null : ($place ?? 99) <= 3; ?>
+                            <li><?= $nums([$x['number']], $in ? [$x['number']] : []) ?><span class="tk-pct" title="<?= $pct($x['said']) ?> by the odds alone"><?= $pct($x['chance']) ?></span><?= $mark($in) ?>
+                                <?php if ($in !== null): ?><span class="tk-place"><?= $place === null ? 'Unplaced' : $ordinal($place) ?></span><?php endif; ?> <?= $marked($x['mark'], TicketStats::SIGNS) ?>
+                                <span class="tk-why"><?= esc(implode(' ', array_filter([$x['for'] ? 'For: ' . implode(', ', $x['for']) . '.' : '', $x['against'] ? 'Against: ' . implode(', ', $x['against']) . '.' : '']))) ?></span></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </section>
+            <?php endif; ?>
         </div>
     </div>
 

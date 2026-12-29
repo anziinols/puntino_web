@@ -37,9 +37,12 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         A ticket is <strong>strong</strong> when its own chance reaches the bar you choose: the three pairs together for the quinella, the ticket of the size you choose for the trifecta.
         A higher bar means fewer races and more hits (table at the end of the page).
         A <strong>banker</strong> is a runner with a chance of at least <?= round(100 * ExoticChances::BANKER) ?>% of finishing in the first three. The <strong>first 3</strong> are a hit when all 3 of them finish in the first three, in any order.
-        Their <strong>fit</strong> says how well the race card backs these three on top of the odds: starts, placings, prize money, breaks, running style and draw. Trust them more with a good fit and less with a poor one. It is on trial and changes no pick.
         Gold runner numbers mark strong bets and bankers. Use them once the race says <strong>Ready</strong>: odds from the last two minutes are as good as the final ones, earlier odds are not.
         They hit more often than the rest, but no profit is proven.</p>
+
+    <p class="an-rule"><strong>On trial</strong>, from the race card on top of the odds: the <strong>fit</strong> says how well starts, placings, prize money, breaks, running style and draw back our first 3. Trust them more with a good fit and less with a poor one.
+        The <strong>roughies</strong> are the two other runners with the best chance of finishing in the first three, by the odds and such signs together (the list of runners goes by the odds alone). At the same odds, trust the one with good signs more and the one with poor signs less.
+        Neither changes a pick or a ticket.</p>
 
     <?php if ($saving): ?>
         <p class="an-rule"><?php if ($watched): ?><strong>Tickets and bankers are saved in the background</strong>, also when this page is closed: every race, strong or not, from the odds of its last two minutes.<?php else: ?><strong>Tickets and bankers are saved while this page is open</strong>, also when it is minimised on a computer: each race of the types ticked below, strong or not, from the odds of its last two minutes. A phone stops a minimised page after a while; the background check, which works with no page open, is not running.<?php endif; ?>
@@ -118,7 +121,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     </div>
 
     <details class="rc-raw">
-        <summary>How often the tickets and the first 3 hit in past races</summary>
+        <summary>How often the tickets, the first 3 and the roughies hit in past races</summary>
         <div class="table-wrap tk-past"><table class="table">
             <thead><tr><th>Hits</th><?php foreach (ExoticChances::BARS as $bar): ?><th class="num">From <?= $bar ?>%</th><?php endforeach; ?><th class="num">All races</th></tr></thead>
             <tbody>
@@ -138,6 +141,8 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
             A place bet pays only the first two when a race has 5 to 7 runners: there 76% of the bankers made that.</p>
         <p class="an-sub"><b>Fit</b> of the first 3 in the same races:
             <?= implode(', ', array_map(static fn ($f) => $past($f['past']) . ' with a ' . strtolower($f['name']) . ' (the odds said ' . round(100 * $f['past'][2]) . '%)', TicketStats::FITS)) ?>.</p>
+        <p class="an-sub"><b>Roughies</b> in the same races: one or both finished in the first three in <?= $past(TicketStats::ROUGHIES_PAST['in']) ?>. The first 3 and the roughies together held the whole first three in <?= $past(TicketStats::ROUGHIES_PAST['held']) ?>, the first 3 alone in <?= $past(TicketStats::TOP3_PAST['all']) ?>.
+            Each roughie counted once: <?= implode(', ', array_map(static fn ($s) => $past($s['past']) . ' with ' . strtolower($s['name']) . ' (the odds said ' . round(100 * $s['past'][2]) . '%)', TicketStats::SIGNS)) ?>.</p>
     </details>
 </section>
 
