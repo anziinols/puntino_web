@@ -87,7 +87,7 @@ class TicketService
             'trifecta_strong' => (int) TicketStats::strong($saved, "t{$bets}", $bar),
             'bankers'         => count($tickets['bankers']),
             'odds'            => json_encode(array_column($tickets['runners'], 'odds', 'number')),
-            'tickets'         => json_encode($saved),
+            'tickets'         => json_encode($saved + ['country' => (string) ($race['country'] ?? '')]), // the country is for TicketPatterns
             'check_at'        => $time($start + self::FIRST_LOOK),
         ]);
     }

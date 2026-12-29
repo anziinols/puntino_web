@@ -38,7 +38,7 @@ final class TicketServiceTest extends CIUnitTestCase
     /** A race as RacingFeeds gives it. $places = runner number => finishing place. */
     private static function race(array $odds, int $start, string $status = 'Open', array $places = [], array $scratched = [], array $dividends = []): array
     {
-        return ['discipline' => 'G', 'meeting' => 'Sandown', 'title' => 'R5 Cup', 'start' => gmdate('c', $start), 'status' => $status, 'dividends' => $dividends,
+        return ['discipline' => 'G', 'country' => 'AUS', 'meeting' => 'Sandown', 'title' => 'R5 Cup', 'start' => gmdate('c', $start), 'status' => $status, 'dividends' => $dividends,
             'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'name' => "Runner {$n}", 'odds' => $o, 'scratched' => in_array($n, $scratched, true), 'position' => $places[$n] ?? null], array_keys($odds), $odds)];
     }
 
@@ -101,6 +101,7 @@ final class TicketServiceTest extends CIUnitTestCase
         $this->assertEqualsWithDelta(array_column($shown['bankers'], 'chance'), array_column($tickets['bankers'], 'chance'), .00001);
         $this->assertSame(['score' => 1, 'mark' => 'normal'], $tickets['fit']); // the race has no facts
         $this->assertSame([[4, 'normal'], [5, 'normal']], array_map(static fn ($x) => [$x['number'], $x['mark']], $tickets['roughies']));
+        $this->assertSame('AUS', $tickets['country']);
     }
 
     public function testTheRoughiesAreSavedWithTheTicketAndTheirSigns(): void
