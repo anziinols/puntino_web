@@ -154,8 +154,7 @@ final class TicketStatsTest extends CIUnitTestCase
             $this->assertSame([$n, $n - 1, 0], [$t['races'], $t['hits'], $t['paidRaces']]);
             $this->assertEqualsWithDelta(array_sum(array_slice($said, 0, $n)), $t['expected'], 1e-9);
 
-            $types = array_map(static fn ($g) => [$g['label'], $g['top3']['hits'] . '/' . $g['top3']['races']], array_filter($stats['groups']['type'], static fn ($g) => isset($g['top3'])));
-            $this->assertSame([...($n === 3 ? [['Thoroughbred', '1/1']] : []), ['Greyhound', '1/1'], ['Harness', '0/1']], array_values($types));
+            $this->assertSame([[$n - 1, $n]], array_map(static fn ($g) => [$g['top3']['hits'], $g['top3']['races']], $stats['groups']['period']));
             $this->assertSame($n, array_sum(array_column($stats['halves']['top3'], 'races')));
         }
     }
@@ -268,14 +267,30 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame([3, 2, 2, 6, 6.0], [$t['races'], $t['hits'], $t['paidRaces'], $t['staked'], $t['back']]); // $6 back on two races of 3 bets each
         $this->assertEqualsWithDelta([1.89, 3 * .63 * .37], [$t['expected'], $t['variance']], 1e-9);
 
-        $short = static fn (string $by) => array_map(static fn ($g) => [$g['label'], ($g['quinella']['hits'] ?? '-') . '/' . ($g['quinella']['races'] ?? '-'), ($g['trifecta']['hits'] ?? '-') . '/' . ($g['trifecta']['races'] ?? '-')], $stats['groups'][$by]);
-        $this->assertSame([['27 Dec 2026', '1/2', '1/2'], ['26 Dec 2026', '1/1', '1/1']], $short('period'));
-        $this->assertSame([['Thoroughbred', '0/1', '0/1'], ['Greyhound', '2/2', '2/2']], $short('type'));
-        $this->assertSame([['7 to 8', '2/2', '2/2'], ['12 or more', '0/1', '0/1']], $short('size'));
-        $this->assertSame([['50 to 60%', '-/-', '2/3'], ['60 to 70%', '2/3', '-/-']], array_slice($short('chance'), -2)); // each bet by its own chance; the top 3s, with less, come before them
+        $this->assertSame([['27 Dec 2026', '1/2', '1/2'], ['26 Dec 2026', '1/1', '1/1']], array_map(static fn ($g) => [$g['label'], $g['q3']['hits'] . '/' . $g['q3']['races'], $g['t24']['hits'] . '/' . $g['t24']['races']], $stats['groups']['period']));
+
+        $by = static fn (string $by) => array_map(static fn ($g) => [$g['label'], ($g['q3']['hits'] ?? '-') . '/' . ($g['q3']['races'] ?? '-'), ($g['t24']['hits'] ?? '-') . '/' . ($g['t24']['races'] ?? '-')], $stats['groups'][$by]);
+        $this->assertSame([['Thoroughbred', '0/1', '0/1'], ['Greyhound', '2/2', '2/2']], $by('type'));
+        $this->assertSame([['7 to 8', '2/2', '2/2'], ['12 or more', '0/1', '0/1']], $by('size'));
+        $this->assertSame([['50 to 60%', '-/-', '2/3'], ['60 to 70%', '2/3', '-/-']], array_slice($by('chance'), -2)); // each bet by its own chance
 
         // The earlier half has the one race more
-        $this->assertSame([[2, 1], [1, 1]], array_map(static fn ($h) => [$h['races'], $h['hits']], $stats['halves']['quinella']));
+        $this->assertSame([[2, 1], [1, 1]], array_map(static fn ($h) => [$h['races'], $h['hits']], $stats['halves']['q3']));
+    }
+
+    public function testAllSizesOfABetCanBeBrokenDownSideBySide(): void
+    {
+        $rows  = [self::row([4 => 1, 7 => 2, 8 => 3]), self::row([], ['status' => null, 'result' => null])];
+        $keys  = static fn (array $f) => array_keys(TicketStats::build($rows, $f + self::CHOICES)['halves']);
+
+        $this->assertSame(['q3', 't24', 'top3'], TicketStats::shown(self::CHOICES));
+        $this->assertSame(['q3', 't24', 'top3'], $keys([]));
+        $this->assertSame(['q1', 'q3', 't24', 'top3'], $keys(['quinella' => 'all']));
+        $this->assertSame(['q1', 'q3', 't6', 't12', 't24', 'top3'], $keys(['quinella' => 'all', 'trifecta' => 'all']));
+
+        // All of them are looked at for a strong one too: 58% with 24 bets
+        $row = self::row([], ['status' => null, 'result' => null, 'tickets' => self::tickets([.2, .1, .1], [.1, .2, .75], [])]);
+        $this->assertSame([false, true], array_map(static fn ($trifecta) => TicketStats::listed($row, ['races' => 'strong', 'bar' => 70, 'trifecta' => $trifecta] + self::CHOICES), ['t12', 'all']));
     }
 
     public function testPeriodsAreDaysThenWeeksThenMonths(): void
@@ -317,7 +332,7 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame([0, 0, 0], [$stats['waiting'], $stats['left'], $stats['tickets']['t24']['races']]);
         $this->assertSame(['period' => [], 'type' => [], 'size' => [], 'chance' => [], 'fit' => []], $stats['groups']);
         $this->assertEquals(['races' => 0, 'in' => 0, 'held' => 0, 'signs' => []], $stats['roughies']);
-        $this->assertSame('few', TicketStats::change(...$stats['halves']['trifecta']));
+        $this->assertSame('few', TicketStats::change(...$stats['halves']['t24']));
     }
 
     public function testAQuinellaIsTheSameBetEitherWayRound(): void

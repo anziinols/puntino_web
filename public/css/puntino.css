@@ -1354,7 +1354,10 @@ button.is-busy::before {
 }
 @media (min-width: 701px) {
     .tk-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .tk-filters .an-field select { min-width: 190px; } /* the dates share the second row */
+    .tk-tiles.is-many { grid-template-columns: repeat(4, minmax(0, 1fr)); } /* all sizes side by side */
+    .tk-filters { gap: 16px 12px; }
+    .tk-filters .an-field select { min-width: 134px; } /* all six in one row */
+    .tk-filters .an-field .rc-input { min-width: 0; width: 142px; }
     .tk-each th, .tk-each td { white-space: normal; }
     .tk-each th, .tk-each td { padding-left: 8px; padding-right: 8px; }
 }
@@ -1378,6 +1381,11 @@ button.is-busy::before {
     .tk-past .table th, .tk-past .table td { padding: 10px 6px; font-size: .84rem; }
     .tk-past .table th { font-size: .68rem; letter-spacing: .06em; }
 }
+
+/* Analysis, all sizes side by side: up to six columns, which scroll sideways when there is no room */
+.tk-split.is-many { min-width: 860px; }
+.tk-split.is-many th:first-child { width: 14%; }
+.tk-only { margin: -4px 0 18px; }
 
 /* Tickets: notifications on this device */
 .tk-alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 18px; padding: 14px 18px; border: 1px solid rgba(233, 185, 73, .3); border-radius: 12px; }

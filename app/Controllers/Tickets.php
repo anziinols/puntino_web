@@ -23,7 +23,8 @@ use Throwable;
  *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page)
  * GET tickets/saved       its Results tab: the saved races one by one, with their results (JSON with the cards as HTML; filters
  *                         in the query string)
- * GET analysis            how the saved tickets did, all together (filters in the query string)
+ * GET analysis            how the saved tickets did, all together (filters in the query string: without a bar all races count, and
+ *                         quinella and trifecta can be 'all')
  * POST tickets/settle     look for the results of saved tickets, a few at a time (JSON)
  */
 class Tickets extends BaseController
@@ -93,14 +94,23 @@ class Tickets extends BaseController
     {
         $model   = new RaceTicketModel();
         $filters = $this->filters();
-        $rows    = $model->ready() ? $model->saved($filters) : [];
+        if ($this->oneOf('bar', ExoticChances::BARS, 0) === 0) {
+            $filters['races'] = 'all'; // no bar: every race counts
+        }
+        foreach (['quinella', 'trifecta'] as $bet) {
+            if ($this->request->getGet($bet) === 'all') {
+                $filters[$bet] = 'all'; // every size side by side
+            }
+        }
+        $rows     = $model->ready() ? $model->saved($filters) : [];
+        $stats    = TicketStats::build($rows, $filters);
 
         return view('tickets_analysis_index', [
-            'filters' => $filters,
-            'saving'  => $model->ready(),
-            'pending' => $model->ready() ? $model->countDue() : 0,
-            'stats'   => TicketStats::build($rows, $filters),
-            'total'   => count($this->listed($rows, $filters)),
+            'filters'  => $filters,
+            'saving'   => $model->ready(),
+            'pending'  => $model->ready() ? $model->countDue() : 0,
+            'stats'    => $stats,
+            'total'    => count($this->listed($rows, $filters)),
         ]);
     }
 

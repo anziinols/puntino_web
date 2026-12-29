@@ -245,8 +245,21 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame(1, substr_count($this->saved(['trifecta' => 't6']), 'Not strong, so not counted'));
         $this->assertSame(2, substr_count($this->saved(['trifecta' => 't6', 'bar' => '80']), 'Not strong, so not counted'));
         $this->assertStringNotContainsString('Not strong, so not counted', $this->saved(['trifecta' => 't6', 'races' => 'all']));
-        $this->assertStringContainsString('<option value="80" selected>80%</option>', $this->page('analysis', ['bar' => '80']));
-        $this->assertStringContainsString('<option value="70" selected>70%</option>', $this->page('analysis', ['bar' => '55']));
+        $this->assertStringContainsString('<option value="80" selected>80%</option>', $strong = $this->page('analysis', ['bar' => '80']));
+        $this->assertMatchesRegularExpression('~whose own chance was <strong>80% or more</strong>.*?<a class="link" href="[^"]*bar=all&discipline=&quinella=q3&trifecta=t24~s', $strong);
+
+        // The analysis counts all races, unless a bar is chosen
+        foreach ([[], ['bar' => 'all'], ['bar' => '55'], ['races' => 'all', 'bar' => '80']] as $choice) {
+            $html = $this->page('analysis', $choice);
+            $this->assertMatchesRegularExpression('~<option value="all">All races</option>\s*<option value="60" >60%</option>\s*<option value="70" >70%</option>\s*<option value="80" >80%</option>~', $html);
+            $this->assertStringNotContainsString('Counted now', $html);
+        }
+
+        // All sizes side by side there, but not under the Results tab
+        $html = $this->page('analysis', ['quinella' => 'all', 'trifecta' => 'all']);
+        $this->assertStringContainsString('Trifecta: up to 12 bets hit rate', $html);
+        $this->assertStringContainsString('<th>Quinella: best pair</th><th>Quinella: best 3 pairs</th><th>Trifecta: up to 6 bets</th>', $html);
+        $this->assertStringContainsString('with 3 bets, paid $2.50', $this->saved(['quinella' => 'all', 'trifecta' => 'all']));
 
         // Other tickets, and choices that do not exist
         $this->assertStringContainsString('with 1 bet, paid $2.50', $this->saved(['quinella' => 'q1', 'trifecta' => 't6']));

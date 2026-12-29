@@ -56,9 +56,9 @@
         linkAnalysis();
     }
 
-    // The analysis page opens with the bar and the trifecta chosen here
+    // The analysis page opens with the trifecta chosen here, and with all races: the bar is chosen there
     function linkAnalysis() {
-        root.querySelectorAll('[data-analysis]').forEach(a => { a.href = `${a.dataset.analysis}?${new URLSearchParams({ bar: barInput.value, trifecta: `t${betsInput.value}` })}`; });
+        root.querySelectorAll('[data-analysis]').forEach(a => { a.href = `${a.dataset.analysis}?${new URLSearchParams({ trifecta: `t${betsInput.value}` })}`; });
     }
 
     // --- Helpers ---

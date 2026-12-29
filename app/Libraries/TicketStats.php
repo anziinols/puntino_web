@@ -72,23 +72,24 @@ final class TicketStats
      * @param array{races: string, bar: int, quinella: string, trifecta: string} $f    races 'strong' = a ticket counts only in races where
      *                                                                                 it was strong at this bar, a top 3 only in
      *                                                                                 those with a banker; quinella and trifecta =
-     *                                                                                 the tickets (TICKETS) broken down
+     *                                                                                 the tickets broken down: shown()
      *
      * @return array{
      *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
-     *     groups: array<string, list<array{label: string, quinella?: array, trifecta?: array, top3?: array}>>,
+     *     groups: array<string, list<array<string, string|array>>>,
      *     roughies: array{races: int, in: int, held: int, signs: array<string, array>}
      * } waiting and left = the races listed() with these choices that have no result yet, or are not counted; tickets = by
-     *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, for 'quinella', 'trifecta'
-     *     and 'top3'; groups = by period (newest first), type, size and chance, and for 'top3' by fit (best first); roughies =
+     *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, by ticket shown();
+     *     groups = by period (newest first), type, size and chance, each with its label and a total by ticket shown(), and for
+     *     'top3' by fit (best first); roughies =
      *     of the races listed() that were saved with them: how many had one in the first three (in), in how many the top 3 and
      *     the roughies held the whole first three (held), and by their signs (SIGNS) a total that counts every roughie
      */
     public static function build(array $rows, array $f): array
     {
-        $f['top3'] = 'top3'; // broken down like the chosen tickets
+        $shown   = self::shown($f);
         $tickets = array_fill_keys([...array_keys(self::TICKETS), 'top3'], self::NOTHING);
-        $scores  = ['quinella' => [], 'trifecta' => [], 'top3' => []];
+        $scores  = array_fill_keys($shown, []);
         $groups  = ['period' => [], 'type' => [], 'size' => [], 'chance' => [], 'fit' => []];
         $waiting = $left = 0;
         $rough   = ['races' => 0, 'in' => 0, 'held' => 0, 'signs' => []];
@@ -107,16 +108,15 @@ final class TicketStats
                 if ($f['races'] !== 'all' && ! $s['strong']) {
                     continue;
                 }
-                $bet = self::TICKETS[$key]['bet'] ?? 'top3';
                 self::add($tickets[$key], $s);
-                if ($key !== $f[$bet]) {
+                if (! in_array($key, $shown, true)) {
                     continue;
                 }
-                $scores[$bet][] = $s;
+                $scores[$key][] = $s;
                 foreach (self::groupsOf($row, $s, $days) as $by => [$order, $label]) {
                     $groups[$by][$order]['label'] = $label;
-                    $groups[$by][$order][$bet] ??= self::NOTHING;
-                    self::add($groups[$by][$order][$bet], $s);
+                    $groups[$by][$order][$key] ??= self::NOTHING;
+                    self::add($groups[$by][$order][$key], $s);
                 }
             }
             $roughies = json_decode($row['tickets'], true)['roughies'] ?? []; // none = saved without them
@@ -138,12 +138,30 @@ final class TicketStats
         ];
     }
 
+    /**
+     * The tickets that these choices (as for build()) break down: the chosen quinella and trifecta, or 'all' of either, and the top 3.
+     *
+     * @return list<string>
+     */
+    public static function shown(array $f): array
+    {
+        return [...array_keys(array_filter(self::TICKETS, static fn ($t, $key) => in_array($f[$t['bet']], ['all', $key], true), ARRAY_FILTER_USE_BOTH)), 'top3'];
+    }
+
     /** Is a saved race under the Results tab, and counted on the analysis page, with these choices (as for build()): any race, or one with a strong chosen ticket or a banker? */
     public static function listed(array $row, array $f): bool
     {
         $saved = json_decode($row['tickets'], true);
+        if ($f['races'] === 'all' || $saved['bankers'] !== []) {
+            return true;
+        }
+        foreach (array_diff(self::shown($f), ['top3']) as $key) {
+            if (self::strong($saved, $key, $f['bar'])) {
+                return true;
+            }
+        }
 
-        return $f['races'] === 'all' || $saved['bankers'] !== [] || self::strong($saved, $f['quinella'], $f['bar']) || self::strong($saved, $f['trifecta'], $f['bar']);
+        return false;
     }
 
     /**
