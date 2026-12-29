@@ -143,9 +143,11 @@ class RacingFeeds
                 'age'       => $r['age'] ?? null,
                 'sex'       => $r['sex'] ?? '',
                 'form'      => $r['last_twenty_starts'] ?? '',
-                // The next two are in the details too, as text; here for FirstThreeFit
+                // The next three are in the details too, as text; they and the position are here for FirstThreeFit and Roughies
                 'speed_map'   => preg_match('/invalid/i', (string) ($r['speedmap']['label'] ?? '')) ? '' : (string) ($r['speedmap']['label'] ?? ''),
                 'prize_money' => is_numeric($r['prize_money'] ?? null) ? (float) $r['prize_money'] : null,
+                'gear'        => (string) ($r['gear'] ?? ''),
+                'barrier_position' => trim((string) ($r['barrier_position'] ?? '')), // harness: "Fr6" = front row, gate 6
                 'odds'      => $r['odds']['fixed_win'] ?? null,
                 'scratched' => ! empty($r['is_scratched']),
                 'comment'   => $r['form_comment'] ?? '',
@@ -201,6 +203,8 @@ class RacingFeeds
             }
         }
 
+        $surface = ($race['type'] ?? '') === 'T' ? self::surface((string) ($race['meeting_name'] ?? ''), (string) ($race['country'] ?? ''), (string) ($race['description'] ?? '')) : '';
+
         // When Ladbrokes wrote this reply: a cached one is up to a minute old
         $asOf = strtotime((string) ($j['header']['generated_time'] ?? ''));
 
@@ -210,6 +214,8 @@ class RacingFeeds
             'title'    => 'R' . ($race['race_number'] ?? '?') . ' ' . ($race['description'] ?? ''),
             'start'    => isset($race['advertised_start']) ? gmdate('c', (int) $race['advertised_start']) : null,
             'distance' => $race['distance'] ?? null,
+            'country'  => (string) ($race['country'] ?? ''),
+            'surface'  => preg_match('/^Surface: (\w+)$/', $surface, $m) ? $m[1] : '', // turf, dirt or synthetic; '' = not known
             'status'   => $race['status'] ?? '',
             'info'     => array_values(array_filter([
                 ($race['track_condition'] ?? '') !== '' ? 'Track: ' . $race['track_condition'] : '',
@@ -217,7 +223,7 @@ class RacingFeeds
                 ($race['rail_position'] ?? '') !== '' ? 'Rail: ' . $race['rail_position'] : '',
                 // The course: which way it is run and where, so the AI can weigh track and country form
                 $this->direction((string) ($race['track_direction'] ?? '')),
-                ($race['type'] ?? '') === 'T' ? self::surface((string) ($race['meeting_name'] ?? ''), (string) ($race['country'] ?? ''), (string) ($race['description'] ?? '')) : '',
+                $surface,
                 ! empty($race['track_home_straight']) ? 'Home straight: ' . $race['track_home_straight'] . 'm' : '',
                 ($race['country'] ?? '') !== '' ? 'Location: ' . implode(', ', array_unique(array_filter([$race['state'] ?? '', $race['country']]))) : '',
                 ($race['group'] ?? '') !== '' ? 'Group: ' . $race['group'] : '',
