@@ -2,7 +2,7 @@
     "id": "./",
     "name": "Puntino — Race analysis",
     "short_name": "Puntino",
-    "description": "Quinella and trifecta tickets for the coming races, and their results.",
+    "description": "Form guides of the coming races with their quinella and trifecta tickets, and the results.",
     "start_url": "./",
     "scope": "./",
     "display": "standalone",
