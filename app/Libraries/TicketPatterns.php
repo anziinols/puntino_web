@@ -15,7 +15,7 @@ final class TicketPatterns
     /**
      * The past races: 11 to 28 December 2026, five or more runners, final odds. One line each: what the race was, the prices
      * of the 1st and the 4th choice, where the choices finished ("1302" = the 1st won, the 2nd was third, the 3rd unplaced,
-     * the 4th second), the chance of each ticket in hundredths of a percent, and which of them hit.
+     * the 4th second), the chance of each size of ticket and of the first 3 in hundredths of a percent, and which of them hit.
      */
     private const PAST = APPPATH . 'Data/past-races.csv';
 
@@ -153,7 +153,7 @@ final class TicketPatterns
     {
         $lines   = file($file, FILE_IGNORE_NEW_LINES);
         $columns = array_flip(explode(',', $lines[0]));
-        $place   = array_flip(array_keys(TicketStats::TICKETS + ['top3' => []])); // of a ticket in the last column
+        $place   = array_flip(array_slice(array_keys($columns), $columns['q1'], -1)); // of a ticket in the last column
         $all     = $f['races'] === 'all';
         unset($lines[0]);
 
