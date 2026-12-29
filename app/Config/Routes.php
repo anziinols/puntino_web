@@ -47,6 +47,7 @@ $routes->group('admin', ['filter' => ['auth', 'admin'], 'namespace' => 'App\Cont
     $routes->post('migrations/rollback-single', 'Migrations::rollbackSingle');
     $routes->post('migrations/refresh', 'Migrations::refresh');
     $routes->post('migrations/backup', 'Migrations::backup');
+    $routes->post('migrations/import', 'Migrations::import');
 
     // System: AI (OpenRouter)
     $routes->get('ai', 'Ai::index');

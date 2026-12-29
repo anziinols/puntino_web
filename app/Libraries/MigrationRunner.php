@@ -268,8 +268,8 @@ class MigrationRunner
         return substr(strrchr('\\' . $class, '\\'), 1);
     }
 
-    /** One run at a time: a non-blocking file lock, released even if a migration throws. */
-    private function locked(callable $work): array
+    /** One run at a time, an import (DbImportService) included: a non-blocking file lock, released even if the work throws. */
+    public function locked(callable $work): array
     {
         $fh = @fopen(WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'migrations.lock', 'c');
 
@@ -280,7 +280,7 @@ class MigrationRunner
         if (! flock($fh, LOCK_EX | LOCK_NB)) {
             fclose($fh);
 
-            return $this->result(false, [], ['Another migration run is in progress. Wait for it to finish.']);
+            return $this->result(false, [], ['Another migration run or import is in progress. Wait for it to finish.']);
         }
 
         try {

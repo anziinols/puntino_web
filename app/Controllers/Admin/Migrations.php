@@ -4,14 +4,15 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Libraries\DbBackupService;
+use App\Libraries\DbImportService;
 use App\Libraries\MigrationRunner;
 use App\Models\AuditLogModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use Throwable;
 
 /**
- * Database migration console: status, run/roll back, view source, backups.
- * Destructive actions need a typed confirmation and take a backup first.
+ * Database migration console: status, run/roll back, view source, backups, import.
+ * Destructive actions need a typed confirmation. They and an import take a backup first.
  */
 class Migrations extends BaseController
 {
@@ -30,6 +31,7 @@ class Migrations extends BaseController
             'migrations' => $this->runner->all(),
             'status'     => $this->runner->status(),
             'backups'    => (new DbBackupService())->list(),
+            'maxUpload'  => self::maxUpload(),
             'history'    => $this->audit->recent(AuditLogModel::MIGRATION_ACTIONS, 50),
         ]);
     }
@@ -136,6 +138,34 @@ class Migrations extends BaseController
         return $this->back($failed > 0 ? 'error' : 'success', $message);
     }
 
+    /** POST admin/migrations/import — adds the rows of an uploaded SQL backup that this database does not have. */
+    public function import()
+    {
+        $file = $this->request->getFile('sql');
+
+        if ($file === null || ! $file->isValid()) {
+            return $this->back('error', $file === null ? 'Choose an SQL file first.' : $file->getErrorString());
+        }
+
+        $name = $file->getClientName();
+
+        if (strtolower($file->getClientExtension()) !== 'sql') {
+            return $this->back('error', 'Choose a file that ends in .sql. Unpack a .zip or .gz file first.');
+        }
+
+        set_time_limit(0);
+
+        return $this->afterBackup('import', fn () => $this->runner->locked(static fn () => (new DbImportService())->import($file->getTempName())), $name);
+    }
+
+    /** Largest file PHP accepts here, in bytes. */
+    private static function maxUpload(): int
+    {
+        $limits = array_filter([ini_parse_quantity(ini_get('upload_max_filesize')), ini_parse_quantity(ini_get('post_max_size'))]);
+
+        return $limits === [] ? PHP_INT_MAX : min($limits);
+    }
+
     /** Typed confirmation, then an automatic backup, then the action. */
     private function destructive(string $phrase, string $action, callable $run, ?string $subject = null)
     {
@@ -143,10 +173,15 @@ class Migrations extends BaseController
             return $this->back('error', "Type {$phrase} exactly to confirm.");
         }
 
+        return $this->afterBackup($action, $run, $subject);
+    }
+
+    private function afterBackup(string $action, callable $run, ?string $subject)
+    {
         try {
             $backup = (new DbBackupService())->backup();
         } catch (Throwable $e) {
-            log_message('error', 'Pre-rollback backup failed: {msg}', ['msg' => $e->getMessage()]);
+            log_message('error', 'Backup before {action} failed: {msg}', ['action' => $action, 'msg' => $e->getMessage()]);
             $this->audit->record($action, false, 'Cancelled: the backup could not be created.', $subject);
 
             return $this->back('error', 'Nothing was changed: the database backup could not be created.');

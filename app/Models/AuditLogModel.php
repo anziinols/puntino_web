@@ -14,7 +14,7 @@ class AuditLogModel extends Model
 {
     use HasUlid;
 
-    public const MIGRATION_ACTIONS = ['migrate', 'rollback', 'refresh', 'backup'];
+    public const MIGRATION_ACTIONS = ['migrate', 'rollback', 'refresh', 'backup', 'import'];
     /** ai_review, ai_insights and ai_checklist are of features removed in December 2026: their old rows still show. */
     public const AI_ACTIONS        = ['ai_key', 'ai_models', 'ai_model', 'ai_test', 'ai_feature', 'ai_analysis', 'ai_review', 'ai_insights', 'ai_chat', 'ai_checklist'];
     public const UPDATE_ACTIONS    = ['self_update', 'update_branch', 'git_credential'];

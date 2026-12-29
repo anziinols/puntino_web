@@ -81,7 +81,7 @@
             <?php if ($backups): ?>
                 <?= count($backups) ?> backup<?= count($backups) === 1 ? '' : 's' ?>, <?= esc(\App\Libraries\DbBackupService::humanSize(array_sum(array_column($backups, 'size')))) ?> in all, newest first.
             <?php endif; ?>
-            Made by "Back up database", and automatically before a rollback, refresh or system update.
+            Made by "Back up database", and automatically before an import, rollback, refresh or system update.
             Stored in <span class="mono">writable/backups</span><?= $keep > 0 ? "; when a new one is made, only the newest {$keep} are kept. Download any you want to keep longer" : '' ?>.
         </p>
         <?php if ($backups === []): ?>
@@ -124,6 +124,29 @@
                 <button type="submit" class="btn-danger mt">Delete selected</button>
             </form>
         <?php endif; ?>
+    </div>
+
+    <div class="sys-card" id="import">
+        <h2>Import data</h2>
+        <p class="note">
+            Copies data from another Puntino site into this one, for example from online to this computer or the other way round.
+            There, press "Back up database" and download the file; then choose it here.
+            Only what is missing here is added. What is already here is skipped and stays as it is, and nothing is deleted.
+            Accounts are added with their passwords. Migration records and the devices that get notifications are left out: they belong to one site.
+            A backup is taken automatically first.
+        </p>
+        <?php if ($status['pending']): ?>
+            <p class="warn">There are pending migrations. Run them before you import, so that no table or column is missing here.</p>
+        <?php endif; ?>
+        <form action="<?= site_url('admin/migrations/import') ?>" method="post" enctype="multipart/form-data" class="sys-form"
+              onsubmit="if (this.sql.files[0].size > <?= $maxUpload ?>) { alert('This file is larger than this server accepts.'); return false; }
+                        return confirm('Import ' + this.sql.files[0].name + ' into this database?');">
+            <?= csrf_field() ?>
+            <label>SQL file, up to <?= esc(\App\Libraries\DbBackupService::humanSize($maxUpload)) ?>
+                <input type="file" name="sql" accept=".sql" class="sys-input" required>
+            </label>
+            <button type="submit" class="btn-gold btn-inline">Import</button>
+        </form>
     </div>
 
     <div class="sys-grid">
