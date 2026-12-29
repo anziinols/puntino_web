@@ -5,7 +5,7 @@ namespace App\Libraries;
 /**
  * Quinella and trifecta chances of a race, worked out from its win odds alone, the tickets most likely to hit, and its
  * bankers: the runners very likely to finish in the first three.
- * Pure: no AI, no form, no database. Used only by the Tickets page.
+ * Pure: no AI, no form (but for the fit of the first 3: FirstThreeFit), no database. Used only by the Tickets page.
  *
  * The win chance is 1 / odds without the bookmaker's margin (MarketOdds). A runner that does not win runs second or third
  * by its share among the runners left, but favourites fill those places less often than their win chance says, so each
@@ -46,10 +46,12 @@ final class ExoticChances
      *     bankers: list<array{number: int|string, chance: float}>,
      *     top3: float,
      *     quinella: array{pairs: list<array{runners: list<int|string>, chance: float}>},
-     *     trifecta: array{tickets: array<int, array{places: list<list<int|string>>, bets: int, chance: float}>}
+     *     trifecta: array{tickets: array<int, array{places: list<list<int|string>>, bets: int, chance: float}>},
+     *     fit: array{mark: string, score: float}
      * }|null runners likeliest first, with their chances of winning (chance) and of a first-three finish (first3), which is
      *     also a banker's chance; top3 = the chance that all of the three likeliest finish in the first three, in any order
-     *     (what TicketStats counts as a hit); tickets by the most bets they may hold
+     *     (what TicketStats counts as a hit); tickets by the most bets they may hold; fit = how well the race card backs these
+     *     three (FirstThreeFit), the only thing here that is not worked out from the odds alone
      */
     public static function forRace(array $race): ?array
     {
@@ -72,10 +74,22 @@ final class ExoticChances
         }
         $bankers = array_values(array_filter($chances['runners'], static fn ($x) => $x['first3'] >= self::BANKER));
 
+        // Every three of the likeliest runners; the first of them is our first 3
+        $trios  = [];
+        $likely = array_slice($order, 0, FirstThreeFit::RUNNERS);
+        foreach ($likely as $i => $x) {
+            foreach (array_slice($likely, $i + 1, null, true) as $j => $y) {
+                foreach (array_slice($likely, $j + 1) as $z) {
+                    $trios[] = ['runners' => [$x, $y, $z], 'chance' => self::anyOrder($three, [$x, $y, $z])];
+                }
+            }
+        }
+
         return $chances + [
             'bankers'  => array_map(static fn ($x) => ['number' => $x['number'], 'chance' => $x['first3']], $bankers),
             'quinella' => ['pairs' => array_slice($pairs, 0, self::PAIRS)],
             'trifecta' => ['tickets' => $tickets],
+            'fit'      => FirstThreeFit::of(array_values(self::running($race)), $trios),
         ];
     }
 
@@ -131,24 +145,21 @@ final class ExoticChances
         $two   = static fn ($x, $y) => $win[$x] * $w2[$y] / ($sum2 - $w2[$x]);
         $three = static fn ($x, $y, $z) => $two($x, $y) * $w3[$z] / ($sum3 - $w3[$x] - $w3[$y]);
 
-        // The three likeliest as first, second and third, in any order
-        $top  = array_slice($order, 0, 3);
-        $top3 = 0.0;
-        foreach ($top as $x) {
-            foreach (array_diff($top, [$x]) as $y) {
-                foreach (array_diff($top, [$x, $y]) as $z) {
-                    $top3 += $three($x, $y, $z);
-                }
-            }
-        }
-
         $byNumber = array_column($runners, null, 'number');
         $first3   = self::firstThree($market, self::FIRST_THREE[$race['discipline']]);
 
         return ['order' => $order, 'two' => $two, 'three' => $three, 'chances' => [
             'runners' => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n], 'first3' => $first3[$n]], $order),
-            'top3'    => $top3,
+            'top3'    => self::anyOrder($three, array_slice($order, 0, 3)),
         ]];
+    }
+
+    /** The chance that these three runners finish first, second and third, in any order. */
+    private static function anyOrder(callable $three, array $trio): float
+    {
+        [$x, $y, $z] = $trio;
+
+        return $three($x, $y, $z) + $three($x, $z, $y) + $three($y, $x, $z) + $three($y, $z, $x) + $three($z, $x, $y) + $three($z, $y, $x);
     }
 
     /** The runners still in the race. */
