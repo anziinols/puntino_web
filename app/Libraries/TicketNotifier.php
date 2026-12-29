@@ -11,6 +11,8 @@ use Throwable;
  * trifecta, by the bar, trifecta size and race types chosen on that device. Only on the odds of the last two minutes, when
  * the Tickets page calls a race Ready. Each device is told each of the three once per race.
  *
+ * Paused while Config\Puntino::$ticketAlerts is false: then race() does nothing.
+ *
  * Called wherever a race's late odds are read: by an open Tickets page and by the background check (php spark tickets:watch).
  */
 class TicketNotifier
@@ -41,7 +43,7 @@ class TicketNotifier
         $sent = 0;
 
         try {
-            if (! $this->devices->ready()) {
+            if (! config('Puntino')->ticketAlerts || ! $this->devices->ready()) {
                 return 0;
             }
             $saved = TicketService::slim($tickets);

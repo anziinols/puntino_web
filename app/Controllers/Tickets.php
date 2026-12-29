@@ -117,9 +117,12 @@ class Tickets extends BaseController
         return $this->reply(200, (new TicketService())->settle() + ['csrf_token' => csrf_hash()]);
     }
 
-    /** What a browser needs to ask for notifications; null = the server cannot send any, '' = its tables do not exist yet. */
+    /** What a browser needs to ask for notifications; null = they are paused or the server cannot send any, '' = their tables do not exist yet. */
     private function pushKey(): ?string
     {
+        if (! config('Puntino')->ticketAlerts) {
+            return null;
+        }
         try {
             return (new PushSubscriptionModel())->ready() ? (new WebPush())->publicKey() : '';
         } catch (Throwable $e) {

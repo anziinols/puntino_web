@@ -3,6 +3,11 @@
 A pop-up on the phone or computer for each **banker**, **strong quinella** and **strong trifecta**, also when the app is
 minimised or closed.
 
+> **Paused since 29 December 2026**, until the predictions are accurate. Nothing is sent and the dashboard does not show
+> *Notifications on this device*. Devices stay signed up, and the background check goes on saving tickets and results: leave its
+> scheduled task running. To turn them on again, set `$ticketAlerts = true` in `app/Config/Puntino.php`, or
+> `puntino.ticketAlerts = true` in `.env` for one site only.
+
 ## How it works
 
 1. **Dashboard → Notifications on this device → Turn on.** The browser gives an address for this device; it is saved in

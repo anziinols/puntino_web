@@ -9,7 +9,7 @@ use App\Libraries\TicketStats;
  * @var string  $name    the signed-in user
  * @var bool    $saving  false until the race_tickets table exists
  * @var bool    $watched the background check is running (php spark tickets:watch)
- * @var ?string $pushKey the server's key for notifications; '' = their tables do not exist yet, null = it cannot send any
+ * @var ?string $pushKey the server's key for notifications; '' = their tables do not exist yet, null = paused, or it cannot send any
  */
 
 // Hits in past races; no rate for a ticket that hardly ever gets that far

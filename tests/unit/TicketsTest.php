@@ -1,5 +1,6 @@
 <?php
 
+use App\Controllers\TicketAlerts;
 use App\Controllers\Tickets;
 use App\Database\Migrations\AddBankersToRaceTickets;
 use App\Database\Migrations\CreateRaceTickets;
@@ -162,6 +163,16 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('15% <small class="muted-cell">480 of 3,145</small> with a good fit (the odds said 13%)', $html);
         $this->assertStringContainsString('63% <small class="muted-cell">6,610 of 10,483</small>', $html);
         $this->assertStringContainsString('36% <small class="muted-cell">2,947 of 8,179</small> with good signs (the odds said 33%)', $html);
+    }
+
+    public function testNotificationsArePaused(): void
+    {
+        $this->assertFalse((new Config\Puntino())->ticketAlerts);
+        $this->assertStringNotContainsString('id="tkAlerts"', $html = $this->page('index'));
+        $this->assertStringNotContainsString('Notifications are not available yet', $html);
+        foreach (['save', 'test'] as $method) {
+            $this->controller(TicketAlerts::class)->execute($method)->assertStatus(409);
+        }
     }
 
     public function testWithoutItsTableThePagesWorkAndSayThatNothingIsSaved(): void

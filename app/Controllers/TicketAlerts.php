@@ -9,7 +9,8 @@ use App\Libraries\WebPush;
 use App\Models\PushSubscriptionModel;
 
 /**
- * The notifications of the Tickets page on the user's own devices (public/js/ticket_alerts.js). JSON.
+ * The notifications of the Tickets page on the user's own devices (public/js/ticket_alerts.js). JSON. While they are paused
+ * (Config\Puntino::$ticketAlerts) they can only be turned off.
  * POST tickets/alerts         turn them on for this device, or update its choices: endpoint, p256dh and auth from the
  *                             browser, bar, bets and types from the page
  * POST tickets/alerts/test    send this device a test message (endpoint)
@@ -19,6 +20,9 @@ class TicketAlerts extends BaseController
 {
     public function save()
     {
+        if (! config('Puntino')->ticketAlerts) {
+            return $this->paused();
+        }
         if ($this->throttled('ticket-alerts', 30)) {
             return $this->tooOften();
         }
@@ -44,6 +48,9 @@ class TicketAlerts extends BaseController
 
     public function test()
     {
+        if (! config('Puntino')->ticketAlerts) {
+            return $this->paused();
+        }
         if ($this->throttled('ticket-alerts-test', 6)) {
             return $this->tooOften();
         }
@@ -80,6 +87,11 @@ class TicketAlerts extends BaseController
     private function posted(array $keys): array
     {
         return array_combine($keys, array_map(fn ($key) => is_string($v = $this->request->getPost($key)) ? trim($v) : '', $keys));
+    }
+
+    private function paused()
+    {
+        return $this->reply(409, ['error' => 'Notifications are paused for now.']);
     }
 
     private function tooOften()

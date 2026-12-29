@@ -35,6 +35,7 @@ final class TicketNotifierTest extends CIUnitTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config('Puntino')->ticketAlerts = true;
         foreach (['2026-12-27-000025_CreateRaceTickets', '2026-12-27-000026_AddBankersToRaceTickets', '2026-12-28-000030_CreatePushTables'] as $file) {
             require_once APPPATH . "Database/Migrations/{$file}.php";
         }
@@ -55,6 +56,7 @@ final class TicketNotifierTest extends CIUnitTestCase
 
     protected function tearDown(): void
     {
+        config('Puntino')->ticketAlerts = false;
         cache()->delete('tickets_watch_races');
         Config\Database::forge()->dropTable('users');
         (new CreatePushTables())->down();
@@ -105,6 +107,16 @@ final class TicketNotifierTest extends CIUnitTestCase
         $this->assertSame('dashboard', $message['url']);
         $this->assertMatchesRegularExpression('#^Bankers 1 \(\d+%\), 2 \(\d+%\)\nStrong quinella \d+%: 1-2, 1-3, 1-4\nStrong trifecta \d+%: \S.*$#', $message['body']);
         $this->assertEqualsWithDelta(90 + 180, $ttl, 2);
+    }
+
+    public function testNothingIsSentWhileTheyArePausedAndTheDeviceStays(): void
+    {
+        $this->device('phone');
+        config('Puntino')->ticketAlerts = false;
+        $this->assertSame(0, $this->tell(self::STRONG));
+
+        config('Puntino')->ticketAlerts = true;
+        $this->assertSame(1, $this->tell(self::STRONG)); // not noted as told while they were paused
     }
 
     public function testABankerAloneOpensTheBankersAndAWeakRaceSaysNothing(): void

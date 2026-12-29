@@ -22,6 +22,12 @@ class Puntino extends BaseConfig
     /** Database backups kept in writable/backups. 0 keeps everything. */
     public int $backupRetention = 10;
 
+    /**
+     * Notifications of the Tickets page. false = paused since 29 December 2026, until the predictions are accurate: nothing is
+     * sent and the dashboard does not offer them. Devices stay signed up, and tickets are saved all the same.
+     */
+    public bool $ticketAlerts = false;
+
     /** mysqldump executable. When it is missing or fails, a pure-PHP dump is written instead. */
     public string $backupMysqldumpPath = 'mysqldump';
 }
