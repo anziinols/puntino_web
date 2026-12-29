@@ -143,6 +143,9 @@ class RacingFeeds
                 'age'       => $r['age'] ?? null,
                 'sex'       => $r['sex'] ?? '',
                 'form'      => $r['last_twenty_starts'] ?? '',
+                // The next two are in the details too, as text; here for FirstThreeFit
+                'speed_map'   => preg_match('/invalid/i', (string) ($r['speedmap']['label'] ?? '')) ? '' : (string) ($r['speedmap']['label'] ?? ''),
+                'prize_money' => is_numeric($r['prize_money'] ?? null) ? (float) $r['prize_money'] : null,
                 'odds'      => $r['odds']['fixed_win'] ?? null,
                 'scratched' => ! empty($r['is_scratched']),
                 'comment'   => $r['form_comment'] ?? '',
