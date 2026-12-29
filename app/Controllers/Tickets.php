@@ -21,9 +21,10 @@ use Throwable;
  * bankers and strong tickets (TicketNotifier; TicketAlerts turns that on and off).
  * GET dashboard           the page; its script lists the races (racing/feed) and asks for the tickets of each
  * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date,
- *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page)
+ *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page; for 'all' it is
+ *                         saved with the defaults)
  * GET tickets/saved       its Results tab: the saved races one by one, with their results (JSON with the cards as HTML; filters
- *                         in the query string)
+ *                         in the query string; bar and trifecta can be 'all')
  * GET analysis            how the saved tickets did, all together, and the patterns in them (TicketPatterns; filters in the
  *                         query string: without a bar all races count, and quinella and trifecta can be 'all')
  * POST tickets/settle     look for the results of saved tickets, a few at a time (JSON)
@@ -78,12 +79,17 @@ class Tickets extends BaseController
         session()->close(); // as in race()
         $model   = new RaceTicketModel();
         $filters = $this->filters();
+        $noBar   = $this->request->getGet('bar') === 'all';
+        if ($noBar) {
+            $filters['races'] = 'all';
+        }
         $listed  = $this->listed($model->ready() ? $model->saved($filters) : [], $filters);
         $pages   = max(1, (int) ceil(count($listed) / self::PER_PAGE));
         $page    = min($pages, max(1, (int) $this->request->getGet('page')));
 
         return $this->reply(200, ['page' => $page, 'html' => view('tickets_results_list', [
             'filters' => $filters,
+            'bar'     => $noBar ? null : $filters['bar'],
             'total'   => count($listed),
             'rows'    => array_slice($listed, ($page - 1) * self::PER_PAGE, self::PER_PAGE),
             'page'    => $page,
@@ -97,11 +103,6 @@ class Tickets extends BaseController
         $filters = $this->filters();
         if ($this->oneOf('bar', ExoticChances::BARS, 0) === 0) {
             $filters['races'] = 'all'; // no bar: every race counts
-        }
-        foreach (['quinella', 'trifecta'] as $bet) {
-            if ($this->request->getGet($bet) === 'all') {
-                $filters[$bet] = 'all'; // every size side by side
-            }
         }
         $rows     = $model->ready() ? $model->saved($filters) : [];
         $stats    = TicketStats::build($rows, $filters);
@@ -167,12 +168,12 @@ class Tickets extends BaseController
         return array_filter($rows, static fn ($r) => TicketStats::listed($r, $filters));
     }
 
-    /** The choices of the Results tab or the analysis page, checked; anything unknown becomes the default. */
+    /** The choices of the Results tab or the analysis page, checked; anything unknown becomes the default. A bet can be 'all': every size side by side. */
     private function filters(): array
     {
         $val    = fn (string $k) => is_scalar($v = $this->request->getGet($k)) ? trim((string) $v) : '';
         $date   = static fn (string $v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) ? $v : '';
-        $ticket = static fn (string $bet, string $default) => (TicketStats::TICKETS[$val($bet)]['bet'] ?? '') === $bet ? $val($bet) : $default;
+        $ticket = static fn (string $bet, string $default) => $val($bet) === 'all' || (TicketStats::TICKETS[$val($bet)]['bet'] ?? '') === $bet ? $val($bet) : $default;
 
         return [
             'races'      => $val('races') === 'all' ? 'all' : 'strong',

@@ -34,8 +34,8 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     </div>
 
     <p class="an-rule">The races of the next hour, worked out from the win odds alone: no AI is used.
-        A ticket is <strong>strong</strong> when its own chance reaches the bar you choose: the three pairs together for the quinella, the ticket of the size you choose for the trifecta.
-        A higher bar means fewer races and more hits (table at the end of the page).
+        A ticket is <strong>strong</strong> when its own chance reaches the bar you choose: the three pairs together for the quinella, the ticket of the size you choose for the trifecta, or each size on its own with <strong>All sizes</strong>.
+        A higher bar means fewer races and more hits (table at the end of the page). With <strong>All races</strong> there is no bar: every race is shown and no ticket is called strong.
         A <strong>banker</strong> is a runner with a chance of at least <?= round(100 * ExoticChances::BANKER) ?>% of finishing in the first three. The <strong>first 3</strong> are a hit when all 3 of them finish in the first three, in any order.
         Gold runner numbers mark strong bets and bankers. Use them once the race says <strong>Ready</strong>: odds from the last two minutes are as good as the final ones, earlier odds are not.
         They hit more often than the rest, but no profit is proven.</p>
@@ -68,6 +68,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         <div class="rc-source">
             <label for="tkBets">Trifecta bets</label>
             <select id="tkBets">
+                <option value="all">All sizes</option>
                 <?php foreach (ExoticChances::TRIFECTA_BETS as $n): ?>
                     <option value="<?= $n ?>" <?= $n === max(ExoticChances::TRIFECTA_BETS) ? 'selected' : '' ?>>up to <?= $n ?></option>
                 <?php endforeach; ?>
@@ -77,6 +78,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         <div class="rc-source">
             <label for="tkBar">Strong from</label>
             <select id="tkBar">
+                <option value="all">All races</option>
                 <?php foreach (ExoticChances::BARS as $bar): ?>
                     <option value="<?= $bar ?>" <?= $bar === ExoticChances::BAR ? 'selected' : '' ?>><?= $bar ?>%</option>
                 <?php endforeach; ?>
@@ -104,7 +106,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 
     <div id="tkResults" hidden>
         <div class="rc-controls an-filters">
-            <label class="an-field"><span class="an-label">Races</span>
+            <label class="an-field" id="tkSavedRaces"><span class="an-label">Races</span>
                 <select name="races">
                     <option value="strong">Strong or banker</option>
                     <option value="all">All races</option>

@@ -1,14 +1,21 @@
 <?php
 
+use App\Libraries\TicketStats;
+
 /**
  * The Results tab of the Tickets page: the saved races one by one, with their results (Tickets::saved(), put in the page by
  * public/js/tickets.js, which also turns the pages).
  *
+ * @var ?int $bar the bar chosen for a strong ticket; null = none, nothing is called strong
  * @var array $filters @var int $total @var array $rows @var int $page @var int $pages
  */
 
 $strong = $filters['races'] === 'strong';
-$bets   = ['Quinella' => $filters['quinella'], 'Trifecta' => $filters['trifecta']]; // the ticket shown of each
+$bets   = []; // heading => the ticket under it; its size is in the heading only when all sizes are side by side
+foreach (array_diff(TicketStats::shown($filters), ['top3']) as $key) {
+    ['bet' => $bet, 'name' => $name] = TicketStats::TICKETS[$key];
+    $bets[$filters[$bet] === 'all' ? $name : ucfirst($bet)] = $key;
+}
 ?>
 <?php if ($total === 0): ?>
     <div class="an-empty">
@@ -26,7 +33,7 @@ $bets   = ['Quinella' => $filters['quinella'], 'Trifecta' => $filters['trifecta'
         A roughie is ticked when it finished in the first three; roughies are on trial and not counted as hits.</p>
     <div class="tk-list">
         <?php foreach ($rows as $r): ?>
-            <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $filters['bar']]) ?>
+            <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $bar]) ?>
         <?php endforeach; ?>
     </div>
 

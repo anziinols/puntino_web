@@ -1279,7 +1279,7 @@ button.is-busy::before {
 /* Side by side as far as there is room; the trifecta is the first to go to a line of its own */
 .tk-bets { display: flex; flex-wrap: wrap; gap: 14px 24px; }
 .tk-bet { flex: 1 1 140px; }
-.tk-bet:nth-child(3) { flex: 2 1 270px; }
+.tk-trifecta { flex: 2 1 270px; }
 .tk-bet h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 24px; margin: 0 0 8px; }
 .tk-bet h3 .badge { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
 .tk-lines { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -1312,7 +1312,15 @@ button.is-busy::before {
 @media (min-width: 1221px) { .tk-race:has(.tk-body) { grid-template-columns: minmax(180px, .85fr) minmax(0, 3.4fr); } }
 .tk-body .tk-bets { gap: 14px 16px; }
 .tk-body .tk-bet { flex: 1 1 198px; }
-.tk-body .tk-bet:nth-child(3) { flex: 8 1 300px; }
+.tk-body .tk-trifecta { flex: 8 1 300px; }
+/* All sizes of the trifecta: beside each other, under the first 3 and the quinella */
+@media (min-width: 1100px) {
+    .tk-bets:has(.tk-trifecta ~ .tk-trifecta) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; }
+    .tk-bets:has(.tk-trifecta ~ .tk-trifecta) .tk-set { gap: 4px; } /* six numbers fit on a line */
+    .tk-bets:has(.tk-trifecta ~ .tk-trifecta) .tk-trifecta h3 { gap: 6px; letter-spacing: .06em; } /* and so does Strong beside the heading */
+    .tk-bets:has(.tk-trifecta ~ .tk-trifecta) .tk-roughies { grid-column: 1 / -1; }
+    .tk-trifecta:nth-child(3):has(~ .tk-trifecta) { grid-column: 1; }
+}
 /* The roughies: under the bets, side by side where there is room, each with its signs in words */
 .tk-bets .tk-roughies { flex: 1 0 100%; }
 .tk-roughies .tk-lines { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px 24px; }

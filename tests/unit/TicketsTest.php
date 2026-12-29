@@ -121,7 +121,7 @@ final class TicketsTest extends CIUnitTestCase
         };
 
         $this->assertSame([[1, 0], [0, 1], [0, 0]], [$saved(['bar' => '70', 'bets' => '6']), $saved(['bar' => '80', 'bets' => '24']), $saved(['bar' => '80', 'bets' => '12'])]);
-        $this->assertSame([[1, 1], [1, 1]], [$saved([]), $saved(['bar' => '10', 'bets' => ['x']])]); // what cannot be chosen: 70% and 24 bets
+        $this->assertSame([[1, 1], [1, 1], [1, 1]], [$saved([]), $saved(['bar' => '10', 'bets' => ['x']]), $saved(['bar' => 'all', 'bets' => 'all'])]); // no such choice, or all: 70% and 24 bets
     }
 
     public function testARaceWithoutEveryPriceHasNoTicket(): void
@@ -154,8 +154,8 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('Welcome back, Test', $html);
         preg_match_all('~data-view="(\w+)"~', $html, $tabs);
         $this->assertSame(['strong', 'bankers', 'all', 'results'], $tabs[1]);
-        $this->assertStringContainsString('<option value="24" selected>', $html);
-        $this->assertMatchesRegularExpression('~<select id="tkBar">\s*<option value="60" >60%</option>\s*<option value="70" selected>70%</option>\s*<option value="80" >80%</option>~', $html);
+        $this->assertMatchesRegularExpression('~<select id="tkBets">\s*<option value="all">All sizes</option>\s*<option value="6" >up to 6</option>\s*<option value="12" >up to 12</option>\s*<option value="24" selected>~', $html);
+        $this->assertMatchesRegularExpression('~<select id="tkBar">\s*<option value="all">All races</option>\s*<option value="60" >60%</option>\s*<option value="70" selected>70%</option>\s*<option value="80" >80%</option>~', $html);
         $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
         $this->assertStringContainsString('Too rare <small class="muted-cell">4 of 6</small>', $html);
         $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
@@ -258,13 +258,23 @@ final class TicketsTest extends CIUnitTestCase
             $this->assertStringNotContainsString('Counted now', $html);
         }
 
-        // All sizes side by side there, but not under the Results tab
+        // All sizes side by side
         $html = $this->page('analysis', ['quinella' => 'all', 'trifecta' => 'all']);
         preg_match_all('~role="tab" id="pt-tab-(\w+)"~', $html, $tabs);
         $this->assertSame(['q1', 'q3', 't6', 't12', 't24', 'top3'], $tabs[1]);
         $this->assertStringContainsString('Trifecta: up to 12 bets hit rate', $html);
         $this->assertStringContainsString('<th>Quinella: best pair</th><th>Quinella: best 3 pairs</th><th>Trifecta: up to 6 bets</th>', $html);
-        $this->assertStringContainsString('with 3 bets, paid $2.50', $this->saved(['quinella' => 'all', 'trifecta' => 'all']));
+
+        // Under the Results tab too, each strong or not by its own chance: 51, 71 and 89%, the pairs 79%
+        $heads = static fn (string $html) => preg_match_all('~<h3 class="an-label">((?:Quin|Trif)[^<]*?)\s*(<span class="badge badge-pending">Strong</span>)?\s*<span class="badge badge-(?:success|error)">~', $html, $m) ? array_map(static fn ($name, $strong) => [$name, $strong !== ''], $m[1], $m[2]) : [];
+        $this->assertSame([['Quinella', true], ['Trifecta: up to 6 bets', false], ['Trifecta: up to 12 bets', true], ['Trifecta: up to 24 bets', true]], $heads($html = $this->saved(['trifecta' => 'all'])));
+        $this->assertSame(1, substr_count($html, 'Not strong, so not counted'));
+        $this->assertSame([['Quinella', false], ['Trifecta: up to 6 bets', false], ['Trifecta: up to 12 bets', false], ['Trifecta: up to 24 bets', true]], $heads($this->saved(['trifecta' => 'all', 'bar' => '80'])));
+
+        // Without a bar every race is there and counted, and none is called strong
+        $this->assertSame([['Quinella', false], ['Trifecta', false]], $heads($html = $this->saved(['bar' => 'all', 'races' => 'strong'])));
+        $this->assertStringNotContainsString('so not counted', $html);
+        $this->assertStringContainsString('of 3 hit', $html);
 
         // Other tickets, and choices that do not exist
         $this->assertStringContainsString('with 1 bet, paid $2.50', $this->saved(['quinella' => 'q1', 'trifecta' => 't6']));

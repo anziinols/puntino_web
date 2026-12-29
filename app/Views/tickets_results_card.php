@@ -1,5 +1,6 @@
 <?php
 
+use App\Libraries\ExoticChances;
 use App\Libraries\TicketStats;
 
 /**
@@ -7,14 +8,14 @@ use App\Libraries\TicketStats;
  * pick set against the result.
  *
  * @var array $r      a row of RaceTicketModel::saved()
- * @var array $bets   'Quinella' and 'Trifecta' => the chosen ticket of each (TicketStats::TICKETS)
+ * @var array $bets   heading => ticket (TicketStats::TICKETS): the chosen quinella and trifecta, or every size of them
  * @var bool  $strong only strong bets, and the top 3 of races with a banker, are counted
- * @var int   $bar    the chance a ticket needs to be strong (ExoticChances::BARS)
+ * @var ?int  $bar    the chance a ticket needs to be strong (ExoticChances::BARS); null = no bar chosen, nothing is called strong
  */
 
 $result  = json_decode((string) $r['result'], true);
 $saved   = json_decode($r['tickets'], true);
-$score   = TicketStats::score($r, $bar); // null = no result yet, or not counted
+$score   = TicketStats::score($r, $bar ?? ExoticChances::BAR); // null = no result yet, or not counted
 $runners = TicketStats::runners($r); // likeliest first: every banker is among the first three
 $bankers = count($saved['bankers']);
 $fit     = $saved['fit']['mark'] ?? null; // null = saved before fits were
@@ -71,8 +72,8 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
                 <p class="tk-sum"><b><?= $pct(TicketStats::race($r)['top3']) ?></b> for all 3<?= $fit === null ? '' : ' ' . $marked($fit, TicketStats::FITS) ?><?php if ($strong && ! $bankers): ?><br>No banker, so not counted<?php endif; ?></p>
             </section>
 
-            <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; $isStrong = TicketStats::strong($saved, $key, $bar); ?>
-                <section class="tk-bet">
+            <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; $isStrong = $bar !== null && TicketStats::strong($saved, $key, $bar); ?>
+                <section class="tk-bet<?= $key[0] === 't' ? ' tk-trifecta' : '' ?>">
                     <h3 class="an-label"><?= $name ?>
                         <?php if ($isStrong): ?><span class="badge badge-pending">Strong</span><?php endif; ?>
                         <?= $badge($s['hit'] ?? null) ?></h3>

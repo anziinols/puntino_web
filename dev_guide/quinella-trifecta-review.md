@@ -231,6 +231,9 @@ Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app
 - **The bar on the results page** is a choice of its own: every saved ticket keeps its chance, so all of them, the older ones too, are
   judged by the bar chosen there. The best pair goes by its three pairs together. Since 29 Dec the analysis page counts all races until a
   bar is chosen there, and the link on the Tickets page carries over the trifecta size only.
+- **All on the dashboard** (29 Dec): *Strong from* has *All races*: no bar, so every race is listed, none is called strong, the Strong tab is
+  hidden and the Results tab has all races. *Trifecta bets* has *All sizes*: 6, 12 and 24 bets side by side, each strong by its own chance. The
+  page still starts with 70% and 24 bets. This changes only what is shown: tickets are saved with those two as before.
 - **Hits:** a ticket hits when the winning quinella or trifecta was on it. Hits are set against the chances the tickets gave
   ("said"), so a week of easy races does not look like progress.
 - **Verdict:** needs 30 races, and calls a difference real only when it is more than three standard deviations. With two, someone

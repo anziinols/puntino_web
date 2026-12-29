@@ -27,6 +27,7 @@
     const betsInput = document.getElementById('tkBets');
     const barInput  = document.getElementById('tkBar');
     const viewTabs  = document.getElementById('tkViews');
+    const strongTab = viewTabs.querySelector('[data-view="strong"]');
     const typeBoxes = [...document.querySelectorAll('#tkTypes input')];
     const results   = document.getElementById('tkResults'); // the Results tab: its choices, and in savedList its races
     const savedList = document.getElementById('tkSaved');
@@ -56,9 +57,14 @@
         linkAnalysis();
     }
 
+    // The chosen trifecta as the server names it (TicketStats::TICKETS), or all sizes
+    function trifectaKey() {
+        return betsInput.value === 'all' ? 'all' : `t${betsInput.value}`;
+    }
+
     // The analysis page opens with the trifecta chosen here, and with all races: the bar is chosen there
     function linkAnalysis() {
-        root.querySelectorAll('[data-analysis]').forEach(a => { a.href = `${a.dataset.analysis}?${new URLSearchParams({ trifecta: `t${betsInput.value}` })}`; });
+        root.querySelectorAll('[data-analysis]').forEach(a => { a.href = `${a.dataset.analysis}?${new URLSearchParams({ trifecta: trifectaKey() })}`; });
     }
 
     // --- Helpers ---
@@ -178,13 +184,15 @@
     }
 
     // --- Render ---
-    // A ticket is strong when its own chance reaches the bar, as in TicketStats::strong(): the three pairs together, and the trifecta of the chosen size
+    // A ticket is strong when its own chance reaches the bar, as in TicketStats::strong(): the three pairs together, and the trifecta
+    // of the chosen size, or any of them. Without a bar (all races) none is called strong, and every race with late odds is ready
+    const noBar     = () => barInput.value === 'all';
     const allPairs  = q => q.pairs.reduce((sum, p) => sum + p.chance, 0);
-    const chosen    = t => t.tickets[betsInput.value];
-    const reaches   = chance => percent(chance) >= Number(barInput.value);
-    const isStrong  = r => !!r.tickets && (reaches(allPairs(r.tickets.quinella)) || reaches(chosen(r.tickets.trifecta).chance));
+    const sizes     = t => Object.entries(t.tickets).filter(([most]) => ['all', most].includes(betsInput.value)); // [most bets, ticket], smallest first
+    const reaches   = chance => !noBar() && percent(chance) >= Number(barInput.value);
+    const isStrong  = r => !!r.tickets && (reaches(allPairs(r.tickets.quinella)) || sizes(r.tickets.trifecta).some(([, ticket]) => reaches(ticket.chance)));
     const hasBanker = r => !!r.tickets && r.tickets.bankers.length > 0;
-    const isReady   = r => r.late && (isStrong(r) || hasBanker(r));
+    const isReady   = r => r.late && !!r.tickets && (noBar() || isStrong(r) || hasBanker(r));
     const VIEWS     = { strong: isStrong, bankers: hasBanker, all: () => true }; // the tabs of coming races, and the races each shows
     const ticked    = () => typeBoxes.filter(b => b.checked).map(b => b.value);
 
@@ -220,14 +228,13 @@
             ${q.pairs.length > 1 ? `<p class="tk-sum"><b>${pct(all)}</b> with all ${q.pairs.length} bets</p>` : ''}`);
     }
 
-    function trifecta(t) {
-        const { places, bets, chance } = chosen(t);
+    function trifecta([most, { places, bets, chance }]) {
         const strong = reaches(chance);
         const boxed  = places[0].length === places[2].length; // the same runners in every place
         const lines  = boxed ? [['Box', places[0]]] : [['1st', places[0]], ['2nd', places[1]], ['3rd', places[2]]];
-        return bet('Trifecta', strong ? 'Strong' : '', `
+        return bet(betsInput.value === 'all' ? `Trifecta: up to ${most} bets` : 'Trifecta', strong ? 'Strong' : '', `
             <ul class="tk-lines${gold(strong)}">${lines.map(([label, numbers]) => `<li><span class="tk-place">${label}</span><span class="tk-set">${nums(numbers)}</span></li>`).join('')}</ul>
-            <p class="tk-sum"><b>${pct(chance)}</b> with ${bets} bets</p>`);
+            <p class="tk-sum"><b>${pct(chance)}</b> with ${bets} bets</p>`, ' tk-trifecta');
     }
 
     // The two runners outside the first 3 with the best chance of finishing in the first three, by the odds and the signs on
@@ -250,7 +257,7 @@
             : !r.tickets ? `<span class="badge badge-error">${r.failed ? 'Not loaded' : 'No ticket'}</span>`
             : `<span class="badge ${isReady(r) ? 'badge-success' : 'rc-b-closed'}">${isReady(r) ? 'Ready' : r.late ? 'Not strong' : 'Early odds'}</span> <span class="tk-age" data-as-of="${r.asOf}"></span>${
                 r.late && SETTLE_URL ? ` <span class="tk-info">· ${r.saved ? 'saved' : 'not saved'}</span>` : ''}`;
-        const body = r.tickets ? `<div class="tk-bets">${firstThree(r.tickets)}${quinella(r.tickets.quinella)}${trifecta(r.tickets.trifecta)}${roughies(r.tickets.roughies)}</div>${runners(r.tickets.runners)}`
+        const body = r.tickets ? `<div class="tk-bets">${firstThree(r.tickets)}${quinella(r.tickets.quinella)}${sizes(r.tickets.trifecta).map(trifecta).join('')}${roughies(r.tickets.roughies)}</div>${runners(r.tickets.runners)}`
             : `<p class="tk-wait">${!r.seen ? '' : r.failed ? 'The odds could not be loaded. They are asked for again on their own.' : esc(r.reason)}</p>`;
         return `<header class="tk-head">
                 <span class="countdown tk-time" data-start="${r.startMs}"></span>
@@ -323,7 +330,7 @@
         if (!again) savedList.setAttribute('aria-busy', 'true');
         const choices = Object.fromEntries([...results.querySelectorAll('[name]')].map(input => [input.name, input.value]));
         try {
-            const d = await getJson(SAVED_URL, { ...choices, bar: barInput.value, trifecta: `t${betsInput.value}`, discipline: types.join(''), page: savedPage });
+            const d = await getJson(SAVED_URL, { ...choices, bar: barInput.value, trifecta: trifectaKey(), discipline: types.join(''), page: savedPage });
             if (asked !== savedAsked) return;
             savedPage = d.page;
             showSaved(d.html);
@@ -377,7 +384,7 @@
 
     // --- Events ---
     typeBoxes.forEach(b => b.addEventListener('change', () => { saveChoices(); render(); check(); chooseSaved(); }));
-    [betsInput, barInput].forEach(input => input.addEventListener('change', () => { saveChoices(); races.forEach(paint); render(); chooseSaved(); })); // both decide what is strong
+    [betsInput, barInput].forEach(input => input.addEventListener('change', () => { saveChoices(); races.forEach(paint); chooseBar(); render(); chooseSaved(); })); // both decide what is strong
     function show(name) {
         view = name;
         viewTabs.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.view === name)));
@@ -385,6 +392,14 @@
         results.hidden = name !== 'results';
         render();
         if (name === 'results') loadSaved();
+    }
+    // Without a bar no race is strong: that tab goes, and All takes its place until there is a bar again
+    function chooseBar() {
+        const had = !strongTab.hidden;
+        strongTab.hidden = noBar();
+        document.getElementById('tkSavedRaces').hidden = noBar(); // the Results tab then has all races too
+        if (had && noBar() && view === 'strong') show('all');
+        if (!had && !noBar() && view === 'all') show('strong');
     }
     viewTabs.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
     results.querySelectorAll('[name]').forEach(input => input.addEventListener('change', chooseSaved));
@@ -394,8 +409,9 @@
         savedPage = Number(page);
         loadSaved().then(() => results.scrollIntoView());
     });
+    chooseBar();
     const asked = new URLSearchParams(location.search).get('view'); // bankers: from a notification about one; results: from the analysis page
-    if (viewTabs.querySelector(`[data-view="${CSS.escape(asked ?? '')}"]`)) show(asked);
+    if (viewTabs.querySelector(`[data-view="${CSS.escape(asked ?? '')}"]:not([hidden])`)) show(asked);
     document.addEventListener('visibilitychange', tick);
 
     // Browsers slow the timers of a minimised window down to one a minute, too few for the last two minutes of a race. Those of a worker go on

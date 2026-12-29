@@ -14,6 +14,7 @@
     const bets   = document.getElementById('tkBets');
     const bar    = document.getElementById('tkBar');
     const types  = [...document.querySelectorAll('#tkTypes input')];
+    const chosen = select => (select.value === 'all' ? select.querySelector('[selected]') : select).value; // all = no choice: what the page starts with
     let subscription = null;
 
     const bytes  = base64url => Uint8Array.from(atob(base64url.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -32,7 +33,7 @@
     // Tell the server where this device is and what counts as strong on it
     function save() {
         const { endpoint, keys } = subscription.toJSON();
-        return post('', { endpoint, p256dh: keys.p256dh, auth: keys.auth, bar: bar.value, bets: bets.value, types: types.filter(b => b.checked).map(b => b.value).join('') });
+        return post('', { endpoint, p256dh: keys.p256dh, auth: keys.auth, bar: chosen(bar), bets: chosen(bets), types: types.filter(b => b.checked).map(b => b.value).join('') });
     }
 
     function render(message) {
@@ -43,7 +44,7 @@
         toggle.classList.toggle('btn-ghost', !!subscription);
         test.hidden = !subscription;
         text.textContent = message || (denied ? 'Blocked for this site. Allow notifications in the browser\'s or phone\'s settings, then reload the page.'
-            : subscription ? `On: bankers, and quinellas and trifectas from ${bar.value}%, of the race types ticked below, about two minutes before the start.${'watched' in panel.dataset ? '' : ' The background check is not running on the server: until it does, they come only while the dashboard is open on a computer.'}`
+            : subscription ? `On: bankers, and quinellas and trifectas from ${chosen(bar)}%, of the race types ticked below, about two minutes before the start.${'watched' in panel.dataset ? '' : ' The background check is not running on the server: until it does, they come only while the dashboard is open on a computer.'}`
             : 'Get a pop-up on this phone or computer for each banker, strong quinella and strong trifecta, also when the app is minimised.');
     }
 
