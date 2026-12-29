@@ -313,3 +313,35 @@ Past races: 11 to 28 December 2026, five or more runners, final odds.
 **Removed from the app the same day:** Guidelines, Winner profiles, Checklist, post-race reviews, notes from past races and the review
 trigger. They had added no hits (`ai-accuracy-review.md`). Their five tables, and their columns in
 `race_analyses`, were dropped later that day (migrations `2026-12-28-000027` and `000028`).
+
+## 12. The fit of the first 3 (on trial since 2026-12-29)
+
+The question was which facts help on top of the odds. One thing did: how well the race card backs our first 3. It says when to trust
+the three, not which to pick, so it is shown as a mark (*Good fit*, *Normal fit*, *Poor fit*) and changes no pick, chance or ticket.
+
+- **For the three:** drawn side by side, raced four times or more, many seconds and thirds, more prize money than the others.
+  **Against:** first or second run after a break, expected leader, drawn six places or more apart. The odds price each runner on its
+  own, so they cannot show what the draw does to two runners together. All eight facts pointed the same way in both halves of the races.
+- **Formula** (`FirstThreeFit`): each fact has a weight, counted from the average of the race. Every three of the seven likeliest
+  runners keep their chance from the odds (section 4) times e to the sum of their weights, and all threes together are brought back
+  to 100%. Fit = the corrected chance of our three against the one from the odds. Good from 1.062, poor under 0.954. A fact the feed
+  does not give counts as average.
+- **Learned** on 10,483 races of 11 to 27 December 2026. In the table each race is judged by weights learned on other days:
+
+| | Races | All 3 right | The odds said |
+|---|---|---|---|
+| Good fit | 3,145 | 15.3% | 13.0% |
+| Normal fit | 4,193 | 17.6% | 16.7% |
+| Poor fit | 3,145 | 11.4% | 13.2% |
+
+- It shows most in clear races: at a chance of 20 to 30% the three hit 22% with a poor fit and 31% with a good one, at 30% or more 27%
+  and 41% (fresh races included).
+- **Fresh races** (550 of 28 December, `FirstThreeFit` itself): good 18.3% (said 14.1%), poor 13.2% (said 14.2%). Promising, not
+  proven: the poor side hardly showed.
+- **Saved** in `race_tickets`, field `tickets`: `fit` with its `score` and `mark`. No migration. Tickets saved before have none.
+- **Judged** on the analysis page, *First 3 by fit*, by the same verdict as the tickets.
+- **Tested, and no help:** changing the picks or the quinella pairs by these facts, 11,514 patterns of two facts, today's track bias,
+  jockeys and trainers doing well that day, the inside runner when the third and fourth choice have nearly the same odds.
+
+Check: `FirstThreeFit`, fed the raw feed replies of 11,033 races, gives the same mark as the study in 97% of them, and never good
+for poor or the other way round.
