@@ -345,3 +345,51 @@ the three, not which to pick, so it is shown as a mark (*Good fit*, *Normal fit*
 
 Check: `FirstThreeFit`, fed the raw feed replies of 11,033 races, gives the same mark as the study in 97% of them, and never good
 for poor or the other way round.
+
+## 13. The roughies (on trial since 2026-12-29)
+
+The question was which runners outside our first 3 still finish in the first three, and what gives them away. At least one of them
+does in 85% of the races, two or more in 32%. The app now lists two of them for each race, the *roughies*.
+
+| Place in the odds | 4th | 5th | 6th | 7th | 8th |
+|---|---|---|---|---|---|
+| Finished in the first three | 40% | 32% | 23% | 17% | 13% |
+
+- **The odds are fair to outsiders on the whole**, so the two best are nearly always the next two in the odds (the 4th and 5th choice
+  in 84% of the races). The signs on the race card hardly change who they are, they say which one to trust.
+- **For:** many seconds and thirds, in the first four in 4 of its last 5, fourth to sixth last start, fourth to sixth run after a
+  break, trap 1 in the UK and Ireland, drawn inside (on turf in the middle), younger, more prize money. **Against:** three runs or
+  fewer, first or second run after a break, last win 2 or 3 starts ago, front row from gate 6 out in harness races, the widest quarter
+  on dirt, the rail on turf, near the lead and above all one of several leaders, least prize money, the runner the expert's comment
+  names first, blinkers off.
+- Outsiders given 25 to 50% by the odds came in 25% of the time with three or more signs against than for them (the odds said 34%),
+  and 43% with three or more for than against them (the odds said 37%).
+- **Formula** (`Roughies`): the chance of a first-three finish from the odds (section 10), its log-odds moved by the weights of the
+  signs, each counted from the average of the race. A fact the feed does not give counts as average. The two highest chances outside
+  the first 3 are the roughies. Good signs = at least 1.05 times the chance from the odds, poor signs = under 0.95 times.
+- **Learned** on 11,033 races of 11 to 28 December 2026. The weights were fixed on 29 December at 00:58 UTC and have not been touched
+  since. In the table the roughies of each race are picked by weights learned on other days (the 10,483 races of section 11):
+
+| | Roughies | Came in | The odds said |
+|---|---|---|---|
+| Good signs | 8,179 | 36.0% | 33.2% |
+| Normal signs | 8,823 | 37.4% | 37.4% |
+| Poor signs | 3,964 | 33.6% | 37.1% |
+
+- One or both came in in 63.1% of these races (the 4th and 5th choice: 62.6%). The first 3 and the roughies together held the whole
+  first three in 59.0%, the first 3 alone in 15.0%.
+- **Fresh races** (550 of 28 December): good signs 39.2% (said 33.3%), poor signs 35.3% (said 38.0%), one or both in 63.6%. In the
+  first 36 races of 29 December the signs did not help. Promising, not proven.
+- **Saved** in `race_tickets`, field `tickets`: `roughies`, each with its `number`, `chance`, what the odds alone `said`, its `mark`
+  and its signs in words (`for`, `against`). No migration. Tickets saved before have none.
+- **Judged** on the analysis page, *Roughies by their signs*: every roughie counts once, against what its odds said. On the Results tab
+  each is ticked or crossed, but they are not counted as hits.
+- **Kind of race:** 202 settings (going, surface, distance, turn, field, class, pace, country) say no more than the odds, but for a few
+  more roughies on wet dirt in Japan. In plain numbers most come in with a favourite at $4 or more (97% of the races, two or more in
+  64%) and in fields of 13 or more (94%), fewest with a favourite under $1.60 (77%).
+- **Tested, and no help on top of the signs:** price moves, place prices, how each track, draw or running style did there on other days,
+  trainers, sires, jockeys, the signs of our own first 3, and a computer search with boosted trees (worse than this list).
+
+Check: `Roughies`, fed the raw feed replies of the 11,033 races, gives the same two as the study in all but five. The study read
+"Tongue Tie OFF [Blinkers]" as blinkers off, and Devonport Synthetic as turf; the app reads both right. The past figures above are with
+the gear read right, which changed no weight.
