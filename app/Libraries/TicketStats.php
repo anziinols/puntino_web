@@ -15,9 +15,6 @@ final class TicketStats
 {
     public const DISCIPLINES = ['T' => 'Thoroughbred', 'G' => 'Greyhound', 'H' => 'Harness'];
 
-    /** Field sizes (runners when the tickets were saved), by the most runners in each group. */
-    public const SIZES = [6 => '6 or fewer', 8 => '7 to 8', 11 => '9 to 11', PHP_INT_MAX => '12 or more'];
-
     /**
      * The five tickets of a race. size = how many quinella pairs it holds, or the most trifecta bets. past = the same ticket
      * on past races at their final odds, in those where it was strong at each bar (ExoticChances::BARS) and in all: hits,
@@ -76,12 +73,11 @@ final class TicketStats
      *
      * @return array{
      *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
-     *     groups: array<string, list<array<string, string|array>>>, counted: list<array{0: array, 1: array}>,
-     *     roughies: array{races: int, in: int, held: int, signs: array<string, array>}
+     *     groups: array<string, list<array<string, string|array>>>, roughies: array{races: int, in: int, held: int, signs: array<string, array>},
+     *     counted: list<array{0: array, 1: array}>
      * } waiting and left = the races listed() with these choices that have no result yet, or are not counted; tickets = by
-     *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, by ticket shown();
-     *     groups = by period (newest first), type, size and chance, each with its label and a total by ticket shown(), and for
-     *     'top3' by fit (best first); roughies =
+     *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, by ticket shown(); groups = by
+     *     period (newest first), each with its label and a total by ticket shown(), and for 'top3' by fit (best first); roughies =
      *     of the races listed() that were saved with them: how many had one in the first three (in), in how many the top 3 and
      *     the roughies held the whole first three (held), and by their signs (SIGNS) a total that counts every roughie; counted =
      *     every race with a result that counts, whatever the choices, and its score(), for TicketPatterns
@@ -91,7 +87,7 @@ final class TicketStats
         $shown   = self::shown($f);
         $tickets = array_fill_keys([...array_keys(self::TICKETS), 'top3'], self::NOTHING);
         $scores  = array_fill_keys($shown, []);
-        $groups  = ['period' => [], 'type' => [], 'size' => [], 'chance' => [], 'fit' => []];
+        $groups  = ['period' => [], 'fit' => []];
         $counted = [];
         $waiting = $left = 0;
         $rough   = ['races' => 0, 'in' => 0, 'held' => 0, 'signs' => []];
@@ -422,10 +418,7 @@ final class TicketStats
     /** The groups a race's bet counts in: group => [its place in the list, its label]. $days = how many days all the races span. */
     private static function groupsOf(array $row, array $s, float $days): array
     {
-        $date  = strtotime($row['race_date']);
-        $types = array_keys(self::DISCIPLINES);
-        $size  = min(array_filter(array_keys(self::SIZES), static fn ($most) => $row['field'] <= $most));
-        $tens  = min(9, (int) floor(10 * $s['chance'] + 1e-9));
+        $date = strtotime($row['race_date']);
 
         if ($days <= 14) {
             [$from, $period] = [$date, date('j M Y', $date)];
@@ -436,12 +429,8 @@ final class TicketStats
             [$from, $period] = [strtotime(date('Y-m-01', $date)), date('F Y', $date)];
         }
 
-        return [
-            'period' => [$from, $period],
-            'type'   => [array_search($row['discipline'], $types, true), self::DISCIPLINES[$row['discipline']]],
-            'size'   => [$size, self::SIZES[$size]],
-            'chance' => [$tens, (10 * $tens) . ' to ' . (10 * $tens + 10) . '%'],
-        ] + (isset($s['fit']) ? ['fit' => [array_search($s['fit'], array_keys(self::FITS), true), self::FITS[$s['fit']]['name']]] : []);
+        return ['period' => [$from, $period]]
+            + (isset($s['fit']) ? ['fit' => [array_search($s['fit'], array_keys(self::FITS), true), self::FITS[$s['fit']]['name']]] : []);
     }
 
     /** Every winning order of a result, by bet: one of each, more after a dead heat. A quinella is given one way round only. */

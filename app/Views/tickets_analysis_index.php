@@ -4,10 +4,10 @@ use App\Libraries\ExoticChances;
 use App\Libraries\TicketStats;
 
 /**
- * How the saved tickets did, all together. The races one by one are
+ * How the saved tickets did, all together, and the patterns in them (tickets_analysis_patterns.php). The races one by one are
  * under the Results tab of the dashboard (tickets_results_list.php).
  *
- * @var array $filters @var bool $saving @var int $pending @var array $stats @var int $total
+ * @var array $filters @var bool $saving @var int $pending @var array $stats @var array $patterns @var int $total
  */
 
 $strong  = $filters['races'] === 'strong';
@@ -51,14 +51,13 @@ $changes = [
     'better' => 'better than before, by more than luck explains.',
     'worse'  => 'worse than before, by more than luck explains.',
 ];
-$splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners', 'Runners'], 'chance' => ['By the chance given', 'Chance given']];
 ?>
 <?= $this->extend('templates/main_template') ?>
 
 <?= $this->section('title') ?>Analysis<?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
-<?php /* ticket_analysis.js: submits the filters when one changes, and looks for new results (settle) */ ?>
+<?php /* ticket_analysis.js: submits the filters when one changes, turns the tabs of the patterns, and looks for new results (settle) */ ?>
 <section class="panel analysis racing" id="ticketAnalysis" data-settle-url="<?= esc(site_url('tickets/settle'), 'attr') ?>" data-pending="<?= (int) $pending ?>">
     <div class="panel-head db-head">
         <div>
@@ -157,6 +156,8 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
 
     <?php endif; ?>
 
+    <?= view('tickets_analysis_patterns', ['patterns' => $patterns, 'filters' => $filters, 'cell' => $cell, 'rate' => $rate, 'said' => $said, 'pct' => $pct]) ?>
+
     <?php if ($counted > 0): ?>
     <section class="an-card">
         <h2 class="an-h">How the tickets and the first 3 did</h2>
@@ -202,6 +203,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
         </table></div>
     </section>
 
+    <div class="pt-pair tk-trials">
     <section class="an-card">
         <h2 class="an-h">First 3 by fit <span class="rc-count">on trial</span></h2>
         <p class="an-sub">The fit says how well the race card backs our first 3 on top of the odds. If it works, a good fit hits more often than said and a poor one less often.
@@ -247,20 +249,7 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
             </table></div>
         <?php endif; ?>
     </section>
-
-    <?php foreach ($splits as $by => [$title, $head]): ?>
-        <section class="an-card">
-            <h2 class="an-h"><?= $title ?></h2>
-            <div class="table-wrap"><table class="table an-group tk-split<?= count($shown) > 3 ? ' is-many' : '' ?>">
-                <thead><tr><th><?= $head ?></th><?php foreach ($shown as $label): ?><th><?= $label ?></th><?php endforeach; ?></tr></thead>
-                <tbody>
-                <?php foreach ($stats['groups'][$by] as $g): ?>
-                    <tr><th scope="row"><?= $g['label'] ?></th><?php foreach ($shown as $key => $label): ?><td><?= $cell($g[$key] ?? null) ?></td><?php endforeach; ?></tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table></div>
-        </section>
-    <?php endforeach; ?>
+    </div>
     <?php endif; ?>
 </section>
 

@@ -269,11 +269,6 @@ final class TicketStatsTest extends CIUnitTestCase
 
         $this->assertSame([['27 Dec 2026', '1/2', '1/2'], ['26 Dec 2026', '1/1', '1/1']], array_map(static fn ($g) => [$g['label'], $g['q3']['hits'] . '/' . $g['q3']['races'], $g['t24']['hits'] . '/' . $g['t24']['races']], $stats['groups']['period']));
 
-        $by = static fn (string $by) => array_map(static fn ($g) => [$g['label'], ($g['q3']['hits'] ?? '-') . '/' . ($g['q3']['races'] ?? '-'), ($g['t24']['hits'] ?? '-') . '/' . ($g['t24']['races'] ?? '-')], $stats['groups'][$by]);
-        $this->assertSame([['Thoroughbred', '0/1', '0/1'], ['Greyhound', '2/2', '2/2']], $by('type'));
-        $this->assertSame([['7 to 8', '2/2', '2/2'], ['12 or more', '0/1', '0/1']], $by('size'));
-        $this->assertSame([['50 to 60%', '-/-', '2/3'], ['60 to 70%', '2/3', '-/-']], array_slice($by('chance'), -2)); // each bet by its own chance
-
         // The earlier half has the one race more
         $this->assertSame([[2, 1], [1, 1]], array_map(static fn ($h) => [$h['races'], $h['hits']], $stats['halves']['q3']));
     }
@@ -339,7 +334,7 @@ final class TicketStatsTest extends CIUnitTestCase
         $stats = TicketStats::build([], self::CHOICES);
 
         $this->assertSame([0, 0, 0], [$stats['waiting'], $stats['left'], $stats['tickets']['t24']['races']]);
-        $this->assertSame(['period' => [], 'type' => [], 'size' => [], 'chance' => [], 'fit' => []], $stats['groups']);
+        $this->assertSame(['period' => [], 'fit' => []], $stats['groups']);
         $this->assertEquals(['races' => 0, 'in' => 0, 'held' => 0, 'signs' => []], $stats['roughies']);
         $this->assertSame('few', TicketStats::change(...$stats['halves']['t24']));
     }

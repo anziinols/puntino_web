@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Libraries\ExoticChances;
 use App\Libraries\RacingFeeds;
 use App\Libraries\TicketNotifier;
+use App\Libraries\TicketPatterns;
 use App\Libraries\TicketService;
 use App\Libraries\TicketStats;
 use App\Libraries\WebPush;
@@ -23,8 +24,8 @@ use Throwable;
  *                         bar and bets = the bar for a strong ticket and the trifecta size chosen on the page)
  * GET tickets/saved       its Results tab: the saved races one by one, with their results (JSON with the cards as HTML; filters
  *                         in the query string)
- * GET analysis            how the saved tickets did, all together (filters in the query string: without a bar all races count, and
- *                         quinella and trifecta can be 'all')
+ * GET analysis            how the saved tickets did, all together, and the patterns in them (TicketPatterns; filters in the
+ *                         query string: without a bar all races count, and quinella and trifecta can be 'all')
  * POST tickets/settle     look for the results of saved tickets, a few at a time (JSON)
  */
 class Tickets extends BaseController
@@ -104,12 +105,15 @@ class Tickets extends BaseController
         }
         $rows     = $model->ready() ? $model->saved($filters) : [];
         $stats    = TicketStats::build($rows, $filters);
+        $patterns = TicketPatterns::build($stats['counted'], $filters);
+        unset($stats['counted']); // the races themselves are not for the page
 
         return view('tickets_analysis_index', [
             'filters'  => $filters,
             'saving'   => $model->ready(),
             'pending'  => $model->ready() ? $model->countDue() : 0,
             'stats'    => $stats,
+            'patterns' => $patterns,
             'total'    => count($this->listed($rows, $filters)),
         ]);
     }

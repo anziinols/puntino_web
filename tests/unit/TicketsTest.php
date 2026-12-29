@@ -228,6 +228,9 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertMatchesRegularExpression('~In <strong>1 race</strong> one or both came in <strong>100%</strong> of the time \(past test 63%\)\.\s*Our first 3 and the roughies together held the whole first three <strong>100%</strong> of the time \(past test 59%\)~', $analysis); // 6 was third, behind 3 and 1
         $this->assertMatchesRegularExpression('~<th scope="row">Normal signs</th>\s*<td>.*?1 of 2, said \d+%.*?Too few yet.*?37%, said 37%~s', $analysis);
         $this->assertStringNotContainsString('<article', $analysis); // the races are under the Results tab only
+        $this->assertStringContainsString('10,483 past races, 1 of yours', $analysis);
+        $this->assertMatchesRegularExpression('~<th scope="row">5 or 6 runners<br><span class="pt-and">\+</span> Two bankers<small>about 12 a day</small></th>\s*<td>.*?88%</span>.*?179 of 204, said 84%.*?</td>\s*<td><span class="pt-few">1 of 1</span>~s', $analysis); // this race was one
+        $this->assertMatchesRegularExpression('~<th scope="row">1st</th>\s*<td class="pt-heat-6"><b>37%</b><small>0 of 1</small></td>\s*<td class="pt-heat-3"><b>21%</b><small>1 of 1</small>~', $analysis); // our 1st choice ran second
 
         $html = $this->saved();
         $this->assertMatchesRegularExpression('~<b class="tk-num is-placed">3</b><span class="tk-pct">8\d%</span><span class="tk-mark is-hit">.*?</span>\s*<span class="tk-place">1st</span>~', $html);
@@ -257,6 +260,8 @@ final class TicketsTest extends CIUnitTestCase
 
         // All sizes side by side there, but not under the Results tab
         $html = $this->page('analysis', ['quinella' => 'all', 'trifecta' => 'all']);
+        preg_match_all('~role="tab" id="pt-tab-(\w+)"~', $html, $tabs);
+        $this->assertSame(['q1', 'q3', 't6', 't12', 't24', 'top3'], $tabs[1]);
         $this->assertStringContainsString('Trifecta: up to 12 bets hit rate', $html);
         $this->assertStringContainsString('<th>Quinella: best pair</th><th>Quinella: best 3 pairs</th><th>Trifecta: up to 6 bets</th>', $html);
         $this->assertStringContainsString('with 3 bets, paid $2.50', $this->saved(['quinella' => 'all', 'trifecta' => 'all']));

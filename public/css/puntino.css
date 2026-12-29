@@ -1387,6 +1387,101 @@ button.is-busy::before {
 .tk-split.is-many th:first-child { width: 14%; }
 .tk-only { margin: -4px 0 18px; }
 
+/* Analysis: patterns, and how the races finish (tickets_analysis_patterns.php). Past races, the saved ones beside or under them */
+.pt-card { padding: 22px 24px 26px; border: 1px solid rgba(233, 185, 73, .3); border-radius: var(--radius); background: rgba(255, 255, 255, .02); }
+.pt-card > .an-sub { max-width: 100ch; }
+.pt-h { margin: 28px 0 4px; color: var(--gold-light); font-family: 'Outfit', system-ui, sans-serif; font-size: 1.05rem; font-weight: 600; }
+.pt-card strong { color: var(--text); }
+.pt-tabs { flex-wrap: wrap; margin: 4px 0 0; }
+.pt-none { margin: 20px 0 0; color: var(--text-muted); }
+.pt-tabs + div .pt-h:first-child, .pt-pair .pt-h { margin-top: 22px; }
+.pt-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 4px 26px; align-items: start; }
+.pt-pair > .table-wrap { margin-top: 10px; }
+
+.pt-list { table-layout: fixed; }
+.pt-list th:first-child { width: 45%; }
+.pt-list th:last-child { width: 24%; }
+.pt-list th, .pt-list td { white-space: normal; }
+.pt-list tbody th, .pt-list tbody td { padding-top: 11px; padding-bottom: 11px; }
+.pt-list.is-most thead th:first-child { color: #8FE3B1; }
+.pt-list.is-least thead th:first-child { color: #FFB4A6; }
+.pt-list.is-most thead th:first-child::before { content: '▲ '; }
+.pt-list.is-least thead th:first-child::before { content: '▼ '; }
+.pt-list th small { display: block; margin-top: 2px; color: var(--text-muted); font-size: .8rem; font-weight: 400; }
+.pt-list .an-bar { min-width: 0; width: 100%; }
+.pt-list .an-bar-track { min-width: 18px; }
+.pt-and { color: var(--gold); }
+.pt-few, .pt-list td b { font-variant-numeric: tabular-nums; }
+.pt-any > * { background: rgba(233, 185, 73, .07); }
+
+/* Two scales; every figure on them has a contrast of 4.7 or more. How often: the more gold, the more */
+.pt-heat-0 { background: #153A20; }
+.pt-heat-1 { background: #294624; }
+.pt-heat-2 { background: #425529; }
+.pt-heat-3 { background: #5F662E; }
+.pt-heat-4 { background: #A6913C; }
+.pt-heat-5 { background: #CAA643; }
+.pt-heat-6 { background: #E9B949; }
+/* Against the usual: gold = more, red = less, so that a fact without a pattern looks plain */
+.pt-same   { background: #1B412E; }
+.pt-more-1 { background: #4D5B2B; }
+.pt-more-2 { background: #757333; }
+.pt-more-3 { background: #AB933D; }
+.pt-more-4 { background: #E9B949; }
+.pt-less-1 { background: #523B24; }
+.pt-less-2 { background: #783F28; }
+.pt-less-3 { background: #9B422B; }
+.pt-less-4 { background: #C9472F; }
+[class*='pt-heat-'], .pt-same, [class*='pt-more-'], [class*='pt-less-'] { color: #fff; }
+.pt-heat-4, .pt-heat-5, .pt-heat-6, .pt-more-3, .pt-more-4 { color: var(--ink); }
+.pt-key { white-space: nowrap; }
+.pt-key i { display: inline-block; width: 12px; height: 12px; margin-left: 6px; border-radius: 3px; vertical-align: -1px; }
+
+.pt-map { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px 16px; margin: 0; }
+.pt-map dt { align-self: center; font-size: .92rem; font-weight: 600; }
+.pt-map dd { margin: 0; }
+.pt-map ul { display: flex; flex-wrap: wrap; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.pt-map li { flex: 1 1 0; min-width: 84px; display: grid; align-content: center; gap: 1px; padding: 8px 6px 7px; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.pt-map li:hover { outline: 2px solid var(--gold-light); outline-offset: -2px; }
+.pt-map span { font-size: .74rem; line-height: 1.25; }
+.pt-map b { font-size: 1.12rem; line-height: 1.3; }
+.pt-map small { font-size: .74rem; }
+
+.pt-places { border-collapse: separate; border-spacing: 2px; }
+.pt-card .pt-places th, .pt-card .pt-places td { padding: 7px 8px; border: 0; }
+.pt-places td { border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.pt-places thead th { text-align: center; white-space: normal; }
+.pt-places thead th:first-child { text-align: left; }
+.pt-places tbody tr:hover { background: none; }
+.pt-places b { display: block; font-size: 1.05rem; }
+.pt-places small { font-size: .76rem; }
+
+.pt-shares { display: grid; gap: 11px; margin: 12px 0 0; padding: 0; list-style: none; font-size: .92rem; }
+.pt-shares li { display: grid; grid-template-columns: 7em minmax(0, 1fr) 2.8em 3.6em; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+.pt-shares b, .pt-shares small { text-align: right; }
+.pt-shares small { color: var(--text-muted); font-size: .84rem; }
+.pt-heads b, .pt-heads small { color: var(--gold); font-family: 'Outfit', system-ui, sans-serif; font-size: .68rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+.tk-trials { gap: 0 26px; }
+.tk-trials .table-wrap { margin-top: 0; }
+
+@media (max-width: 700px) {
+    .pt-card { padding: 16px 14px 20px; }
+    .pt-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); }
+    .pt-key { white-space: normal; }
+    .pt-tabs button { justify-content: center; padding: 9px 8px; font-size: .86rem; line-height: 1.25; }
+    .pt-map { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+    .pt-map dd { margin-bottom: 12px; }
+    .pt-map li { flex-basis: calc(100% / var(--row) - 2px); min-width: 0; padding: 8px 3px 7px; } /* --row = how many fit; the last row fills up */
+    .pt-card .pt-list th, .pt-card .pt-list td { padding: 10px 8px; }
+    .pt-list .an-bar-track { display: none; } /* no room: the numbers say the same */
+    .pt-list .an-bar-val { min-width: 0; }
+    .pt-list th:first-child { width: 48%; }
+    .pt-list thead th { font-size: .66rem; letter-spacing: .08em; }
+    .pt-shares li { grid-template-columns: 6.4em minmax(0, 1fr) 2.6em 3.2em; gap: 8px; }
+    .pt-card .pt-places th, .pt-card .pt-places td { padding: 7px 4px; }
+    .pt-places thead th { font-size: .62rem; letter-spacing: .05em; }
+}
+
 /* Tickets: notifications on this device */
 .tk-alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 18px; padding: 14px 18px; border: 1px solid rgba(233, 185, 73, .3); border-radius: 12px; }
 .tk-alerts > div { flex: 1 1 260px; }
