@@ -13,7 +13,7 @@ minimised or closed.
 1. **Dashboard → Notifications on this device → Turn on.** The browser gives an address for this device; it is saved in
    `push_subscriptions` with the choices of the page (strong from 60, 70 or 80%, the biggest trifecta, race types; with up to 60 bets the tickets grow with the race). Every device has
    its own choices, and changing them on the page changes its notifications.
-2. **A race is read on the odds of its last two minutes** (when the page says *Ready*): by an open Tickets page, or by the
+2. **A race is read on the odds of its last two minutes** (when the page says *Ready*): by an open dashboard or form guide, or by the
    background check `php spark tickets:watch`, which needs no page.
 3. **`TicketNotifier` sends the message** through the browser maker's push service, which wakes the device. `ticket_alerts`
    records what each device was told, so it gets each of the three once per race, however many pages are open.
@@ -58,10 +58,10 @@ Browsers allow notifications only on https; `http://localhost` is the one except
 
 ## Good to know
 
-- Without the background check, notifications come only while a Tickets page is open. On a computer it may be minimised; a
+- Without the background check, notifications come only while the dashboard or a form guide is open. On a computer it may be minimised; a
   phone stops a minimised page after a while.
 - The messages are signed with `writable/credentials/push-key.pem`, made on first use. If it is lost, each device subscribes
-  again when its Tickets page is next opened.
+  again when its dashboard is next opened.
 - Signing out does not turn the notifications off; the button does. A blocked or deleted user gets none.
 - A message that was not delivered three minutes after the listed start is dropped.
 - Problems are written to `writable/logs` ("Push:" and "Tickets:").

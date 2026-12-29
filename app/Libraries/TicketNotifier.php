@@ -7,13 +7,13 @@ use App\Models\TicketAlertModel;
 use Throwable;
 
 /**
- * Notifications of the Tickets page: tells every device that asked for them about a banker, a strong quinella or a strong
+ * Notifications about the tickets: tells every device that asked for them about a banker, a strong quinella or a strong
  * trifecta, by the bar, trifecta size and race types chosen on that device. Only on the odds of the last two minutes, when
- * the Tickets page calls a race Ready. Each device is told each of the three once per race.
+ * the dashboard calls a race Ready. Each device is told each of the three once per race.
  *
  * Paused while Config\Puntino::$ticketAlerts is false: then race() does nothing.
  *
- * Called wherever a race's late odds are read: by an open Tickets page and by the background check (php spark tickets:watch).
+ * Called wherever a race's late odds are read: by an open dashboard or form guide and by the background check (php spark tickets:watch).
  */
 class TicketNotifier
 {

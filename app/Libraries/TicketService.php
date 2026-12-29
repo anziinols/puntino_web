@@ -6,13 +6,13 @@ use App\Models\RaceTicketModel;
 use Throwable;
 
 /**
- * Saves the tickets and bankers of the Tickets page and looks up how their races ended, so their hits can be counted
+ * Saves the tickets and bankers of the races and looks up how their races ended, so their hits can be counted
  * (TicketStats).
  * It reads and writes the race_tickets table only.
  *
- * A ticket is saved when its race is read inside the last two minutes: by an open Tickets page, and with no page open by
- * watch(), when the system's scheduler runs php spark tickets:watch every minute. Results are looked up by both, and when
- * the analysis page opens.
+ * A ticket is saved when its race is read inside the last two minutes: by an open dashboard or form guide, and with no page
+ * open by watch(), when the system's scheduler runs php spark tickets:watch every minute. Results are looked up by all of
+ * them, and when the analysis page opens.
  */
 class TicketService
 {

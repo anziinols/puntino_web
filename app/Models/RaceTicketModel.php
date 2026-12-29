@@ -7,7 +7,7 @@ use App\Shared\Traits\HasUlid;
 use CodeIgniter\Model;
 
 /**
- * The saved tickets of the Tickets page (TicketService): one per race, the system's own, so the same for every user.
+ * The saved tickets of the races (TicketService): one per race, the system's own, so the same for every user.
  * All times are UTC.
  */
 class RaceTicketModel extends Model

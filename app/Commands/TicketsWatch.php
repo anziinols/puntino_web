@@ -7,7 +7,7 @@ use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 
 /**
- * The background check of the Tickets page: does what an open Tickets page does, with no page open. To be started every
+ * The background check of the tickets: does what an open dashboard does, with no page open. To be started every
  * minute by the system's scheduler (dev_guide/TICKET_NOTIFICATIONS.md).
  */
 class TicketsWatch extends BaseCommand
