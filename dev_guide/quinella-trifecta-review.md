@@ -535,3 +535,68 @@ Four times as fast as one search for each size, with the same tickets in all 10,
 
 **Check:** the new code, fed the past races again, gives every line of the old `past-races.csv` and all the old figures of the page. The file has two
 new columns, `q6` and `t60`.
+
+## 16. Third place from outside our five (study of 2026-12-29)
+
+The question: third place often goes to a runner that is neither in our first 3 nor a roughie. How can it be told before the start?
+
+It is true, and third place is where it happens most. Winner from outside our five (here: the five shortest prices) 9% of the races, second 16%, third
+**23%** (2,616 of 11,175; in the saved races 98 of 412). It was our 6th choice in 40% of the cases, the 7th in 25%, the 8th in 15%, and later in
+20%. Two in three cost between $13 and $41.
+
+**Which race: this can be told, from the odds alone.** The ticket formula gives the chance that third place goes to anyone but the five:
+
+| The odds said | Races | It did | Said | In the saved races |
+|---|---|---|---|---|
+| under 10% | 1,803 | 2% | 2% | 2 of 58 |
+| 10 to 20% | 2,836 | 14% | 15% | 11 of 112 |
+| 20 to 30% | 2,946 | 26% | 25% | 22 of 108 |
+| 30 to 40% | 2,305 | 36% | 34% | 41 of 100 |
+| 40% or more | 1,285 | 46% | 45% | 22 of 34 |
+
+It is most common with 13 or more runners (45%), 11 or 12 (36%), a favourite at $4 or more (41%), in harness races (32%); least in greyhound races (13%) and with
+6 runners (13%). Type, field, prices and 184 facts of the outsiders against those of our five said no more than the formula.
+
+**Which runner: hardly.** 184 facts were tested on the 38,511 runners outside our five, on top of their odds. Eight stand out (luck: about one in two
+such tests gives one), all small. Came in the first three against what the odds said:
+
+| For | | Against | |
+|---|---|---|---|
+| ran often in the last weeks | 16.5% (14.7) | at most three runs | 11.4% (12.7) |
+| many seconds and thirds | 18.7% (17.6) | first starter | 11.1% (13.4) |
+| box or trap 1, greyhounds | 25.6% (21.3) | front row, wide, harness | 9.7% (12.9) |
+| empty box beside it, greyhounds | 19.9% (15.8) | blinkers taken off | 10.1% (12.8) |
+| front row, inside three, harness | 16.0% (13.8) | first tip of the expert | 18.1% (22.2) |
+
+- Runners of the same price with these for them came in 15.4% of the time, with them against 11.5%.
+- To pick one it is of no use: the best outsider by the facts came in in 23.4% of the races, by the price alone 23.0%. Signs chosen on one half of the days
+  did nothing on the other half. For exactly third the facts add nothing at all.
+- No help: price moves, place prices, running style with many front runners, form of the last start.
+
+**What does help: more runners for third.** The ticket of up to 60 bets has 6.5 runners for third place on average, the one of 24 bets 5.7, and more for
+second (5.3 against 4.1). When third came from outside our five, that runner was on the ticket for third in 60% of the races against 37%, and the ticket still hit
+in 37% of them against 17% (saved races: 38% against 16%).
+
+**On every race card since 29 December.** Under the roughies stands, for example, *34% that 3rd place goes outside our five, most likely to 7 13% or 11 9%*.
+
+- **Formula** (`ExoticChances::third()`): the chances of all orders of the ticket formula (section 8) with a runner in third place that is neither in the first 3 nor
+  a roughie, added up. The two named have the highest chance of finishing exactly third, the percentages beside them. In a race of five there is no
+  other runner, so there is no line.
+- **Check** on the 10,483 past races, now with the roughies the app picks (by their signs, with weights learned on other days) in place of the 4th and 5th price:
+
+| The card says | Races | It happened | The odds said |
+|---|---|---|---|
+| under 10% | 1,691 | 2% | 2% |
+| 10 to 19% | 2,625 | 14% | 15% |
+| 20 to 29% | 2,745 | 26% | 25% |
+| 30 to 39% | 2,178 | 34% | 35% |
+| 40% or more | 1,244 | 46% | 45% |
+| all | 10,483 | 23.3% | 23.2% |
+
+- **The two named** took it in 64% of the races where it happened: they are third in 15.0% of all races, said 14.4%. They are nearly always the next two in the
+  odds, so they are no tip, only the likeliest of the rest.
+- **Saved** in `race_tickets`, field `tickets`, as `third`: its `chance` and the `runners` named. No migration. For races saved with roughies before that
+  `TicketStats::complete()` works it out from the saved odds and roughies when they are read.
+- **Judged** on the analysis page, *Roughies by their signs*: how often third place went outside our five, and how often it was said to. On the Results tab the
+  card adds *It did: 9 was 3rd* or *It did not*. It is no bet, so it counts for no hit. The first 112 saved races: 26 = 23%, said 24%.
+- It changes no pick and no ticket.
