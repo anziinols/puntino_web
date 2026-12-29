@@ -5,7 +5,7 @@ namespace App\Libraries;
 /** A race from the feed (RacingFeeds::ladbrokesRace()) as the AI chat reads it. Pure: no database or feed access. */
 final class RaceCard
 {
-    /** Everything the feed gives except the result and ids, with each runner's market chance (market_pct). */
+    /** Everything the feed gives except the result, silks and ids, with each runner's market chance (market_pct). */
     public static function context(array $race): array
     {
         $runners = [];

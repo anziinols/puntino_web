@@ -1,5 +1,6 @@
 <?php
 
+use App\Controllers\RacingFeed;
 use App\Controllers\TicketAlerts;
 use App\Controllers\Tickets;
 use App\Database\Migrations\AddBankersToRaceTickets;
@@ -169,6 +170,24 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('23% <small class="muted-cell">2,442 of 10,483</small>. By the chance the card gave it:', $html); // third place outside our five
         $this->assertStringContainsString('2% <small class="muted-cell">31 of 1,691</small> with under 10%, 14% <small', $html);
         $this->assertStringContainsString('was third in 64% <small class="muted-cell">1,570 of 2,442</small>', $html);
+    }
+
+    public function testTheMeetingsOfADate(): void
+    {
+        $feed = function (array $query): TestResponse {
+            $this->request->setGlobal('get', $query);
+
+            return $this->controller(RacingFeed::class)->execute('index');
+        };
+        cache()->save('racing_feed_' . md5('https://api.ladbrokes.com.au/affiliates/v1/racing/meetings?date_from=2026-12-27&date_to=2026-12-27&category=G'), [
+            'data' => ['meetings' => [['meeting' => 'm1', 'name' => 'Sandown', 'date' => '2026-12-27T00:00:00Z', 'country' => 'AUS', 'state' => 'VIC', 'races' => [['id' => self::RACE, 'race_number' => 5, 'name' => 'Cup', 'start_time' => '2026-12-27T03:02:00Z', 'status' => 'Open']]]]],
+        ], 60);
+
+        $d = json_decode((string) $feed(['date' => '2026-12-27', 'category' => 'g'])->getJSON(), true);
+        $this->assertSame([['m1', 'Sandown', '2026-12-27', [self::RACE]]], array_map(static fn ($m) => [$m['id'], $m['name'], $m['date'], array_column($m['races'], 'id')], $d['meetings']));
+        foreach ([['date' => '27.12.2026'], ['date' => '2026-12-27', 'category' => 'X'], ['hours' => '25'], []] as $query) {
+            $feed($query)->assertStatus(400);
+        }
     }
 
     public function testNotificationsArePaused(): void
