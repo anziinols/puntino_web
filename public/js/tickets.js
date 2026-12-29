@@ -199,13 +199,16 @@
 
     const gold = on => (on ? ' is-gold' : ''); // the runner numbers inside are gold
 
+    const FITS = { good: ['Good fit', 'badge-success'], normal: ['Normal fit', 'badge-user'], poor: ['Poor fit', 'badge-error'] };
+
     // The likeliest three, each with its own chance of finishing in the first three: every banker is among them. They hit
-    // when all three of them do (top3)
-    function firstThree({ runners, bankers, top3 }) {
+    // when all three of them do (top3). Their fit says how well the race card backs them
+    function firstThree({ runners, bankers, top3, fit }) {
+        const [fitName, fitClass] = FITS[fit.mark];
         const isBanker = x => bankers.some(b => b.number === x.number);
         return bet('First 3', bankers.length ? `Banker${bankers.length > 1 ? 's' : ''}` : '', `
             <ul class="tk-lines">${runners.slice(0, 3).map(x => `<li class="${gold(isBanker(x))}">${nums([x.number])}<span class="tk-pct">${pct(x.first3)}</span></li>`).join('')}</ul>
-            <p class="tk-sum"><b>${pct(top3)}</b> for all 3${bankers.length && runners.length < 8 ? '<br>A place bet pays only the first two' : ''}</p>`);
+            <p class="tk-sum"><b>${pct(top3)}</b> for all 3 <span class="badge ${fitClass}">${fitName}</span>${bankers.length && runners.length < 8 ? '<br>A place bet pays only the first two' : ''}</p>`);
     }
 
     function quinella(q) {

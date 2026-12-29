@@ -158,6 +158,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('Too rare <small class="muted-cell">4 of 6</small>', $html);
         $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
         $this->assertStringContainsString('26% <small class="muted-cell">583 of 2,281</small>', $html);
+        $this->assertStringContainsString('15% <small class="muted-cell">480 of 3,145</small> with a good fit (the odds said 13%)', $html);
     }
 
     public function testWithoutItsTableThePagesWorkAndSayThatNothingIsSaved(): void
@@ -216,6 +217,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('R5 Cup', $html);
         $this->assertMatchesRegularExpression('~1st <b class="tk-num is-placed">3</b></span>\s*<span class="tk-finish">2nd <b class="tk-num is-placed">1</b></span>\s*<span class="tk-finish">3rd <b class="tk-num is-placed">6</b>~', $html);
         $this->assertStringContainsString('<article class="tk-race is-settled is-', $html);
+        $this->assertStringContainsString('</b> for all 3 <span class="badge badge-user">Normal fit</span>', $html);
         $this->assertStringContainsString('with 3 bets, paid $2.50', $html);
         $this->assertStringContainsString('<span class="tk-name">Sandown R5 Cup</span>', $html);
 

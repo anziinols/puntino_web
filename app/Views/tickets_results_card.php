@@ -17,6 +17,7 @@ $saved   = json_decode($r['tickets'], true);
 $score   = TicketStats::score($r, $bar); // null = no result yet, or not counted
 $runners = TicketStats::runners($r); // likeliest first: every banker is among the first three
 $bankers = count($saved['bankers']);
+$fit     = $saved['fit']['mark'] ?? null; // null = saved before fits were
 
 // What counts in the totals of the page, and how much of it hit
 $counted = [];
@@ -65,7 +66,7 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
                             <?php if ($x['hit'] !== null): ?><span class="tk-place"><?= $x['place'] === null ? 'Unplaced' : $ordinal($x['place']) ?></span><?php endif; ?></li>
                     <?php endforeach; ?>
                 </ul>
-                <p class="tk-sum"><b><?= $pct(TicketStats::race($r)['top3']) ?></b> for all 3<?php if ($strong && ! $bankers): ?><br>No banker, so not counted<?php endif; ?></p>
+                <p class="tk-sum"><b><?= $pct(TicketStats::race($r)['top3']) ?></b> for all 3<?php if ($fit !== null): ?> <span class="badge <?= ['good' => 'badge-success', 'normal' => 'badge-user', 'poor' => 'badge-error'][$fit] ?>"><?= TicketStats::FITS[$fit]['name'] ?></span><?php endif; ?><?php if ($strong && ! $bankers): ?><br>No banker, so not counted<?php endif; ?></p>
             </section>
 
             <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket($saved, $key); $s = $score[$key] ?? null; $isStrong = TicketStats::strong($saved, $key, $bar); ?>

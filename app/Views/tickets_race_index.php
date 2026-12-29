@@ -37,6 +37,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         A ticket is <strong>strong</strong> when its own chance reaches the bar you choose: the three pairs together for the quinella, the ticket of the size you choose for the trifecta.
         A higher bar means fewer races and more hits (table at the end of the page).
         A <strong>banker</strong> is a runner with a chance of at least <?= round(100 * ExoticChances::BANKER) ?>% of finishing in the first three. The <strong>first 3</strong> are a hit when all 3 of them finish in the first three, in any order.
+        Their <strong>fit</strong> says how well the race card backs these three on top of the odds: starts, placings, prize money, breaks, running style and draw. Trust them more with a good fit and less with a poor one. It is on trial and changes no pick.
         Gold runner numbers mark strong bets and bankers. Use them once the race says <strong>Ready</strong>: odds from the last two minutes are as good as the final ones, earlier odds are not.
         They hit more often than the rest, but no profit is proven.</p>
 
@@ -135,6 +136,8 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
             The best pair is counted in the races whose three pairs together were strong.</p>
         <p class="an-sub"><b>First 3</b> in the same races, all 3 of them in the first three: <?= $past(TicketStats::TOP3_PAST['banker']) ?> with a banker, <?= $past(TicketStats::TOP3_PAST['all']) ?> in all races. About 2 races in 9 had a banker.
             A place bet pays only the first two when a race has 5 to 7 runners: there 76% of the bankers made that.</p>
+        <p class="an-sub"><b>Fit</b> of the first 3 in the same races:
+            <?= implode(', ', array_map(static fn ($f) => $past($f['past']) . ' with a ' . strtolower($f['name']) . ' (the odds said ' . round(100 * $f['past'][2]) . '%)', TicketStats::FITS)) ?>.</p>
     </details>
 </section>
 
