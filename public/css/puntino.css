@@ -1052,22 +1052,28 @@ h1 {
 .fg-comment-runner { margin: 0 0 10px; font-size: .9rem; line-height: 1.6; }
 .fg-details { margin: 0; padding-left: 18px; color: var(--text-muted); font-size: .86rem; line-height: 1.7; }
 .fg-runner .badge { vertical-align: 1px; }
+@container runners (max-width: 1000px) {
+    .fg-runners th, .fg-runners td { padding-left: 6px; padding-right: 6px; }
+    .fg-runners .fg-c-runner { min-width: 150px; }
+    .fg-long { display: none; }
+}
 /* Too narrow for them all: only the place, number, silk, runner, barrier and odds; the rest moves under the name */
 @container runners (max-width: 875px) {
     .fg-runners .fg-hide-m { display: none; }
     .fg-runners th, .fg-runners td { padding: 11px 6px; }
     .fg-runners th:first-child, .fg-runners td:first-child { padding-left: 12px; }
     .fg-runners th:last-child, .fg-runners td:last-child { padding-right: 12px; }
-    .fg-runners .fg-c-runner { width: 100%; }
+    .fg-runners .fg-c-runner { width: 100%; min-width: 0; }
     .fg-runner td { vertical-align: top; }
     .fg-silk { width: 26px; height: 26px; }
-    .fg-horse { overflow-wrap: anywhere; }
+    .fg-horse, .fg-horse .nowrap { overflow-wrap: anywhere; white-space: normal; }
     .fg-meta-sm { display: grid; gap: 2px; margin-top: 5px; color: var(--text-muted); font-size: .78rem; line-height: 1.4; }
     .fg-meta-sm div { display: flex; flex-wrap: wrap; gap: 2px 10px; }
     .fg-meta-sm i { color: rgba(169, 194, 177, .65); font-style: normal; font-weight: 600; }
     .fg-meta-sm .fg-form { font-size: .76rem; }
     .table tr.fg-detail td { padding: 12px 12px 14px; }
 }
+@container runners (max-width: 340px) { .fg-runners .fg-c-silk { display: none; } } /* small phones: room for the name */
 
 /* The result of a race that has run */
 .fg-result { margin-bottom: 20px; padding: 18px 20px; border: 1px solid rgba(233, 185, 73, .25); border-radius: var(--radius); background: rgba(233, 185, 73, .05); }

@@ -227,7 +227,7 @@
         // Greyhounds: the number is the box, so one column has both, unless a reserve runs from another box
         const boxes  = r.discipline === 'G' && list.every(x => !x.barrier || String(x.barrier) === String(x.number));
         const hasBar = !boxes && list.some(x => x.barrier);
-        const barTh  = r.discipline === 'G' ? 'Box' : 'Bar<span class="fg-hide-m">rier</span>'; // short on phones
+        const barTh  = r.discipline === 'G' ? 'Box' : 'Bar<span class="fg-long">rier</span>'; // short where there is little room
         // Harness: the second row counts from 1 again, "Sr1" (RacingFeeds::ladbrokesRace())
         const bar    = x => (x.scratched || !x.barrier ? '—' : `${esc(x.barrier)}${/^Sr/.test(x.barrier_position) ? '<small>2nd row</small>' : ''}`);
         // The columns that phones leave out: heading, class, what is in it, and whether any runner has something there
@@ -272,7 +272,7 @@
             ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
             <p class="fg-hint">${ran ? 'Runners in finishing order. ' : ''}Select a runner for details.${ours ? ' Win and First 3 = its chance, by the odds alone, to win and to finish in the first three.' : ''}</p>
             <div class="table-wrap fg-wrap"><table class="table fg-runners">
-                <thead><tr>${ran ? '<th class="num">Fin</th>' : ''}<th${boxes ? ' title="Runner number and box">Box' : '>#'}</th><th><span class="sr-only">Silk</span></th><th>Runner</th>
+                <thead><tr>${ran ? '<th class="num">Fin</th>' : ''}<th${boxes ? ' title="Runner number and box">Box' : '>#'}</th><th class="fg-c-silk"><span class="sr-only">Silk</span></th><th>Runner</th>
                     ${hasBar ? `<th class="num">${barTh}</th>` : ''}${wide.map(([name, cls]) => `<th class="${cls === 'num' ? 'num ' : ''}fg-hide-m">${name}</th>`).join('')}<th class="num">Odds</th>${ours ? '<th class="num fg-hide-m">Win</th><th class="num fg-hide-m">First 3</th>' : ''}</tr></thead>
                 <tbody>${rows || `<tr><td colspan="${cols}" class="muted-cell">No runners</td></tr>`}</tbody>
             </table></div>`;
