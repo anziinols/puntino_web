@@ -191,6 +191,21 @@ final class TicketServiceTest extends CIUnitTestCase
         $this->assertEquals([1, 1], [$this->row()['quinella_strong'], $this->row()['trifecta_strong']]);
     }
 
+    public function testTheSavedTicketsOfARaceComeWithTheirResult(): void
+    {
+        $start = time() - 5 * MINUTE; // too early for the background check
+        $this->assertNull($this->service()->saved('race-1')); // none were saved
+        $this->save(self::STRONG, $start);
+
+        $row = $this->service(self::race(self::STRONG, $start, 'Interim', [1 => 1, 2 => 2, 4 => 3]))->saved('race-1');
+        $this->assertSame([null, null], [$row['status'], $row['result']]); // not final yet
+        $this->assertNull($this->service(new RuntimeException('no answer', 502))->saved('race-1')['status']);
+
+        $row = $this->service(self::race(self::STRONG, $start, 'Final', [2 => 1, 1 => 2, 4 => 3]))->saved('race-1');
+        $this->assertSame(['resulted', [2 => 1, 1 => 2, 4 => 3]], [$row['status'], json_decode($row['result'], true)['places']]);
+        $this->assertSame('resulted', $this->service(new RuntimeException('no answer', 502))->saved('race-1')['status']); // known now
+    }
+
     public function testRacesSavedBeforeTheBiggerTicketsComeWithThem(): void
     {
         $this->save(self::BANKER, time() + 60);

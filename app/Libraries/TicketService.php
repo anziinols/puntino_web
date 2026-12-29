@@ -203,6 +203,17 @@ class TicketService
 
     // ---------------- Results ----------------
 
+    /** The saved tickets of a race, with its result: looked up now when it has none yet. Null = none were saved. */
+    public function saved(string $raceId): ?array
+    {
+        $row = $this->tickets->where('race_id', $raceId)->first();
+        if ($row !== null && $row['status'] === null && $this->lookUp($row)) {
+            $row = $this->tickets->find($row['id']);
+        }
+
+        return $row === null ? null : TicketStats::complete($row);
+    }
+
     /**
      * Looks up the tickets that are due, a few at a time.
      *
