@@ -166,6 +166,9 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('15% <small class="muted-cell">480 of 3,145</small> with a good fit (the odds said 13%)', $html);
         $this->assertStringContainsString('63% <small class="muted-cell">6,610 of 10,483</small>', $html);
         $this->assertStringContainsString('36% <small class="muted-cell">2,947 of 8,179</small> with good signs (the odds said 33%)', $html);
+        $this->assertStringContainsString('23% <small class="muted-cell">2,442 of 10,483</small>. By the chance the card gave it:', $html); // third place outside our five
+        $this->assertStringContainsString('2% <small class="muted-cell">31 of 1,691</small> with under 10%, 14% <small', $html);
+        $this->assertStringContainsString('was third in 64% <small class="muted-cell">1,570 of 2,442</small>', $html);
     }
 
     public function testNotificationsArePaused(): void
@@ -300,6 +303,31 @@ final class TicketsTest extends CIUnitTestCase
         // The Results tab can ask for some of the types: this race is a greyhound race
         $this->assertStringContainsString('R5 Cup', $this->saved(['discipline' => 'TG']));
         $this->assertStringContainsString('No saved races here yet', $this->saved(['discipline' => 'TH']));
+    }
+
+    public function testTheCardGivesTheChanceThatThirdPlaceGoesOutsideOurFive(): void
+    {
+        $this->makeTable();
+        $d = json_decode((string) $this->race([1 => 2.4, 2 => 3.5, 3 => 6.0, 4 => 8.0, 5 => 12.0, 6 => 15.0, 7 => 26.0])->getJSON(), true)['tickets'];
+        $this->assertSame([[4, 5], [6, 7]], [array_column($d['roughies'], 'number'), array_column($d['third']['runners'], 'number')]);
+
+        $line = fn () => preg_match('~<p class="tk-sum">((?:(?!</p>).)* that 3rd place .*?)</p>~s', $this->saved(['races' => 'all']), $m) ? trim(preg_replace('~\s+~', ' ', $m[1])) : '';
+        $said = sprintf('<b>%d%%</b> that 3rd place goes outside our five, most likely to <b class="tk-num">6</b> %d%% or <b class="tk-num">7</b> %d%%', ...array_map(static fn ($p) => floor(100 * $p), [$d['third']['chance'], ...array_column($d['third']['runners'], 'chance')]));
+        $this->assertSame($said, $line()); // no result yet
+
+        $result = static fn (string $places) => (new RaceTicketModel())->where('race_id', self::RACE)->set(['status' => 'resulted', 'result' => '{"places":' . $places . ',"scratched":[]}'])->update();
+        $result('{"1":1,"3":2,"5":3,"7":4}');
+        $this->assertSame($said . '. <span class="tk-went">It did not.</span>', $line());
+        $this->assertMatchesRegularExpression('~Third place went outside these five <strong>0%</strong> of the time \(said \d+%, past test 23%\)~', $this->page('analysis'));
+        $result('{"1":1,"3":2,"7":3,"5":4}');
+        $this->assertSame(str_replace('tk-num">7', 'tk-num is-placed">7', $said) . '. <span class="tk-went">It did: <b class="tk-num is-placed">7</b> was 3rd.</span>', $line());
+        $this->assertStringContainsString('Third place went outside these five <strong>100%</strong> of the time', $this->page('analysis'));
+
+        // In a race of five there is no other, so there is no line
+        (new RaceTicketModel())->where('race_id', self::RACE)->delete();
+        $this->race([1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]);
+        $this->assertStringContainsString('Roughies</h3>', $this->saved(['races' => 'all']));
+        $this->assertSame('', $line());
     }
 
     public function testTheResultsTabHasPages(): void

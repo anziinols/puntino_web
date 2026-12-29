@@ -102,6 +102,11 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
                                 <span class="tk-why"><?= esc(implode(' ', array_filter([$x['for'] ? 'For: ' . implode(', ', $x['for']) . '.' : '', $x['against'] ? 'Against: ' . implode(', ', $x['against']) . '.' : '']))) ?></span></li>
                         <?php endforeach; ?>
                     </ul>
+                    <?php if (! empty($saved['third']['runners'])): $third = $score['top3']['third'] ?? null; /* who took it from outside our five; null = no result yet, or not counted */ ?>
+                        <p class="tk-sum"><b><?= $pct($saved['third']['chance']) ?></b> that 3rd place goes outside our five, most likely to
+                            <?= implode(' or ', array_map(static fn ($x) => $nums([$x['number']], $third ?? []) . ' ' . $pct($x['chance']), $saved['third']['runners'])) ?><?php if ($third !== null): ?>.
+                            <span class="tk-went"><?= $third === [] ? 'It did not.' : 'It did: ' . $nums($third, $third) . (count($third) > 1 ? ' were 3rd.' : ' was 3rd.') ?></span><?php endif; ?></p>
+                    <?php endif; ?>
                 </section>
             <?php endif; ?>
         </div>

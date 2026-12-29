@@ -45,6 +45,10 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         The <strong>roughies</strong> are the two other runners with the best chance of finishing in the first three, by the odds and such signs together (the list of runners goes by the odds alone). At the same odds, trust the one with good signs more and the one with poor signs less.
         Neither changes a pick or a ticket.</p>
 
+    <p class="an-rule">The first 3 and the roughies are <strong>our five</strong>. In nearly 1 race in 4 third place goes to another runner.
+        Each race card gives the chance of that, by the odds alone, and the two runners most likely to take it. This tells well in which races it happens, but hardly who it will be.
+        When the chance is high, the biggest trifecta covers third place best.</p>
+
     <?php if ($saving): ?>
         <p class="an-rule"><?php if ($watched): ?><strong>Tickets and bankers are saved in the background</strong>, also when this page is closed: every race, strong or not, from the odds of its last two minutes.<?php else: ?><strong>Tickets and bankers are saved while this page is open</strong>, also when it is minimised on a computer: each race of the types ticked below, strong or not, from the odds of its last two minutes. A phone stops a minimised page after a while; the background check, which works with no page open, is not running.<?php endif; ?>
             Once a race has run, its result is under the Results tab and its hits are counted under <a class="link" href="<?= site_url('analysis') ?>" data-analysis="<?= esc(site_url('analysis'), 'attr') ?>">Analysis</a>.</p>
@@ -168,6 +172,9 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
             <?= implode(', ', array_map(static fn ($f) => $past($f['past']) . ' with a ' . strtolower($f['name']) . ' (the odds said ' . round(100 * $f['past'][2]) . '%)', TicketStats::FITS)) ?>.</p>
         <p class="an-sub"><b>Roughies</b> in the same races: one or both finished in the first three in <?= $past(TicketStats::ROUGHIES_PAST['in']) ?>. The first 3 and the roughies together held the whole first three in <?= $past(TicketStats::ROUGHIES_PAST['held']) ?>, the first 3 alone in <?= $past(TicketStats::TOP3_PAST['all']) ?>.
             Each roughie counted once: <?= implode(', ', array_map(static fn ($s) => $past($s['past']) . ' with ' . strtolower($s['name']) . ' (the odds said ' . round(100 * $s['past'][2]) . '%)', TicketStats::SIGNS)) ?>.</p>
+        <p class="an-sub"><b>Third place outside our five</b> in the same races: <?= $past(TicketStats::THIRD_PAST['all']) ?>. By the chance the card gave it:
+            <?= implode(', ', array_map(static fn ($chance, $p) => $past($p) . " with {$chance}", array_keys(TicketStats::THIRD_PAST['by']), TicketStats::THIRD_PAST['by'])) ?>.
+            Where it happened, one of the two runners named was third in <?= $past(TicketStats::THIRD_PAST['named']) ?>.</p>
     </details>
 </section>
 

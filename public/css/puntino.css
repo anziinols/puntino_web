@@ -1294,6 +1294,8 @@ button.is-busy::before {
 .tk-pct { margin-left: 6px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .tk-sum { margin: 10px 0 0; color: var(--text-muted); font-size: .88rem; }
 .tk-sum b { color: #fff; font-size: 1.05rem; }
+.tk-sum .tk-num { display: inline-block; font-size: .95rem; }
+.tk-went { color: var(--text); }
 .tk-wait { grid-column: 2 / -1; align-self: center; margin: 0; color: var(--text-muted); }
 .tk-runners { grid-column: 1 / -1; min-width: 0; overflow-x: auto; }
 .tk-runners summary { width: fit-content; color: var(--text-muted); font-size: .85rem; cursor: pointer; }
