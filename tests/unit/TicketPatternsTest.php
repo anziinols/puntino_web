@@ -10,7 +10,7 @@ use CodeIgniter\Test\CIUnitTestCase;
  */
 final class TicketPatternsTest extends CIUnitTestCase
 {
-    private const CHOICES = ['races' => 'all', 'bar' => 70, 'discipline' => '', 'quinella' => 'q3', 'trifecta' => 't24'];
+    private const CHOICES = ['races' => 'all', 'bar' => 70, 'first3' => 30, 'discipline' => '', 'quinella' => 'q3', 'trifecta' => 't24'];
 
     /** A past race, but for what a test says of it. */
     private const RACE = ['type' => 'G', 'country' => 'UK', 'track' => 'Harlow', 'number' => 1, 'hour' => 1, 'runners' => 8, 'favourite' => 2.5, 'fourth' => 9, 'bankers' => 0, 'finish' => '123'];
@@ -114,9 +114,12 @@ final class TicketPatternsTest extends CIUnitTestCase
 
         $this->assertSame(['q3' => '150+2', 't24' => '150+2', 'top3' => '150+2'], $all($this->patterns($past, [], $mine)));
         $this->assertSame(['q3' => '90+2', 't24' => '90+2', 'top3' => '90+2'], $all($this->patterns($past, ['discipline' => 'G'], $mine))); // the saved ones come chosen by type already
-        $this->assertSame(['q3' => '100+1', 't24' => '100+1', 'top3' => '50+1'], $all($this->patterns($past, ['races' => 'strong'], $mine))); // the first 3 by their bankers
+        $this->assertSame(['q3' => '100+1', 't24' => '100+1', 'top3' => '150+1'], $all($this->patterns($past, ['races' => 'strong'], $mine))); // the first 3 by their own bar
         $this->assertSame(['q1', 'q3', 'q6', 't6', 't12', 't24', 't60', 'top3'], array_keys($this->patterns($past, ['quinella' => 'all', 'trifecta' => 'all'])['tickets']));
-        $this->assertSame(['past' => 110, 'saved' => 1], $this->patterns($past, ['races' => 'strong', 'bar' => 80], $mine)['races']); // with any of the tickets: 60 strong ones, 50 with a banker
+
+        $past = [[40, .35, 10, []], [50, .28, 10, ['bankers' => 1]], [60, .19, 10, []]]; // a banker makes no difference
+        $this->assertSame(['q3' => '0+0', 't24' => '0+0', 'top3' => '40+0'], $all($this->patterns($past, ['races' => 'strong'])));
+        $this->assertSame(['past' => 90, 'saved' => 0], $this->patterns($past, ['races' => 'strong', 'first3' => 20])['races']); // with any of the three
     }
 
     public function testAPastTicketGrowsUntilItReachesTheBar(): void
@@ -198,11 +201,11 @@ final class TicketPatternsTest extends CIUnitTestCase
     /** The file of the app gives the figures that the page and the dashboard name as the past test. */
     public function testThePastRacesAreThoseOfThePastTest(): void
     {
-        foreach ([...ExoticChances::BARS, 'all'] as $bar) {
-            $choices = ['races' => $bar === 'all' ? 'all' : 'strong', 'bar' => $bar === 'all' ? ExoticChances::BAR : $bar] + self::CHOICES;
+        foreach (array_map(null, [...ExoticChances::BARS, 'all'], [...ExoticChances::TOP3_BARS, 'all']) as [$bar, $first3]) {
+            $choices = ['races' => $bar === 'all' ? 'all' : 'strong', 'bar' => $bar === 'all' ? ExoticChances::BAR : $bar, 'first3' => (int) $first3] + self::CHOICES;
             $tickets = TicketPatterns::build([], ['quinella' => 'all', 'trifecta' => 'all'] + $choices)['tickets'];
             $grown   = TicketPatterns::build([], ['quinella' => 'qgrow', 'trifecta' => 'tgrow'] + $choices)['tickets'];
-            $past    = array_map(static fn ($t) => $t['past'][$bar], TicketStats::TICKETS) + ['top3' => TicketStats::TOP3_PAST[$bar === 'all' ? 'all' : 'banker']];
+            $past    = array_map(static fn ($t) => $t['past'][$bar], TicketStats::TICKETS) + ['top3' => TicketStats::TOP3_PAST[$first3]];
 
             foreach ($past as $key => [$hits, $races]) {
                 $all = ($tickets + $grown)[$key]['all']['past'];

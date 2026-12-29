@@ -153,15 +153,16 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('href="' . site_url('analysis') . '"', $html);
         $this->assertStringContainsString('Welcome back, Test', $html);
         preg_match_all('~data-view="(\w+)"~', $html, $tabs);
-        $this->assertSame(['strong', 'bankers', 'all', 'results'], $tabs[1]);
+        $this->assertSame(['strong', 'first3', 'bankers', 'all', 'results'], $tabs[1]);
         preg_match_all('~<option value="(\w+)" data-sizes="([\d,]+)"( selected)?>~', $html, $tickets, PREG_SET_ORDER);
         $this->assertSame(['qgrow 3,6 selected', 'q3 3', 'q6 6', 'tgrow 6,12,24,60 selected', 'all 6,12,24,60', 't6 6', 't12 12', 't24 24', 't60 60'], array_map(static fn ($o) => "{$o[1]} {$o[2]}" . ($o[3] ?? ''), $tickets));
+        $this->assertMatchesRegularExpression('~<select id="tkFirst3">\s*<option value="20" >20%</option>\s*<option value="30" selected>30%</option>\s*<option value="40" >40%</option>~', $html);
         $this->assertMatchesRegularExpression('~<select id="tkBar">\s*<option value="all">All races</option>\s*<option value="60" >60%</option>\s*<option value="70" selected>70%</option>\s*<option value="80" >80%</option>~', $html);
         $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
         $this->assertStringContainsString('Too rare <small class="muted-cell">4 of 6</small>', $html);
         $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
         $this->assertStringContainsString('79% <small class="muted-cell">3,035 of 3,831</small>', $html); // the trifecta that grows
-        $this->assertStringContainsString('26% <small class="muted-cell">583 of 2,281</small>', $html);
+        $this->assertStringContainsString('30% <small class="muted-cell">781 of 2,627</small> from 20%, 37% <small class="muted-cell">302 of 807</small> from 30%, 48% <small class="muted-cell">111 of 231</small> from 40%, 15% <small', $html);
         $this->assertStringContainsString('15% <small class="muted-cell">480 of 3,145</small> with a good fit (the odds said 13%)', $html);
         $this->assertStringContainsString('63% <small class="muted-cell">6,610 of 10,483</small>', $html);
         $this->assertStringContainsString('36% <small class="muted-cell">2,947 of 8,179</small> with good signs (the odds said 33%)', $html);
@@ -250,6 +251,10 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('with 5 bets, paid $2.50', $this->saved(['bar' => '80']));
         $this->assertStringContainsString('<span class="tk-name">Sandown R5 Cup</span>', $html);
 
+        // The first 3 have 41%: strong from 20, 30 and 40%, whatever the bankers
+        $this->assertMatchesRegularExpression('~First 3\s*<span class="badge badge-pending">Strong</span>\s*<span class="badge badge-pending">Bankers</span>~', $this->saved(['first3' => '40']));
+        $this->assertStringContainsString('First 3 hit rate</span> <span class="an-tile-value">0%', preg_replace('~\s+~', ' ', $this->page('analysis', ['bar' => '70', 'first3' => '40'])));
+
         // A bet that was not strong is shown and marked, but the strong view does not count it
         $this->assertStringNotContainsString('Not strong, so not counted', $html);
         $this->assertStringContainsString('1 of 2 hit', $this->saved(['trifecta' => 't6'])); // the trifecta of up to 6 bets had 51%
@@ -258,12 +263,15 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringNotContainsString('Not strong, so not counted', $this->saved(['trifecta' => 't6', 'races' => 'all']));
         $this->assertStringContainsString('<option value="80" selected>80%</option>', $strong = $this->page('analysis', ['bar' => '80']));
         $this->assertMatchesRegularExpression('~whose own chance was <strong>80% or more</strong>.*?<a class="link" href="[^"]*bar=all&discipline=&quinella=qgrow&trifecta=tgrow~s', $strong);
+        $this->assertStringContainsString('the chance of all 3 was <strong>30% or more</strong>', $strong);
+        $this->assertMatchesRegularExpression('~<select name="first3">\s*<option value="20" >20%</option>\s*<option value="30" selected>~', $strong);
 
         // The analysis counts all races, unless a bar is chosen
         foreach ([[], ['bar' => 'all'], ['bar' => '55'], ['races' => 'all', 'bar' => '80']] as $choice) {
             $html = $this->page('analysis', $choice);
             $this->assertMatchesRegularExpression('~<option value="all">All races</option>\s*<option value="60" >60%</option>\s*<option value="70" >70%</option>\s*<option value="80" >80%</option>~', $html);
             $this->assertStringNotContainsString('Counted now', $html);
+            $this->assertStringNotContainsString('<select name="first3">', $html); // without a bar for the tickets there is none for the first 3
         }
 
         // All sizes side by side

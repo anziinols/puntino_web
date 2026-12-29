@@ -26,10 +26,11 @@
     const errorBox  = document.getElementById('tkErrors');
     const quinellaInput = document.getElementById('tkQuinella');
     const trifectaInput = document.getElementById('tkTrifecta');
-    const barInput      = document.getElementById('tkBar');
-    const choices       = { quinella: quinellaInput, trifecta: trifectaInput, bar: barInput }; // by their names on the server
+    const barInput    = document.getElementById('tkBar');
+    const first3Input = document.getElementById('tkFirst3');
+    const choices     = { quinella: quinellaInput, trifecta: trifectaInput, bar: barInput, first3: first3Input }; // by their names on the server
     const viewTabs  = document.getElementById('tkViews');
-    const strongTab = viewTabs.querySelector('[data-view="strong"]');
+    const barTabs   = ['strong', 'first3'].map(name => viewTabs.querySelector(`[data-view="${name}"]`)); // there only with a bar
     const typeBoxes = [...document.querySelectorAll('#tkTypes input')];
     const results   = document.getElementById('tkResults'); // the Results tab: its choices, and in savedList its races
     const savedList = document.getElementById('tkSaved');
@@ -64,7 +65,7 @@
         linkAnalysis();
     }
 
-    // The analysis page opens with the tickets chosen here, and with all races: the bar is chosen there
+    // The analysis page opens with the tickets chosen here, and with all races: the bars are chosen there
     function linkAnalysis() {
         const { quinella, trifecta } = chosen();
         root.querySelectorAll('[data-analysis]').forEach(a => { a.href = `${a.dataset.analysis}?${new URLSearchParams({ quinella, trifecta })}`; });
@@ -187,10 +188,10 @@
     }
 
     // --- Render ---
-    // A ticket is strong when its own chance reaches the bar, as in TicketStats::strong(). Without a bar (all races) none is
-    // called strong, and every race with late odds is ready
+    // A ticket is strong when its own chance reaches the bar, as in TicketStats::strong(); the first 3 have a bar of their own.
+    // Without a bar (all races) none is called strong, and every race with late odds is ready
     const noBar     = () => barInput.value === 'all';
-    const reaches   = chance => !noBar() && percent(chance) >= Number(barInput.value);
+    const reaches   = (chance, input = barInput) => !noBar() && percent(chance) >= Number(input.value);
     // A ticket with several sizes grows with the race, as in TicketStats::ticket(): the smallest that reaches the bar, or else the
     // biggest. Without a bar it grows up to the one the page starts with
     const growTo    = () => Number((noBar() ? barInput.querySelector('[selected]') : barInput).value);
@@ -202,10 +203,11 @@
         const tickets = sizes(trifectaInput).map(most => ({ most, ...t.trifecta.tickets[most] }));
         return trifectaInput.value === 'all' ? tickets : [grown(tickets)];
     };
-    const isStrong  = r => !!r.tickets && [theQuinella(r.tickets), ...theTrifectas(r.tickets)].some(t => reaches(t.chance));
+    const strong3   = r => !!r.tickets && reaches(r.tickets.top3, first3Input);
+    const isStrong  = r => !!r.tickets && (strong3(r) || [theQuinella(r.tickets), ...theTrifectas(r.tickets)].some(t => reaches(t.chance)));
     const hasBanker = r => !!r.tickets && r.tickets.bankers.length > 0;
     const isReady   = r => r.late && !!r.tickets && (noBar() || isStrong(r) || hasBanker(r));
-    const VIEWS     = { strong: isStrong, bankers: hasBanker, all: () => true }; // the tabs of coming races, and the races each shows
+    const VIEWS     = { strong: isStrong, first3: strong3, bankers: hasBanker, all: () => true }; // the tabs of coming races, and the races each shows
     const ticked    = () => typeBoxes.filter(b => b.checked).map(b => b.value);
 
     function shown() {
@@ -213,8 +215,9 @@
         return [...races.values()].filter(r => types.includes(r.type)).sort((a, b) => a.startMs - b.startMs || a.name.localeCompare(b.name));
     }
 
-    function bet(name, mark, body, cls = '') {
-        return `<section class="tk-bet${cls}"><h3 class="an-label">${name}${mark ? ` <span class="badge badge-pending">${mark}</span>` : ''}</h3>${body}</section>`;
+    // marks = the words to stand beside its name; an empty one is left out
+    function bet(name, marks, body, cls = '') {
+        return `<section class="tk-bet${cls}"><h3 class="an-label">${name}${marks.filter(Boolean).map(mark => ` <span class="badge badge-pending">${mark}</span>`).join('')}</h3>${body}</section>`;
     }
 
     const gold = on => (on ? ' is-gold' : ''); // the runner numbers inside are gold
@@ -224,17 +227,18 @@
     const marked = (mark, what) => `<span class="badge ${MARKS[mark]}">${mark[0].toUpperCase()}${mark.slice(1)} ${what}</span>`;
 
     // The likeliest three, each with its own chance of finishing in the first three: every banker is among them. They hit
-    // when all three of them do (top3). Their fit says how well the race card backs them
+    // when all three of them do (top3), and are strong by the chance of that. Their fit says how well the race card backs them
     function firstThree({ runners, bankers, top3, fit }) {
         const isBanker = x => bankers.some(b => b.number === x.number);
-        return bet('First 3', bankers.length ? `Banker${bankers.length > 1 ? 's' : ''}` : '', `
-            <ul class="tk-lines">${runners.slice(0, 3).map(x => `<li class="${gold(isBanker(x))}">${nums([x.number])}<span class="tk-pct">${pct(x.first3)}</span></li>`).join('')}</ul>
+        const strong   = reaches(top3, first3Input);
+        return bet('First 3', [strong && 'Strong', bankers.length && `Banker${bankers.length > 1 ? 's' : ''}`], `
+            <ul class="tk-lines${gold(strong)}">${runners.slice(0, 3).map(x => `<li class="${gold(isBanker(x))}">${nums([x.number])}<span class="tk-pct">${pct(x.first3)}</span></li>`).join('')}</ul>
             <p class="tk-sum"><b>${pct(top3)}</b> for all 3 ${marked(fit.mark, 'fit')}${bankers.length && runners.length < 8 ? '<br>A place bet pays only the first two' : ''}</p>`);
     }
 
     function quinella({ pairs, chance }) {
         const strong = reaches(chance);
-        return bet('Quinella', strong ? 'Strong' : '', `
+        return bet('Quinella', [strong && 'Strong'], `
             <ul class="tk-lines${gold(strong)}${pairs.length > 3 ? ' is-pairs' : ''}">${pairs.map(p => `<li>${nums(p.runners)}<span class="tk-pct">${pct(p.chance)}</span></li>`).join('')}</ul>
             <p class="tk-sum"><b>${pct(chance)}</b> with all ${pairs.length} bets</p>`);
     }
@@ -243,7 +247,7 @@
         const strong = reaches(chance);
         const boxed  = places[0].length === places[2].length; // the same runners in every place
         const lines  = boxed ? [['Box', places[0]]] : [['1st', places[0]], ['2nd', places[1]], ['3rd', places[2]]];
-        return bet(trifectaInput.value === 'all' ? `Trifecta: up to ${most} bets` : 'Trifecta', strong ? 'Strong' : '', `
+        return bet(trifectaInput.value === 'all' ? `Trifecta: up to ${most} bets` : 'Trifecta', [strong && 'Strong'], `
             <ul class="tk-lines${gold(strong)}">${lines.map(([label, numbers]) => `<li><span class="tk-place">${label}</span><span class="tk-set">${nums(numbers)}</span></li>`).join('')}</ul>
             <p class="tk-sum"><b>${pct(chance)}</b> with ${bets} bets</p>`, ' tk-trifecta');
     }
@@ -252,7 +256,7 @@
     // the race card, and what those signs are
     function roughies(rows) {
         const why = x => [['For', x.for], ['Against', x.against]].filter(([, signs]) => signs.length).map(([side, signs]) => `${side}: ${signs.map(esc).join(', ')}.`).join(' ');
-        return bet('Roughies', '', `
+        return bet('Roughies', [], `
             <ul class="tk-lines">${rows.map(x => `<li>${nums([x.number])}<span class="tk-pct" title="${pct(x.said)} by the odds alone">${pct(x.chance)}</span>${marked(x.mark, 'signs')}<span class="tk-why">${why(x)}</span></li>`).join('')}</ul>`, ' tk-roughies');
     }
 
@@ -296,7 +300,7 @@
         if (!listed.length) return 'No races in the next hour.';
         const unread = listed.filter(r => !r.seen).length;
         return unread ? `Reading the odds of ${unread} race${unread === 1 ? '' : 's'}…`
-            : `No ${view === 'bankers' ? 'banker' : `ticket at ${barInput.value}% or more`} in the next hour so far. The odds are read again as each race comes closer. Every race is under All.`;
+            : `No ${{ bankers: 'banker', first3: `first 3 at ${first3Input.value}% or more` }[view] ?? `ticket at ${barInput.value}% or more`} in the next hour so far. The odds are read again as each race comes closer. Every race is under All.`;
     }
 
     function render() {
@@ -404,12 +408,11 @@
         render();
         if (name === 'results') loadSaved();
     }
-    // Without a bar no race is strong: that tab goes, and All takes its place until there is a bar again
+    // Without a bar no race is strong: those tabs go, and All takes their place until there is a bar again
     function chooseBar() {
-        const had = !strongTab.hidden;
-        strongTab.hidden = noBar();
-        document.getElementById('tkSavedRaces').hidden = noBar(); // the Results tab then has all races too
-        if (had && noBar() && view === 'strong') show('all');
+        const had = !barTabs[0].hidden;
+        [...barTabs, document.getElementById('tkFirst3Bar'), document.getElementById('tkSavedRaces')].forEach(el => { el.hidden = noBar(); }); // the Results tab then has all races too
+        if (had && noBar() && ['strong', 'first3'].includes(view)) show('all');
         if (!had && !noBar() && view === 'all') show('strong');
     }
     viewTabs.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));

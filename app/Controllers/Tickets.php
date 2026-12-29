@@ -180,6 +180,7 @@ class Tickets extends BaseController
         return [
             'races'      => $val('races') === 'all' ? 'all' : 'strong',
             'bar'        => $this->oneOf('bar', ExoticChances::BARS, ExoticChances::BAR),
+            'first3'     => $this->oneOf('first3', ExoticChances::TOP3_BARS, ExoticChances::TOP3_BAR),
             'discipline' => implode('', array_intersect(array_keys(TicketStats::DISCIPLINES), str_split($val('discipline')))), // the Results tab can ask for two: "TG"
             'quinella'   => $ticket('quinella', 'qgrow'),
             'trifecta'   => $ticket('trifecta', 'tgrow'),

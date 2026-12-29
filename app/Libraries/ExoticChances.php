@@ -31,6 +31,10 @@ final class ExoticChances
     /** Fewest runners for a ticket: with 3 or 4 it can hold every order, so it always hits and still loses the tote's cut. */
     public const MIN_RUNNERS = 5;
 
+    /** The first 3 are strong when the chance that all three of them come in reaches a bar of its own, in percent; TOP3_BAR until one is chosen. */
+    public const TOP3_BARS = [20, 30, 40];
+    public const TOP3_BAR  = 30;
+
     /**
      * Ticket sizes: how many pairs a quinella holds, and the most bets a trifecta may hold. A ticket that grows with the race
      * is the smallest of them that reaches the bar (TicketStats::ticket()). None holds more than half of all the pairs or

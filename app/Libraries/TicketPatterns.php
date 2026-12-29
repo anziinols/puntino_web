@@ -173,13 +173,13 @@ final class TicketPatterns
 
             $did = [];
             foreach ($sizes as $ticket => $names) {
+                $bar = 100 * ($ticket === 'top3' ? $f['first3'] : $f['bar']);
                 foreach ($names as $name) { // as TicketStats::ticket(): the smallest that reaches the bar, or else the biggest
-                    if ($race[$columns[$name]] >= 100 * $f['bar']) {
+                    if ($race[$columns[$name]] >= $bar) {
                         break;
                     }
                 }
-                // As TicketStats::strong(): the best pair goes by its three pairs, the first 3 by a banker
-                if ($all || ($ticket === 'top3' ? $race[$columns['bankers']] > 0 : $race[$columns[$ticket === 'q1' ? 'q3' : $name]] >= 100 * $f['bar'])) {
+                if ($all || $race[$columns[$ticket === 'q1' ? 'q3' : $name]] >= $bar) { // as TicketStats::strong(): the best pair goes by its three pairs
                     $did[$ticket] = [$race[$columns[$name]] / 10000, $race[$columns['hits']][$place[$name]] === '1'];
                 }
             }

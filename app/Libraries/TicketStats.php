@@ -34,8 +34,8 @@ final class TicketStats
         'tgrow' => ['name' => 'Trifecta: grows with the race',  'bet' => 'trifecta', 'sizes' => ExoticChances::TRIFECTA_BETS, 'past' => [60 => [4095, 5748, .88], 70 => [3035, 3831, .85], 80 => [1592, 1814, .80], 'all' => [6221, 10483, .87]]],
     ];
 
-    /** The top 3 in the same past races, where it had a banker and in all: hits, races. */
-    public const TOP3_PAST = ['banker' => [583, 2281], 'all' => [1577, 10483]];
+    /** The top 3 in the same past races, where its own chance reached each bar (ExoticChances::TOP3_BARS) and in all: hits, races. */
+    public const TOP3_PAST = [20 => [781, 2627], 30 => [302, 807], 40 => [111, 231], 'all' => [1577, 10483]];
 
     /**
      * The fits of a top 3 (FirstThreeFit), best first. past = the same races, each judged by weights learned on other days:
@@ -71,11 +71,12 @@ final class TicketStats
      * and over the races with known dividends (paidRaces) the $1 bets staked and what came back. A top 3 is no bet, so it
      * has no dividends.
      *
-     * @param list<array>                                                        $rows RaceTicketModel::saved()
-     * @param array{races: string, bar: int, quinella: string, trifecta: string} $f    races 'strong' = a ticket counts only in races where
-     *                                                                                 it was strong at this bar, a top 3 only in
-     *                                                                                 those with a banker; quinella and trifecta =
-     *                                                                                 the tickets broken down: shown()
+     * @param list<array>                                                                     $rows RaceTicketModel::saved()
+     * @param array{races: string, bar: int, first3: int, quinella: string, trifecta: string} $f    races 'strong' = a ticket counts only
+     *                                                                                              in races where it was strong at this bar, a top
+     *                                                                                              3 only where it reached its own (first3);
+     *                                                                                              quinella and trifecta = the tickets broken
+     *                                                                                              down: shown()
      *
      * @return array{
      *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
@@ -101,7 +102,7 @@ final class TicketStats
         $days    = $dates === [] ? 0 : (strtotime(max($dates)) - strtotime(min($dates))) / DAY;
 
         foreach ($rows as $row) {
-            $score = self::score($row, $f['bar']);
+            $score = self::score($row, $f['bar'], $f['first3']);
             if ($score === null) {
                 if (self::listed($row, $f)) {
                     $row['status'] === null ? $waiting++ : $left++;
@@ -156,20 +157,20 @@ final class TicketStats
         return [...array_keys(array_filter(self::TICKETS, $chosen, ARRAY_FILTER_USE_BOTH)), 'top3'];
     }
 
-    /** Is a saved race under the Results tab, and counted on the analysis page, with these choices (as for build()): any race, or one with a strong chosen ticket or a banker? */
+    /** Is a saved race under the Results tab, and counted on the analysis page, with these choices (as for build()): any race, or one with a strong chosen ticket or top 3? */
     public static function listed(array $row, array $f): bool
     {
-        $saved = json_decode($row['tickets'], true);
-        if ($f['races'] === 'all' || $saved['bankers'] !== []) {
+        if ($f['races'] === 'all') {
             return true;
         }
+        $saved = json_decode($row['tickets'], true);
         foreach (array_diff(self::shown($f), ['top3']) as $key) {
             if (self::strong($saved, $key, $f['bar'])) {
                 return true;
             }
         }
 
-        return false;
+        return self::reaches(self::race($row, false)['top3'], $f['first3']);
     }
 
     /**
@@ -208,14 +209,14 @@ final class TicketStats
 
     /**
      * What each ticket of a saved race did, by ticket (TICKETS), and whether it was strong at this bar; and under 'top3' its
-     * top 3, which is strong with a banker. Null = no result yet, or not counted.
+     * top 3, which has a bar of its own ($first3, ExoticChances::TOP3_BARS). Null = no result yet, or not counted.
      *
      * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float, placed?: int, finish?: string, fit?: ?string}>|null
      *     back = what $1 on each of its bets returned; null = the dividends are not known. Of a top 3 only: placed = how many
      *     of them finished in the first three; finish = where every runner finished, likeliest first: "1302" = the 1st choice
      *     won, the 2nd was third, the 3rd not in the first three; fit = a key of FITS, null = saved without one
      */
-    public static function score(array $row, int $bar): ?array
+    public static function score(array $row, int $bar, int $first3): ?array
     {
         $result = self::result($row);
         if ($result === null) {
@@ -244,7 +245,7 @@ final class TicketStats
         $placed = strlen(str_replace('0', '', substr($finish, 0, 3)));
 
         return $score + ['top3' => [
-            'strong' => $saved['bankers'] !== [],
+            'strong' => self::reaches($race['top3'], $first3),
             'chance' => $race['top3'],
             'bets'   => 0,
             'hit'    => $placed === 3,

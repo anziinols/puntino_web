@@ -37,7 +37,7 @@ $cell = static fn (?array $t) => $t === null ? '<span class="muted-cell">—</sp
 
 // Each ticket and the first 3: name, and in the past test the hits, the races and what $1 paid back
 $list = array_map(static fn ($t) => [$t['name'], ...$t['past'][$strong ? $filters['bar'] : 'all']], TicketStats::TICKETS)
-    + ['top3' => ['First 3: all 3 of them', ...TicketStats::TOP3_PAST[$strong ? 'banker' : 'all'], null]];
+    + ['top3' => ['First 3: all 3 of them', ...TicketStats::TOP3_PAST[$strong ? $filters['first3'] : 'all'], null]];
 
 $verdicts = [
     'few'    => ['rc-b-closed', 'Too few yet'],
@@ -84,6 +84,15 @@ $changes = [
                 <?php endforeach; ?>
             </select>
         </label>
+        <?php if ($strong): ?>
+            <label class="an-field"><span class="an-label">First 3 from</span>
+                <select name="first3">
+                    <?php foreach (ExoticChances::TOP3_BARS as $from): ?>
+                        <option value="<?= $from ?>" <?= $from === $filters['first3'] ? 'selected' : '' ?>><?= $from ?>%</option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        <?php endif; ?>
         <label class="an-field"><span class="an-label">Type</span>
             <select name="discipline">
                 <option value="">All types</option>
@@ -112,8 +121,8 @@ $changes = [
         <a href="<?= site_url('analysis') ?>" class="an-reset">Reset</a>
     </form>
     <?php if ($strong): ?>
-        <p class="an-rule tk-only">Counted now: tickets whose own chance was <strong><?= $filters['bar'] ?>% or more</strong> (the best pair goes by its three pairs together), and the first 3 in races with a banker.
-            <a class="link" href="<?= esc(site_url('analysis?' . http_build_query(['bar' => 'all'] + array_diff_key($filters, ['races' => 0, 'bar' => 0]))), 'attr') ?>">Count all races</a></p>
+        <p class="an-rule tk-only">Counted now: tickets whose own chance was <strong><?= $filters['bar'] ?>% or more</strong> (the best pair goes by its three pairs together), and the first 3 where the chance of all 3 was <strong><?= $filters['first3'] ?>% or more</strong>.
+            <a class="link" href="<?= esc(site_url('analysis?' . http_build_query(['bar' => 'all'] + array_diff_key($filters, ['races' => 0, 'bar' => 0, 'first3' => 0]))), 'attr') ?>">Count all races</a></p>
     <?php endif; ?>
 
     <div id="settleBox" class="an-settle" role="status" <?= $pending ? '' : 'hidden' ?>>
@@ -148,7 +157,7 @@ $changes = [
             </div>
         <?php endforeach; ?>
         <div class="an-tile">
-            <span class="an-tile-label"><?= $strong ? 'Strong or banker races' : 'Races saved' ?></span>
+            <span class="an-tile-label"><?= $strong ? 'Strong races' : 'Races saved' ?></span>
             <span class="an-tile-value"><?= number_format($total) ?></span>
             <span class="an-tile-note"><?= number_format($counted) ?> counted · <?= number_format($stats['waiting']) ?> waiting for a result<?= $stats['left'] ? ' · ' . number_format($stats['left']) . ' not counted' : '' ?></span>
         </div>
@@ -208,7 +217,7 @@ $changes = [
     <section class="an-card">
         <h2 class="an-h">First 3 by fit <span class="rc-count">on trial</span></h2>
         <p class="an-sub">The fit says how well the race card backs our first 3 on top of the odds. If it works, a good fit hits more often than said and a poor one less often.
-            Only tickets saved since 29 December 2026 have one.<?php if ($strong): ?> Now only races with a banker count: choose “All races” above to count them all.<?php endif; ?></p>
+            Only tickets saved since 29 December 2026 have one.<?php if ($strong): ?> Now only a strong first 3 counts: choose “All races” above to count them all.<?php endif; ?></p>
         <?php if ($stats['groups']['fit'] === []): ?>
             <p class="muted-cell">No race with a fit has a result here yet.</p>
         <?php else: $fits = array_column(TicketStats::FITS, 'past', 'name'); ?>
@@ -230,7 +239,7 @@ $changes = [
     <section class="an-card">
         <h2 class="an-h">Roughies by their signs <span class="rc-count">on trial</span></h2>
         <p class="an-sub">The roughies are the two runners outside our first 3 with the best chance of finishing in the first three. If their signs work, those with good signs come in more often than their odds said and those with poor signs less often.
-            Only tickets saved since 29 December 2026 have them.<?php if ($strong): ?> Now only races with a strong ticket or a banker count: choose “All races” above to count them all.<?php endif; ?></p>
+            Only tickets saved since 29 December 2026 have them.<?php if ($strong): ?> Now only strong races count: choose “All races” above to count them all.<?php endif; ?></p>
         <?php $rough = $stats['roughies']; if ($rough['races'] === 0): ?>
             <p class="muted-cell">No race with roughies has a result here yet.</p>
         <?php else: $pastRate = static fn (string $what) => $pct(100 * TicketStats::ROUGHIES_PAST[$what][0] / TicketStats::ROUGHIES_PAST[$what][1]); ?>

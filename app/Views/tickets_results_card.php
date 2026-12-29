@@ -9,16 +9,19 @@ use App\Libraries\TicketStats;
  *
  * @var array $r      a row of RaceTicketModel::saved()
  * @var array $bets   heading => ticket (TicketStats::TICKETS): the chosen quinella and trifecta, or every size of them
- * @var bool  $strong only strong bets, and the top 3 of races with a banker, are counted
+ * @var bool  $strong only strong bets and a strong first 3 are counted
  * @var ?int  $bar    the chance a ticket needs to be strong (ExoticChances::BARS); null = no bar chosen, nothing is called strong
+ * @var int   $first3 the chance the first 3 need for that (ExoticChances::TOP3_BARS)
  */
 
 $result  = json_decode((string) $r['result'], true);
 $saved   = json_decode($r['tickets'], true);
 $growTo  = $bar ?? ExoticChances::BAR;
-$score   = TicketStats::score($r, $growTo); // null = no result yet, or not counted
+$score   = TicketStats::score($r, $growTo, $first3); // null = no result yet, or not counted
 $runners = TicketStats::runners($r); // likeliest first: every banker is among the first three
 $bankers = count($saved['bankers']);
+$all3    = TicketStats::race($r)['top3'];
+$strong3 = $bar !== null && TicketStats::reaches($all3, $first3);
 $fit     = $saved['fit']['mark'] ?? null; // null = saved before fits were
 $places  = array_column($runners, 'place', 'number');
 
@@ -62,15 +65,16 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
         <div class="tk-bets">
             <section class="tk-bet">
                 <h3 class="an-label">First 3
+                    <?php if ($strong3): ?><span class="badge badge-pending">Strong</span><?php endif; ?>
                     <?php if ($bankers): ?><span class="badge badge-pending">Banker<?= $bankers > 1 ? 's' : '' ?></span><?php endif; ?>
                     <?= $badge($score['top3']['hit'] ?? null) ?></h3>
-                <ul class="tk-lines">
+                <ul class="tk-lines<?= $strong3 ? ' is-gold' : '' ?>">
                     <?php foreach (array_slice($runners, 0, 3) as $x): ?>
                         <li<?= $x['banker'] ? ' class="is-gold"' : '' ?>><?= $nums([$x['number']], $x['hit'] ? [$x['number']] : []) ?><span class="tk-pct"><?= $pct($x['first3']) ?></span><?= $mark($x['hit']) ?>
                             <?php if ($x['hit'] !== null): ?><span class="tk-place"><?= $x['place'] === null ? 'Unplaced' : $ordinal($x['place']) ?></span><?php endif; ?></li>
                     <?php endforeach; ?>
                 </ul>
-                <p class="tk-sum"><b><?= $pct(TicketStats::race($r)['top3']) ?></b> for all 3<?= $fit === null ? '' : ' ' . $marked($fit, TicketStats::FITS) ?><?php if ($strong && ! $bankers): ?><br>No banker, so not counted<?php endif; ?></p>
+                <p class="tk-sum"><b><?= $pct($all3) ?></b> for all 3<?= $fit === null ? '' : ' ' . $marked($fit, TicketStats::FITS) ?><?php if ($strong && ! $strong3): ?><br>Not strong, so not counted<?php endif; ?></p>
             </section>
 
             <?php foreach ($bets as $name => $key): $ticket = TicketStats::ticket($saved, $key, $growTo); $s = $score[$key] ?? null; $isStrong = $bar !== null && TicketStats::strong($saved, $key, $bar); ?>

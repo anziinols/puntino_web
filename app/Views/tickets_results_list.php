@@ -33,7 +33,7 @@ foreach (array_diff(TicketStats::shown($filters), ['top3']) as $key) {
         A roughie is ticked when it finished in the first three; roughies are on trial and not counted as hits.</p>
     <div class="tk-list">
         <?php foreach ($rows as $r): ?>
-            <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $bar]) ?>
+            <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $bar, 'first3' => $filters['first3']]) ?>
         <?php endforeach; ?>
     </div>
 

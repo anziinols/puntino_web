@@ -35,8 +35,9 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 
     <p class="an-rule">The races of the next hour, worked out from the win odds alone: no AI is used.
         A ticket is <strong>strong</strong> when its own chance reaches the bar you choose. One that <strong>grows with the race</strong> is the smallest that gets there: <?= implode(' or ', ExoticChances::PAIRS) ?> pairs for the quinella, up to <?= implode(', ', array_slice(ExoticChances::TRIFECTA_BETS, 0, -1)) ?> or <?= max(ExoticChances::TRIFECTA_BETS) ?> bets for the trifecta. If none does, you see the biggest.
-        A higher bar means fewer races and more hits (table at the end of the page). With <strong>All races</strong> there is no bar: every race is shown, tickets grow up to <?= ExoticChances::BAR ?>% and none is called strong.
-        A <strong>banker</strong> is a runner with a chance of at least <?= round(100 * ExoticChances::BANKER) ?>% of finishing in the first three. The <strong>first 3</strong> are a hit when all 3 of them finish in the first three, in any order.
+        A higher bar means fewer races and more hits (table at the end of the page). With <strong>All races</strong> there is no bar: every race is shown, tickets grow up to <?= ExoticChances::BAR ?>% and none is called strong.</p>
+    <p class="an-rule">The <strong>first 3</strong> are our three likeliest runners. They are a hit when all 3 of them finish in the first three, in any order, and strong when the chance of that reaches a bar of its own.
+        A <strong>banker</strong> is a runner with a chance of at least <?= round(100 * ExoticChances::BANKER) ?>% of finishing in the first three.
         Gold runner numbers mark strong bets and bankers. Use them once the race says <strong>Ready</strong>: odds from the last two minutes are as good as the final ones, earlier odds are not.
         They hit more often than the rest, but no profit is proven.</p>
 
@@ -97,6 +98,15 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
             </select>
         </div>
 
+        <div class="rc-source" id="tkFirst3Bar">
+            <label for="tkFirst3">First 3 from</label>
+            <select id="tkFirst3">
+                <?php foreach (ExoticChances::TOP3_BARS as $bar): ?>
+                    <option value="<?= $bar ?>" <?= $bar === ExoticChances::TOP3_BAR ? 'selected' : '' ?>><?= $bar ?>%</option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+
         <div id="tkTypes" class="rc-types" role="group" aria-label="Race types">
             <?php foreach (TicketStats::DISCIPLINES as $key => $label): ?>
                 <label><input type="checkbox" value="<?= $key ?>" checked> <?= $label ?> <span class="n" data-n="<?= $key ?>">…</span></label>
@@ -108,6 +118,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 
     <div id="tkViews" class="rc-tabs" role="tablist" aria-label="Races">
         <button type="button" role="tab" data-view="strong" aria-selected="true">Strong <span class="n" data-count="strong">…</span></button>
+        <button type="button" role="tab" data-view="first3" aria-selected="false">First 3 <span class="n" data-count="first3">…</span></button>
         <button type="button" role="tab" data-view="bankers" aria-selected="false">Bankers <span class="n" data-count="bankers">…</span></button>
         <button type="button" role="tab" data-view="all" aria-selected="false">All <span class="n" data-count="all">…</span></button>
         <button type="button" role="tab" data-view="results" aria-selected="false">Results</button>
@@ -120,7 +131,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         <div class="rc-controls an-filters">
             <label class="an-field" id="tkSavedRaces"><span class="an-label">Races</span>
                 <select name="races">
-                    <option value="strong">Strong or banker</option>
+                    <option value="strong">Strong races</option>
                     <option value="all">All races</option>
                 </select>
             </label>
@@ -151,8 +162,8 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         </table></div>
         <p class="an-sub"><?= number_format($ticket['past']['all'][1]) ?> finished races of 11 to 28 December 2026 with <?= ExoticChances::MIN_RUNNERS ?> or more runners, at their final odds.
             The best pair is counted in the races whose three pairs together were strong. In all races, tickets that grow do so up to <?= ExoticChances::BAR ?>%.</p>
-        <p class="an-sub"><b>First 3</b> in the same races, all 3 of them in the first three: <?= $past(TicketStats::TOP3_PAST['banker']) ?> with a banker, <?= $past(TicketStats::TOP3_PAST['all']) ?> in all races. About 2 races in 9 had a banker.
-            A place bet pays only the first two when a race has 5 to 7 runners: there 76% of the bankers made that.</p>
+        <p class="an-sub"><b>First 3</b> in the same races, all 3 of them in the first three: <?= implode(', ', array_map(static fn ($bar) => $past(TicketStats::TOP3_PAST[$bar]) . " from {$bar}%", ExoticChances::TOP3_BARS)) ?>, <?= $past(TicketStats::TOP3_PAST['all']) ?> in all races.
+            About 2 races in 9 had a banker. A place bet pays only the first two when a race has 5 to 7 runners: there 76% of the bankers made that.</p>
         <p class="an-sub"><b>Fit</b> of the first 3 in the same races:
             <?= implode(', ', array_map(static fn ($f) => $past($f['past']) . ' with a ' . strtolower($f['name']) . ' (the odds said ' . round(100 * $f['past'][2]) . '%)', TicketStats::FITS)) ?>.</p>
         <p class="an-sub"><b>Roughies</b> in the same races: one or both finished in the first three in <?= $past(TicketStats::ROUGHIES_PAST['in']) ?>. The first 3 and the roughies together held the whole first three in <?= $past(TicketStats::ROUGHIES_PAST['held']) ?>, the first 3 alone in <?= $past(TicketStats::TOP3_PAST['all']) ?>.
