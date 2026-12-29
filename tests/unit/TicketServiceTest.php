@@ -99,6 +99,21 @@ final class TicketServiceTest extends CIUnitTestCase
         $this->assertEquals(2, $row['bankers']);
         $this->assertSame([1, 2], array_column($tickets['bankers'], 'number'));
         $this->assertEqualsWithDelta(array_column($shown['bankers'], 'chance'), array_column($tickets['bankers'], 'chance'), .00001);
+        $this->assertSame(['score' => 1, 'mark' => 'normal'], $tickets['fit']); // the race has no facts
+    }
+
+    public function testTheFitOfTheFirst3IsSavedWithTheTicket(): void
+    {
+        $race = self::race(self::STRONG, time() + 60);
+        foreach ($race['runners'] as &$r) {
+            $r['form'] = $r['number'] <= 3 ? '2323' : '7x';
+        }
+        unset($r);
+        $shown = ExoticChances::forRace($race);
+        $this->service()->save('race-1', $race, null, $shown, '', 70, 24);
+
+        $this->assertSame('good', $shown['fit']['mark']);
+        $this->assertSame(['score' => round($shown['fit']['score'], 3), 'mark' => 'good'], json_decode($this->row()['tickets'], true)['fit']);
     }
 
     public function testADateThatCannotBeTheRacesIsReplacedByItsStart(): void

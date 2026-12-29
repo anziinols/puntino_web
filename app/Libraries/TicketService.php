@@ -93,7 +93,7 @@ class TicketService
     }
 
     /**
-     * The bets and bankers of a race as they are saved, and as TicketStats reads them.
+     * The bets and bankers of a race and the fit of its first 3 as they are saved, and as TicketStats reads them.
      *
      * @param array $tickets ExoticChances::forRace()
      */
@@ -105,6 +105,7 @@ class TicketService
             'quinella' => array_map($slim, $tickets['quinella']['pairs']),
             'trifecta' => array_map($slim, $tickets['trifecta']['tickets']),
             'bankers'  => array_map($slim, $tickets['bankers']),
+            'fit'      => ['score' => round($tickets['fit']['score'], 3)] + $tickets['fit'],
         ];
     }
 
