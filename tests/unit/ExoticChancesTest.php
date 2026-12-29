@@ -70,6 +70,29 @@ final class ExoticChancesTest extends CIUnitTestCase
         }
     }
 
+    /** Worked out apart from this code too, from every order of the race. */
+    public function testTheChanceThatThirdPlaceGoesOutsideOurFive(): void
+    {
+        $third = static fn (array $race) => ExoticChances::forRace($race)['third'];
+
+        foreach (['T' => .1064, 'G' => .1261, 'H' => .1186] as $type => $chance) { // of six runners only 6 is neither in the first 3 nor a roughie
+            $this->assertEqualsWithDelta(['chance' => $chance, 'runners' => [['number' => 6, 'chance' => $chance]]], $third(self::race([3 => .15, 1 => .40, 6 => .04, 2 => .25, 5 => .06, 4 => .10], $type)), .0001);
+        }
+
+        $eight = self::race([1 => .30, 2 => .20, 3 => .15, 4 => .12, 5 => .09, 6 => .07, 7 => .04, 8 => .03], 'T');
+        $this->assertEqualsWithDelta(['chance' => .2521, 'runners' => [['number' => 6, 'chance' => .1104], ['number' => 7, 'chance' => .0777]]], $third($eight), .0001); // of 6, 7 and 8 the two likeliest
+
+        // With good signs 6 is a roughie, so it is one of the five, and 5 is not
+        foreach ($eight['runners'] as &$r) {
+            $r['form'] = [5 => '', 6 => '23x2325'][$r['number']] ?? '7777';
+        }
+        unset($r);
+        $this->assertSame([4, 6], array_column(ExoticChances::forRace($eight)['roughies'], 'number'));
+        $this->assertEqualsWithDelta(['chance' => .2685, 'runners' => [['number' => 5, 'chance' => .1268], ['number' => 7, 'chance' => .0777]]], $third($eight), .0001);
+
+        $this->assertSame(['chance' => 0.0, 'runners' => []], $third(self::race([1 => .4, 2 => .25, 3 => .2, 4 => .1, 5 => .05]))); // in a race of five there is no other
+    }
+
     public function testEveryOrderTogetherIsCertain(): void
     {
         foreach (['T', 'G', 'H'] as $type) {

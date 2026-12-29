@@ -113,6 +113,14 @@ final class TicketStatsTest extends CIUnitTestCase
 
         $this->assertSame($done, TicketStats::complete($done)); // nothing to add
         $this->assertSame($new = self::row([4 => 1]), TicketStats::complete($new));
+
+        // One with roughies also gets the chance that third place goes to none of our five, here to 1
+        $rough = self::rough()['roughies'];
+        $third = static fn (array $tickets) => json_decode(TicketStats::complete(['tickets' => json_encode($tickets + ['roughies' => $rough])] + $old)['tickets'], true)['third'];
+        $this->assertEquals([1], array_column($third($saved)['runners'], 'number'));
+        $this->assertEqualsWithDelta(.1259, $third($saved)['chance'], .0001); // worked out apart from this code, from every order of the race
+        $this->assertSame($third($saved), $third(json_decode(self::tickets(), true))); // also when it was saved with every ticket
+        $this->assertSame($new = self::row([4 => 1], ['tickets' => json_encode(json_decode(self::tickets(), true) + self::rough())]), TicketStats::complete($new));
     }
 
     public function testATrifectaNeedsTheRightRunnerInEachPlaceAQuinellaDoesNot(): void
@@ -252,6 +260,15 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame([4, 3, 2, ['good' => [1, 4], 'poor' => [3, 4]]], $count($all));
         $this->assertEqualsWithDelta([4 * .25, 4 * .22], array_column($all['signs'], 'expected'), 1e-9); // set against the odds, not against the chance with the signs
         $this->assertSame([3, 3, 2, ['good' => [1, 3], 'poor' => [3, 3]]], $count(TicketStats::build($rows, ['races' => 'strong'] + self::CHOICES)['roughies'])); // the races on the page: here those with a strong first 3
+    }
+
+    /** What is saved with a race since it has roughies, here 5 and 8 with these marks: only 1 is then outside our five. */
+    private static function rough(string $five = 'normal', string $eight = 'normal'): array
+    {
+        return [
+            'roughies' => [['chance' => .3, 'said' => .25, 'number' => 5, 'mark' => $five, 'for' => [], 'against' => []], ['chance' => .2, 'said' => .22, 'number' => 8, 'mark' => $eight, 'for' => [], 'against' => []]],
+            'third'    => ['chance' => .3, 'runners' => [['number' => 1, 'chance' => .3]]],
+        ];
     }
 
     public function testWithoutItsDividendWhatATicketPaidIsNotKnown(): void

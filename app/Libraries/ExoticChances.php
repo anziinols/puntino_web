@@ -43,6 +43,9 @@ final class ExoticChances
     public const PAIRS         = [3, 6];
     public const TRIFECTA_BETS = [6, 12, 24, 60];
 
+    /** Runners named as the likeliest to take third place from outside our five: third(). */
+    private const NAMED = 2;
+
     /**
      * Chances are fractions. Null when the race has no ticket: unavailableReason() says why.
      *
@@ -55,12 +58,14 @@ final class ExoticChances
      *     quinella: array{pairs: list<array{runners: list<int|string>, chance: float}>},
      *     trifecta: array{tickets: array<int, array{places: list<list<int|string>>, bets: int, chance: float}>},
      *     fit: array{mark: string, score: float},
-     *     roughies: list<array{number: int|string, chance: float, said: float, mark: string, for: list<string>, against: list<string>}>
+     *     roughies: list<array{number: int|string, chance: float, said: float, mark: string, for: list<string>, against: list<string>}>,
+     *     third: array{chance: float, runners: list<array{number: int|string, chance: float}>}
      * }|null runners likeliest first, with their chances of winning (chance) and of a first-three finish (first3), which is
      *     also a banker's chance; top3 = the chance that all of the three likeliest finish in the first three, in any order
      *     (what TicketStats counts as a hit); tickets by the most bets they may hold; fit = how well the race card backs these
      *     three (FirstThreeFit); roughies = the two best of the others (Roughies). Only these two are not worked out from the
-     *     odds alone
+     *     odds alone. third = the chance that third place goes outside our five, the first 3 and the roughies, and the runners
+     *     likeliest to take it, each with its own chance of finishing exactly third (none in a race of five)
      */
     public static function forRace(array $race): ?array
     {
@@ -81,21 +86,26 @@ final class ExoticChances
             }
         }
 
-        $running = array_values(self::running($race));
+        $running  = array_values(self::running($race));
+        $roughies = Roughies::of($race, $running, $chances['runners']);
 
         return $chances + [
             'bankers'  => array_map(static fn ($x) => ['number' => $x['number'], 'chance' => $x['first3']], $bankers),
             'fit'      => FirstThreeFit::of($running, $trios),
-            'roughies' => Roughies::of($race, $running, $chances['runners']),
+            'roughies' => $roughies,
+            'third'    => self::third($model, $roughies),
         ] + self::bets($model);
     }
 
-    /** Only the top3, quinella and trifecta of forRace(), for a race that has tickets: what follows from its odds alone. */
-    public static function tickets(array $race): array
+    /**
+     * Only the top3, quinella and trifecta of forRace(), for a race that has tickets: what follows from its odds alone. With its
+     * roughies given also the third.
+     */
+    public static function tickets(array $race, array $roughies = []): array
     {
         $model = self::model($race, false);
 
-        return ['top3' => $model['chances']['top3']] + self::bets($model);
+        return ['top3' => $model['chances']['top3']] + self::bets($model) + ($roughies === [] ? [] : ['third' => self::third($model, $roughies)]);
     }
 
     /** The quinella and trifecta of forRace(). */
@@ -198,6 +208,29 @@ final class ExoticChances
         [$x, $y, $z] = $trio;
 
         return $three($x, $y, $z) + $three($x, $z, $y) + $three($y, $x, $z) + $three($y, $z, $x) + $three($z, $x, $y) + $three($z, $y, $x);
+    }
+
+    /**
+     * The third of forRace(). The odds tell well in which races third place goes outside our five, but hardly to whom:
+     * dev_guide/quinella-trifecta-review.md, section 16.
+     */
+    private static function third(array $model, array $roughies): array
+    {
+        ['order' => $order, 'three' => $three] = $model;
+
+        $runners = [];
+        foreach (array_diff(array_slice($order, 3), array_column($roughies, 'number')) as $z) {
+            $chance = 0.0;
+            foreach ($order as $x) {
+                foreach ($order as $y) {
+                    $chance += $x === $y || $x === $z || $y === $z ? 0 : $three($x, $y, $z);
+                }
+            }
+            $runners[] = ['number' => $z, 'chance' => $chance];
+        }
+        usort($runners, static fn ($a, $b) => $b['chance'] <=> $a['chance']);
+
+        return ['chance' => (float) array_sum(array_column($runners, 'chance')), 'runners' => array_slice($runners, 0, self::NAMED)];
     }
 
     /** The runners still in the race. */

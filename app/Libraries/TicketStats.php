@@ -190,19 +190,22 @@ final class TicketStats
     }
 
     /**
-     * A saved race with every ticket of TICKETS. Those saved before 29 December 2026 have three pairs and no trifecta of up to 60
-     * bets: the bigger ones are worked out from the same saved odds. What was saved stays as it is.
+     * A saved race with every ticket of TICKETS, and with the chance that third place goes outside our five where it has
+     * roughies. Those saved up to 29 December 2026 have three pairs, no trifecta of up to 60 bets and not that chance: they are
+     * worked out from the same saved odds. What was saved stays as it is.
      */
     public static function complete(array $row): array
     {
-        if (str_contains($row['tickets'], '"' . max(ExoticChances::TRIFECTA_BETS) . '":')) {
+        $has = static fn (string $key): bool => str_contains($row['tickets'], "\"{$key}\":");
+        if ($has((string) max(ExoticChances::TRIFECTA_BETS)) && ($has('third') || ! $has('roughies'))) {
             return $row;
         }
         $saved = json_decode($row['tickets'], true);
-        $all   = ExoticChances::tickets(self::fromOdds($row));
+        $all   = ExoticChances::tickets(self::fromOdds($row), $saved['roughies'] ?? []);
 
         $saved['quinella'] = [...$saved['quinella'], ...array_slice($all['quinella']['pairs'], count($saved['quinella']))];
         $saved['trifecta'] += $all['trifecta']['tickets'];
+        $saved += array_intersect_key($all, ['third' => 0]);
 
         return ['tickets' => json_encode($saved)] + $row;
     }

@@ -93,7 +93,8 @@ class TicketService
     }
 
     /**
-     * The bets and bankers of a race, the fit of its first 3 and its roughies as they are saved, and as TicketStats reads them.
+     * The bets and bankers of a race, the fit of its first 3, its roughies and the chance that third place goes outside our five
+     * as they are saved, and as TicketStats reads them.
      *
      * @param array $tickets ExoticChances::forRace()
      */
@@ -107,6 +108,7 @@ class TicketService
             'bankers'  => array_map($slim, $tickets['bankers']),
             'fit'      => ['score' => round($tickets['fit']['score'], 3)] + $tickets['fit'],
             'roughies' => array_map(static fn (array $x): array => ['said' => round($x['said'], 5)] + $slim($x), $tickets['roughies']),
+            'third'    => ['runners' => array_map($slim, $tickets['third']['runners'])] + $slim($tickets['third']),
         ];
     }
 
