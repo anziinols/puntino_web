@@ -176,13 +176,14 @@ about 47 KB a race, and nothing else removed them).
 
 - **Races:** the next hour, all three types.
 - **Strong** (since 28 Dec) = the ticket's own chance, as printed under it, reaches the bar chosen on the page: 60, 70 or 80%, with 70%
-  to begin with. For the quinella that is the three pairs together, for the trifecta the ticket of the chosen size
+  to begin with. For the quinella that is all its pairs together. Since 29 Dec both tickets grow with the race until they get there, and
+  the first 3 have a bar of their own (section 15)
   (`ExoticChances::BARS`, `TicketStats::strong()`, and the same rule in `tickets.js`). Until then: best pair 30%+ for the quinella, best
   three 20%+ in any order for the trifecta. Why, and how often each bar hits: `tickets-and-analysis-review.md`, section 5. The page
   shows the same figures under *How often tickets and bankers hit in past races*.
 - **No ticket** while a runner has no price, or with fewer than 5 runners. With 3 or 4 runners a ticket can hold every order: it
   always hits and still loses the tote's cut.
-- **Trifecta ticket:** one bet with the best few runners for 1st, more for 2nd and more for 3rd, up to 6, 12 or 24 bets. It hits
+- **Trifecta ticket:** one bet with the best few runners for 1st, more for 2nd and more for 3rd, up to 6, 12, 24 or 60 bets. It hits
   nearly as often as the same number of separate orders (24 bets: 73% against 77%, fresh races 65% against 67%) and needs three
   lines to enter instead of 24.
 - **Timing:** each race is read every 5 minutes, then every 2, then at two minutes before the listed start, then every 20
@@ -211,7 +212,7 @@ they are fixed before the race.
 ## 9. Saved tickets and their results (the Results tab and Analysis)
 
 Since 28 Dec the results have two places. The **Results** tab of the dashboard (`tickets/saved`) lists the saved races one by one, by the
-trifecta size, bar and race types chosen on the page. **Analysis** (`/analysis`) has the totals: hit rates, verdicts and the split by day,
+tickets, bars and race types chosen on the page. **Analysis** (`/analysis`) has the totals: hit rates, verdicts and the split by day,
 and since 29 Dec the patterns (section 14), which hold the splits by type, field size and chance. "The results page" below is the analysis page, except in *Race by race*.
 
 Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app/Libraries/TicketStats.php` (counts them),
@@ -219,9 +220,9 @@ Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app
 `2026-12-27-000025_CreateRaceTickets.php`). Nothing else reads or writes that table.
 
 - **What is saved:** every race of the ticked types, strong or not, as soon as its odds are from the last two minutes: the win
-  odds, the three quinella pairs, the trifecta tickets of up to 6, 12 and 24 bets, the bankers, and the chance each one gave. The
+  odds, six quinella pairs, the trifecta tickets of up to 6, 12, 24 and 60 bets, the bankers, and the chance each one gave. The
   first record stays. Only a better kind can replace it: a strong ticket one without, a banker one with neither. Strong here means at
-  the bar and with the trifecta size chosen on the page that saves it (columns `quinella_strong` and `trifecta_strong`, used for nothing
+  the bar and with the tickets chosen on the page that saves it (columns `quinella_strong` and `trifecta_strong`, used for nothing
   else). Nothing changes once the race has a result.
 - **When:** only while the Tickets page is open. A background tab is enough. With the browser closed or the computer asleep,
   races are missed.
@@ -230,10 +231,10 @@ Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app
   open, and the results page when it opens.
 - **The bar on the results page** is a choice of its own: every saved ticket keeps its chance, so all of them, the older ones too, are
   judged by the bar chosen there. The best pair goes by its three pairs together. Since 29 Dec the analysis page counts all races until a
-  bar is chosen there, and the link on the Tickets page carries over the trifecta size only.
+  bar is chosen there, and the link on the Tickets page carries over the chosen tickets only.
 - **All on the dashboard** (29 Dec): *Strong from* has *All races*: no bar, so every race is listed, none is called strong, the Strong tab is
-  hidden and the Results tab has all races. *Trifecta bets* has *All sizes*: 6, 12 and 24 bets side by side, each strong by its own chance. The
-  page still starts with 70% and 24 bets. This changes only what is shown: tickets are saved with those two as before.
+  hidden and the Results tab has all races. *Trifecta* has *All sizes*: 6, 12, 24 and 60 bets side by side, each strong by its own chance. The
+  page starts with 70% and tickets that grow (section 15). This changes only what is shown: every size is saved with each race.
 - **Hits:** a ticket hits when the winning quinella or trifecta was on it. Hits are set against the chances the tickets gave
   ("said"), so a week of easy races does not look like progress.
 - **Verdict:** needs 30 races, and calls a difference real only when it is more than three standard deviations. With two, someone
@@ -299,7 +300,8 @@ pairs 69.4% (67.2%), trifectas of up to 6, 12 and 24 bets 34.3%, 50.7% and 68.5%
 The first 3 are the three likeliest runners of a race. They are a **hit when all 3 of them finish in the first three, in any
 order** (until later on 28 December: at least 2 of them). Dead heats count, and a race that lost a runner after saving is not counted.
 
-- **Which races count:** under *Strong or banker* those with a banker, once each; under *All races* every race.
+- **Which races count:** under *Strong or banker* those with a banker, once each; under *All races* every race. Since 29 December they are
+  strong by their own chance, and a banker makes no difference to that: section 15.
 - **Chance given:** from the ticket formula (section 4), adding up the six orders with these three as first, second and third
   (`ExoticChances`, `top3`). It is printed under the first 3 ("24% for all 3").
 
@@ -408,7 +410,7 @@ Old links with `races=all` still work.
 
 **Past races in the app.** 330 saved races cannot tell a pattern from luck, so the 10,483 races of section 11 are now part of the app:
 `app/Data/past-races.csv`, one line each, with what the race was, the prices of the 1st and 4th choice, where our choices finished, the
-chance of every ticket and which hit. It was made with the app's own ticket code from the raw feed replies, which were only in a temporary
+chance of every size of ticket and which hit. It was made with the app's own ticket code from the raw feed replies, which were only in a temporary
 folder. A test checks that it gives the past-test figures of the page at every bar. It has no names of runners and no race ids.
 
 Files: `app/Libraries/TicketPatterns.php`, `app/Views/tickets_analysis_patterns.php`. New tickets are saved with their country (field
@@ -458,8 +460,8 @@ Files: `app/Libraries/TicketPatterns.php`, `app/Views/tickets_analysis_patterns.
   count for so much in the ranking.
 - **In the saved races** (to 29 Dec, 333): the kinds that hit most hit 24 of 32 = 75% with 3 pairs and 27 of 36 = 75% with 24 bets, against 46
   and 40% of all; those that hit least 10 of 32 and 4 of 30.
-  For the first 3 this is not confirmed: the best kinds hit 4 of 32 where the odds said 34%, and all saved races 12% where they said 16%. Luck
-  can still explain both (2.6 and 2.2 standard deviations). Look again at 1,000 races.
+  For the first 3 this was not confirmed: the best kinds hit 4 of 32 where the odds said 34%, and all saved races 12% where they said 16%. That
+  was luck: all 1,416 races of 27 to 29 December, saved or not, hit 15.5%, as said (the saved ones 13.1%, the 1,004 others 16.5%).
 - **Colours:** gold = more hits than usual, red = fewer, by the odds of a hit, so that they mean the same for every ticket. Nothing to see in
   a row means no pattern there.
 
@@ -484,3 +486,52 @@ Files: `app/Libraries/TicketPatterns.php`, `app/Views/tickets_analysis_patterns.
 - Not shown because they showed nothing: weekday, going, distance (but for long harness races), scratchings.
 - The page scores every saved race on each visit: about half a second with 350 races, 1.1 seconds with 5,000. With some 200 a day it
   will want a limit or a cache in a few months.
+
+## 15. Tickets that grow with the race, and the first 3 by its own chance (2026-12-29)
+
+The question was how to get more hits. Neither other picks nor other facts bring any (below). What does is a ticket as big as the race needs:
+with 24 bets only 9% of the races reach 70%, with 60 bets 37% do, and they hit just as often.
+
+**The rule** (`TicketStats::ticket()`, and `grown()` in `public/js/tickets.js`): the smallest size that reaches the bar, or else the biggest.
+Sizes: 3 or 6 pairs for the quinella, up to 6, 12, 24 or 60 bets for the trifecta (`ExoticChances::PAIRS`, `TRIFECTA_BETS`). No ticket holds more
+than half of all the pairs or orders of its race, as it would hit by itself: in a race of 5 that is 5 pairs and 30 bets. The page starts with
+both growing (`qgrow`, `tgrow`); each size can still be chosen. Without a bar they grow up to 70%.
+
+The 10,483 past races, hits where the ticket was strong:
+
+| | From 60% | From 70% | From 80% |
+|---|---|---|---|
+| Quinella, 3 pairs | 1,337 of 1,928 = 69% | 547 of 705 = 78% | 114 of 147 = 78% |
+| Quinella that grows | 4,624 of 6,586 = 70% | 3,363 of 4,308 = 78% | 1,698 of 1,975 = 86% |
+| Trifecta, up to 24 bets | 1,441 of 1,970 = 73% | 767 of 954 = 80% | 301 of 338 = 89% |
+| Trifecta that grows | 4,095 of 5,748 = 71% | 3,035 of 3,831 = 79% | 1,592 of 1,814 = 88% |
+
+- At 70% the quinella has 5.3 pairs on average and the trifecta 49 bets.
+- **Races nothing was tuned on** (696 of 28 and 29 December), from 70%: the quinella that grows 241 of 317 = 76% (3 pairs: 43 of 56), the trifecta
+  that grows 230 of 296 = 78% (24 bets: 50 of 63). By day the trifecta hit 75 to 87%.
+- **Saved races** (420 with a result): quinella 148 of 194 = 76%, trifecta 133 of 164 = 81%.
+- **Older saved races** have three pairs and no ticket of 60 bets. `TicketStats::complete()` works the bigger ones out from the same saved odds when
+  they are read; the table keeps what was saved, and there is no migration.
+
+**The first 3** are strong when the chance that all three come in reaches 20, 30 or 40%, with 30% to begin with (`ExoticChances::TOP3_BARS`). A
+banker was a poor sign of that: it says one of them is safe, not all three. They have a tab of their own on the dashboard.
+
+| The first 3 count | Hits |
+|---|---|
+| with a banker (until now) | 583 of 2,281 = 26% |
+| from 20% | 781 of 2,627 = 30% |
+| from 30% | 302 of 807 = 37% |
+| from 40% | 111 of 231 = 48% |
+| in all races | 1,577 of 10,483 = 15% |
+
+**Tested, and no help** (11,175 races of 11 to 29 December):
+- A model with 39 facts, learned on other days, to choose the races for the first 3: 327 hits in its best 861 races, the chance on the ticket 321.
+- The last odds before the start instead of those the ticket was saved on, in 412 saved races: 54 hits of the first 3 instead of 52. At 245
+  races it had looked like five more and none lost.
+- A second source of prices could not be tried: Betfair refuses its price files to this PC. The feed's own fields for the money bet are always empty.
+
+**Search** (`ExoticChances::trifectas()`): one pass finds the best ticket of every size, and adds up third place without going through its runners.
+Four times as fast as one search for each size, with the same tickets in all 10,483 races.
+
+**Check:** the new code, fed the past races again, gives every line of the old `past-races.csv` and all the old figures of the page. The file has two
+new columns, `q6` and `t60`.
