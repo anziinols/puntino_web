@@ -200,6 +200,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->race([1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]); // strong for both bets, with 1 and 3 as bankers
         $this->assertStringContainsString('data-pending="' . (time() > 1798340520 + 600 ? 1 : 0) . '"', $waiting = $this->page('analysis'));
         $this->assertStringNotContainsString('How the tickets and the first 3 did', $waiting);
+        $this->assertStringNotContainsString('Roughies by their signs', $waiting);
         $waiting = $this->saved();
         $this->assertStringContainsString('Waiting…', $waiting);
         $this->assertStringContainsString('<b class="tk-num">1</b><span class="tk-pct">90%</span>', $waiting);
@@ -211,6 +212,8 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('How the tickets and the first 3 did', $analysis);
         $this->assertMatchesRegularExpression('~First 3 hit rate</span>\s*<span class="an-tile-value">0%</span>\s*<span class="an-tile-note">0 of 1 race · said 42%~', $analysis); // 1 and 3 placed, 4 did not
         $this->assertMatchesRegularExpression('~<th scope="row">Normal fit</th>\s*<td>.*?0 of 1, said 42%.*?Too few yet.*?18%, said 17%~s', $analysis);
+        $this->assertMatchesRegularExpression('~In <strong>1 race</strong> one or both came in <strong>100%</strong> of the time \(past test 63%\)\.\s*Our first 3 and the roughies together held the whole first three <strong>100%</strong> of the time \(past test 59%\)~', $analysis); // 6 was third, behind 3 and 1
+        $this->assertMatchesRegularExpression('~<th scope="row">Normal signs</th>\s*<td>.*?1 of 2, said \d+%.*?Too few yet.*?37%, said 37%~s', $analysis);
         $this->assertStringNotContainsString('<article', $analysis); // the races are under the Results tab only
 
         $html = $this->saved();

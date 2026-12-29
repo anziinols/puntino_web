@@ -44,6 +44,20 @@ final class TicketStats
         'poor'   => ['name' => 'Poor fit',   'past' => [358, 3145, .132]],
     ];
 
+    /**
+     * The signs of a roughie (Roughies), best first. past = the roughies of the same races, picked by weights learned on other
+     * days: how many finished in the first three, how many there were, and the share their odds promised. Tickets saved before
+     * 29 December 2026 have no roughies.
+     */
+    public const SIGNS = [
+        'good'   => ['name' => 'Good signs',   'past' => [2947, 8179, .332]],
+        'normal' => ['name' => 'Normal signs', 'past' => [3299, 8823, .374]],
+        'poor'   => ['name' => 'Poor signs',   'past' => [1330, 3964, .371]],
+    ];
+
+    /** The same races: in how many a roughie came in, and in how many the top 3 and the roughies held the whole first three; races. */
+    public const ROUGHIES_PAST = ['in' => [6610, 10483], 'held' => [6183, 10483]];
+
     /** Races needed before hits are judged against the chances given: with fewer, luck decides. */
     public const MIN_RACES = 30;
 
@@ -62,10 +76,13 @@ final class TicketStats
      *
      * @return array{
      *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
-     *     groups: array<string, list<array{label: string, quinella?: array, trifecta?: array, top3?: array}>>
+     *     groups: array<string, list<array{label: string, quinella?: array, trifecta?: array, top3?: array}>>,
+     *     roughies: array{races: int, in: int, held: int, signs: array<string, array>}
      * } waiting and left = the races listed() with these choices that have no result yet, or are not counted; tickets = by
      *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, for 'quinella', 'trifecta'
-     *     and 'top3'; groups = by period (newest first), type, size and chance, and for 'top3' by fit (best first)
+     *     and 'top3'; groups = by period (newest first), type, size and chance, and for 'top3' by fit (best first); roughies =
+     *     of the races listed() that were saved with them: how many had one in the first three (in), in how many the top 3 and
+     *     the roughies held the whole first three (held), and by their signs (SIGNS) a total that counts every roughie
      */
     public static function build(array $rows, array $f): array
     {
@@ -74,6 +91,7 @@ final class TicketStats
         $scores  = ['quinella' => [], 'trifecta' => [], 'top3' => []];
         $groups  = ['period' => [], 'type' => [], 'size' => [], 'chance' => [], 'fit' => []];
         $waiting = $left = 0;
+        $rough   = ['races' => 0, 'in' => 0, 'held' => 0, 'signs' => []];
         $dates   = array_column($rows, 'race_date');
         $days    = $dates === [] ? 0 : (strtotime(max($dates)) - strtotime(min($dates))) / DAY;
 
@@ -101,17 +119,22 @@ final class TicketStats
                     self::add($groups[$by][$order][$bet], $s);
                 }
             }
+            $roughies = json_decode($row['tickets'], true)['roughies'] ?? []; // none = saved without them
+            if ($roughies !== [] && self::listed($row, $f)) {
+                self::addRoughies($rough, $roughies, self::result($row)['places'], $score['top3']['placed']);
+            }
         }
 
         array_walk($groups, static fn (&$rows) => ksort($rows));
         krsort($groups['period']);
 
         return [
-            'waiting' => $waiting,
-            'left'    => $left,
-            'tickets' => $tickets,
-            'halves'  => array_map(self::halves(...), $scores),
-            'groups'  => array_map(array_values(...), $groups),
+            'waiting'  => $waiting,
+            'left'     => $left,
+            'tickets'  => $tickets,
+            'halves'   => array_map(self::halves(...), $scores),
+            'groups'   => array_map(array_values(...), $groups),
+            'roughies' => ['signs' => array_intersect_key(array_replace(self::SIGNS, $rough['signs']), $rough['signs'])] + $rough,
         ];
     }
 
@@ -138,9 +161,9 @@ final class TicketStats
      * What each ticket of a saved race did, by ticket (TICKETS), and whether it was strong at this bar; and under 'top3' its
      * top 3, which is strong with a banker. Null = no result yet, or not counted.
      *
-     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float, fit?: ?string}>|null
-     *     back = what $1 on each of its bets returned; null = the dividends are not known; fit = of a top 3 only: a key of
-     *     FITS, null = saved without one
+     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float, placed?: int, fit?: ?string}>|null
+     *     back = what $1 on each of its bets returned; null = the dividends are not known. Of a top 3 only: placed = how many
+     *     of them finished in the first three; fit = a key of FITS, null = saved without one
      */
     public static function score(array $row, int $bar): ?array
     {
@@ -166,14 +189,16 @@ final class TicketStats
                 'back'   => isset($paid[$bet]) && ! in_array(null, $back, true) ? (float) array_sum($back) : null,
             ];
         }
-        $race = self::race($row);
+        $race   = self::race($row);
+        $placed = count(array_filter(array_slice($race['runners'], 0, 3), static fn ($x) => ($result['places'][$x['number']] ?? 99) <= 3));
 
         return $score + ['top3' => [
             'strong' => $saved['bankers'] !== [],
             'chance' => $race['top3'],
             'bets'   => 0,
-            'hit'    => count(array_filter(array_slice($race['runners'], 0, 3), static fn ($x) => ($result['places'][$x['number']] ?? 99) <= 3)) === 3,
+            'hit'    => $placed === 3,
             'back'   => null,
+            'placed' => $placed,
             'fit'    => $saved['fit']['mark'] ?? null,
         ]];
     }
@@ -323,7 +348,27 @@ final class TicketStats
         return $result === null || $result['scratched'] !== [] ? null : $result;
     }
 
-    /** @param array $s one entry of score() */
+    /**
+     * Counts the roughies of a race, each against the chance its odds alone gave it.
+     *
+     * @param array<int|string, int> $places the finishing places
+     * @param int                    $placed how many of the top 3 finished in the first three
+     */
+    private static function addRoughies(array &$total, array $roughies, array $places, int $placed): void
+    {
+        $in = 0;
+        foreach ($roughies as ['number' => $number, 'said' => $said, 'mark' => $mark]) {
+            $hit = ($places[$number] ?? 99) <= 3;
+            $in += $hit ? 1 : 0;
+            $total['signs'][$mark] ??= self::NOTHING;
+            self::add($total['signs'][$mark], ['hit' => $hit, 'chance' => $said]);
+        }
+        $total['races']++;
+        $total['in']   += $in > 0 ? 1 : 0;
+        $total['held'] += $placed + $in >= 3 ? 1 : 0;
+    }
+
+    /** @param array $s one entry of score(), or its hit and chance only */
     private static function add(array &$total, array $s): void
     {
         $total['races']++;

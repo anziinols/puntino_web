@@ -219,6 +219,30 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
         <?php endif; ?>
     </section>
 
+    <section class="an-card">
+        <h2 class="an-h">Roughies by their signs <span class="rc-count">on trial</span></h2>
+        <p class="an-sub">The roughies are the two runners outside our first 3 with the best chance of finishing in the first three. If their signs work, those with good signs come in more often than their odds said and those with poor signs less often.
+            Only tickets saved since 29 December 2026 have them.<?php if ($strong): ?> Under “Strong or banker” only those races count: choose “All races” to count them all.<?php endif; ?></p>
+        <?php $rough = $stats['roughies']; if ($rough['races'] === 0): ?>
+            <p class="muted-cell">No race with roughies has a result here yet.</p>
+        <?php else: $pastRate = static fn (string $what) => $pct(100 * TicketStats::ROUGHIES_PAST[$what][0] / TicketStats::ROUGHIES_PAST[$what][1]); ?>
+            <p class="an-sub tk-change">In <strong><?= $count($rough['races'], 'race') ?></strong> one or both came in <strong><?= $pct(100 * $rough['in'] / $rough['races']) ?></strong> of the time (past test <?= $pastRate('in') ?>).
+                Our first 3 and the roughies together held the whole first three <strong><?= $pct(100 * $rough['held'] / $rough['races']) ?></strong> of the time (past test <?= $pastRate('held') ?>).</p>
+            <div class="table-wrap"><table class="table an-group tk-split">
+                <thead><tr><th>Signs</th><th>Came in</th><th>Past test</th></tr></thead>
+                <tbody>
+                <?php foreach ($rough['signs'] as $mark => $t): [$cls, $verdict] = $verdicts[TicketStats::verdict($t)]; ['name' => $name, 'past' => [$pastIn, $pastAll, $pastSaid]] = TicketStats::SIGNS[$mark]; ?>
+                    <tr>
+                        <th scope="row"><?= $name ?></th>
+                        <td><?= $cell($t) ?><span class="badge <?= $cls ?>"><?= $verdict ?></span></td>
+                        <td class="muted-cell"><?= $pct(100 * $pastIn / $pastAll) ?>, said&nbsp;<?= $pct(100 * $pastSaid) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+        <?php endif; ?>
+    </section>
+
     <?php foreach ($splits as $by => [$title, $head]): ?>
         <section class="an-card">
             <h2 class="an-h"><?= $title ?></h2>

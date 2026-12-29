@@ -172,6 +172,28 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame([['label', 'top3'], ['label', 'top3']], array_map(array_keys(...), $groups)); // the bets are not split by it
     }
 
+    public function testTheRoughiesAreCountedByTheirSignsAgainstTheirOdds(): void
+    {
+        // The first 3 are 4, 7 and 2; the roughies 8, with poor signs, and 5, with good ones
+        $rough = static fn (array $places, array $bankers = self::BANKERS, array $more = []) => self::row($places, $more + ['tickets' => json_encode(
+            json_decode(self::tickets([.2, .1, .1], [.1, .2, .3], $bankers), true) + ['roughies' => [['chance' => .3, 'said' => .25, 'number' => 5, 'mark' => 'good', 'for' => [], 'against' => []], ['chance' => .2, 'said' => .22, 'number' => 8, 'mark' => 'poor', 'for' => [], 'against' => []]]])]);
+        $rows  = [
+            $rough([4 => 1, 5 => 2, 8 => 3]),              // both came in, and with 4 they are the whole first three
+            $rough([4 => 1, 7 => 2, 8 => 3, 5 => 4]),      // one did, with two of the first 3
+            $rough([4 => 1, 7 => 2, 1 => 3], []),          // neither; no banker
+            $rough([8 => 1, 1 => 2, 4 => 3]),              // one did, but the second was none of the five
+            self::row([4 => 1, 7 => 2, 5 => 3]),           // saved before there were roughies
+            $rough([], more: ['status' => null, 'result' => null]),
+            $rough([], more: ['result' => json_encode(['places' => [4 => 1, 7 => 2, 5 => 3], 'scratched' => [8]])]),
+        ];
+        $count = static fn (array $stats) => [$stats['races'], $stats['in'], $stats['held'], array_map(static fn ($t) => [$t['hits'], $t['races']], $stats['signs'])];
+
+        $all = TicketStats::build($rows, self::CHOICES)['roughies'];
+        $this->assertSame([4, 3, 2, ['good' => [1, 4], 'poor' => [3, 4]]], $count($all));
+        $this->assertEqualsWithDelta([4 * .25, 4 * .22], array_column($all['signs'], 'expected'), 1e-9); // set against the odds, not against the chance with the signs
+        $this->assertSame([3, 3, 2, ['good' => [1, 3], 'poor' => [3, 3]]], $count(TicketStats::build($rows, ['races' => 'strong'] + self::CHOICES)['roughies'])); // the races on the page: here those with a banker
+    }
+
     public function testWithoutItsDividendWhatATicketPaidIsNotKnown(): void
     {
         $this->assertSame(array_fill_keys(array_keys(TicketStats::TICKETS), null), self::each(self::row([4 => 1, 7 => 2, 2 => 3]), 'back'));
@@ -279,12 +301,22 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame('same', TicketStats::change($t(100, 40, .4), $t(100, 60, .6))); // more hits, but from easier races
     }
 
+    public function testTheSignsOfTheRoughiesAreListedBestFirst(): void
+    {
+        $with = static fn (string ...$marks) => self::row([4 => 1, 7 => 2, 2 => 3], ['tickets' => json_encode(json_decode(self::tickets(), true)
+            + ['roughies' => array_map(static fn ($n, $m) => ['chance' => .2, 'said' => .2, 'number' => $n, 'mark' => $m, 'for' => [], 'against' => []], [5, 8], $marks)])]);
+
+        $this->assertSame(['good', 'normal', 'poor'], array_keys(TicketStats::build([$with('poor', 'normal'), $with('poor', 'good')], self::CHOICES)['roughies']['signs']));
+        $this->assertSame(array_keys(TicketStats::SIGNS), array_keys(TicketStats::FITS));
+    }
+
     public function testNothingSavedGivesEmptyTotals(): void
     {
         $stats = TicketStats::build([], self::CHOICES);
 
         $this->assertSame([0, 0, 0], [$stats['waiting'], $stats['left'], $stats['tickets']['t24']['races']]);
         $this->assertSame(['period' => [], 'type' => [], 'size' => [], 'chance' => [], 'fit' => []], $stats['groups']);
+        $this->assertEquals(['races' => 0, 'in' => 0, 'held' => 0, 'signs' => []], $stats['roughies']);
         $this->assertSame('few', TicketStats::change(...$stats['halves']['trifecta']));
     }
 
