@@ -211,8 +211,8 @@ they are fixed before the race.
 ## 9. Saved tickets and their results (the Results tab and Analysis)
 
 Since 28 Dec the results have two places. The **Results** tab of the dashboard (`tickets/saved`) lists the saved races one by one, by the
-trifecta size, bar and race types chosen on the page. **Analysis** (`/analysis`) has the totals: hit rates, verdicts and the splits by day,
-type, field size and chance. "The results page" below is the analysis page, except in *Race by race*.
+trifecta size, bar and race types chosen on the page. **Analysis** (`/analysis`) has the totals: hit rates, verdicts and the split by day,
+and since 29 Dec the patterns (section 14), which hold the splits by type, field size and chance. "The results page" below is the analysis page, except in *Race by race*.
 
 Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app/Libraries/TicketStats.php` (counts them),
 `app/Models/RaceTicketModel.php`, `app/Views/tickets_analysis_index.php`, `app/Views/tickets_results_list.php`, and the table `race_tickets` (migration
@@ -229,7 +229,8 @@ Files: `app/Libraries/TicketService.php` (saves tickets, looks up results), `app
   official and the dividends are in (12 hours at most for dividends, 14 days for a result). The Tickets page does this while it is
   open, and the results page when it opens.
 - **The bar on the results page** is a choice of its own: every saved ticket keeps its chance, so all of them, the older ones too, are
-  judged by the bar chosen there. The best pair goes by its three pairs together. The link on the Tickets page carries its choices over.
+  judged by the bar chosen there. The best pair goes by its three pairs together. Since 29 Dec the analysis page counts all races until a
+  bar is chosen there, and the link on the Tickets page carries over the trifecta size only.
 - **Hits:** a ticket hits when the winning quinella or trifecta was on it. Hits are set against the chances the tickets gave
   ("said"), so a week of easy races does not look like progress.
 - **Verdict:** needs 30 races, and calls a difference real only when it is more than three standard deviations. With two, someone
@@ -393,3 +394,90 @@ does in 85% of the races, two or more in 32%. The app now lists two of them for 
 Check: `Roughies`, fed the raw feed replies of the 11,033 races, gives the same two as the study in all but five. The study read
 "Tongue Tie OFF [Blinkers]" as blinkers off, and Devonport Synthetic as turf; the app reads both right. The past figures above are with
 the gear read right, which changed no weight.
+
+## 14. Patterns on the analysis page (2026-12-29)
+
+The request: see all races and not only those above the bar, and see patterns instead of plain figures.
+
+**All races.** On the analysis page *Strong from* begins with *All races*, and that is what the page opens with. *Quinella* and *Trifecta*
+have *All sizes*, which shows every ticket side by side. The separate choice *Races* is gone from this page (the Results tab keeps it).
+Old links with `races=all` still work.
+
+**Past races in the app.** 330 saved races cannot tell a pattern from luck, so the 10,483 races of section 11 are now part of the app:
+`app/Data/past-races.csv`, one line each, with what the race was, the prices of the 1st and 4th choice, where our choices finished, the
+chance of every ticket and which hit. It was made with the app's own ticket code from the raw feed replies, which were only in a temporary
+folder. A test checks that it gives the past-test figures of the page at every bar. It has no names of runners and no race ids.
+
+Files: `app/Libraries/TicketPatterns.php`, `app/Views/tickets_analysis_patterns.php`. New tickets are saved with their country (field
+`tickets`, no migration); older ones get it from their track.
+
+### What decides whether a ticket hits
+
+| | 3 pairs | 24 bets | First 3 |
+|---|---|---|---|
+| All past races | 45% | 41% | 15% |
+| Chance on the ticket, lowest to highest | 14 to 78% | 10 to 87% | 6 to 43% |
+| Favourite under $1.60, at $4 or more | 68%, 16% | 63%, 12% | 23%, 3% |
+| Two bankers, none | 77%, 39% | 84%, 35% | 41%, 12% |
+| 4th choice at $16 or more, $6 to $7.99 | 74%, 38% | 71%, 35% | 33%, 12% |
+| 5 or 6 runners, 12 or more | 54%, 29% | 59%, 18% | 22%, 6% |
+| UK, France | 50%, 23% | 54%, 17% | 19%, 4% |
+| Greyhounds, thoroughbreds | 51%, 41% | 53%, 34% | 19%, 13% |
+| Time of day, 4 hours each | 41 to 49% | 38 to 44% | 13 to 16% |
+| Race number | 44 to 47% | 40 to 43% | 14 to 16% |
+
+- The saved races show the same: 24 bets hit 66, 45, 24 and 17% of them with 5 or 6, 7 or 8, 9 to 11 and 12 or more runners.
+- **This is in the odds already.** Each group hits about as often as its tickets said, so the chance on the ticket stays the best guide.
+  The patterns say in plain words, from the race card alone, which races to look for and which to leave.
+
+### How the lists are made
+
+- **Kinds of race** = two facts together, with 100 races or more. Both must say something: *favourite $4 or more* and *no banker* are the
+  same races. A kind is left out when half its races are in the ones listed before it, and a fact comes at most twice in a list.
+- **Ranked by what to expect next**, not by the hits alone: (hits + 400 × said) / (races + 400), over the past and the saved races
+  together. With 400, one half of the past races told best how the other half would go (errors for 0, 100, 400 and no limit: 3 pairs by
+  kind of race 3.6, 3.2, 3.0, 3.1 points, by track 11.7, 8.8, 8.6, 8.6).
+- **Listed only** when that is more than three standard deviations from the average of all races.
+- **Test:** the lists were made from one half of the past races and counted in the other half (first and second half in time, and two random
+  halvings, both ways round):
+
+| | Found | In the races not seen | All races |
+|---|---|---|---|
+| 3 pairs, hit most | 70% | 69% | 45% |
+| 3 pairs, hit least | 25% | 25% | |
+| 24 bets, hit most | 74% | 74% | 41% |
+| 24 bets, hit least | 17% | 17% | |
+| First 3, hit most | 31% | 30% | 15% |
+| First 3, hit least | 5% | 6% | |
+| Tracks, 24 bets, best and weakest | 62%, 23% | 60%, 23% | 41% |
+
+- **Tracks by their hits alone do not hold:** the best ones for 3 pairs had 66% and then 43%, no more than all races. That is why the odds
+  count for so much in the ranking.
+- **In the saved races** (to 29 Dec, 333): the kinds that hit most hit 24 of 32 = 75% with 3 pairs and 27 of 36 = 75% with 24 bets, against 46
+  and 40% of all; those that hit least 10 of 32 and 4 of 30.
+  For the first 3 this is not confirmed: the best kinds hit 4 of 32 where the odds said 34%, and all saved races 12% where they said 16%. Luck
+  can still explain both (2.6 and 2.2 standard deviations). Look again at 1,000 races.
+- **Colours:** gold = more hits than usual, red = fewer, by the odds of a hit, so that they mean the same for every ticket. Nothing to see in
+  a row means no pattern there.
+
+### How the races finish
+
+| Choice | Won | 2nd | 3rd | First three |
+|---|---|---|---|---|
+| 1st | 37% | 21% | 13% | 70% |
+| 2nd | 22% | 21% | 16% | 59% |
+| 3rd | 14% | 18% | 18% | 50% |
+| 4th | 10% | 14% | 16% | 40% |
+| 5th | 7% | 10% | 14% | 32% |
+
+- Of our first 3 all came in in 15% of the races, two in 53%, one in 29%, none in 3%.
+- When one was missing it was the 3rd choice 47% of the time, and the 4th (41%) or 5th choice (28%) came in instead.
+- Winning quinella: 1 + 2 20%, 1 + 3 13%, 1 + 4 10%, 2 + 3 8%, 1 + 5 6%, 2 + 4 6%. Trifecta in any order: 1 + 2 + 3 15%, 1 + 2 + 4 10%,
+  1 + 3 + 4 7%, 1 + 2 + 5 7%.
+
+### Limits
+
+- The past races are of December and at their final odds.
+- Not shown because they showed nothing: weekday, going, distance (but for long harness races), scratchings.
+- The page scores every saved race on each visit: about half a second with 350 races, 1.1 seconds with 5,000. With some 200 a day it
+  will want a limit or a cache in a few months.
