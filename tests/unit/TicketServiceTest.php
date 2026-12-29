@@ -100,6 +100,23 @@ final class TicketServiceTest extends CIUnitTestCase
         $this->assertSame([1, 2], array_column($tickets['bankers'], 'number'));
         $this->assertEqualsWithDelta(array_column($shown['bankers'], 'chance'), array_column($tickets['bankers'], 'chance'), .00001);
         $this->assertSame(['score' => 1, 'mark' => 'normal'], $tickets['fit']); // the race has no facts
+        $this->assertSame([[4, 'normal'], [5, 'normal']], array_map(static fn ($x) => [$x['number'], $x['mark']], $tickets['roughies']));
+    }
+
+    public function testTheRoughiesAreSavedWithTheTicketAndTheirSigns(): void
+    {
+        $race = self::race(self::BANKER, time() + 60);
+        foreach ($race['runners'] as &$r) {
+            $r['form'] = ['7777', '7777', '7777', '777x', '2327', '7777', '7777'][$r['number'] - 1];
+        }
+        unset($r);
+        $shown = ExoticChances::forRace($race);
+        $this->service()->save('race-1', $race, null, $shown, '', 70, 24);
+        $saved = json_decode($this->row()['tickets'], true)['roughies'];
+
+        $this->assertSame([[5, 'good', ['many 2nds and 3rds'], []], [4, 'poor', [], ['3 runs or fewer', 'first run after a break']]],
+            array_map(static fn ($x) => [$x['number'], $x['mark'], $x['for'], $x['against']], $saved));
+        $this->assertEquals(array_map(static fn ($x) => ['chance' => round($x['chance'], 5), 'said' => round($x['said'], 5)] + $x, $shown['roughies']), $saved);
     }
 
     public function testTheFitOfTheFirst3IsSavedWithTheTicket(): void
