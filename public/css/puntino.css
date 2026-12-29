@@ -656,7 +656,8 @@ h1 {
     text-transform: uppercase;
 }
 
-.rc-controls select {
+.rc-controls select,
+.rc-filter {
     padding: 10px 12px;
     border: 1px solid rgba(255, 255, 255, .14);
     border-radius: 10px;
@@ -666,9 +667,12 @@ h1 {
     font-size: .95rem;
 }
 
-.rc-controls select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(233, 185, 73, .18); }
+.rc-controls select:focus,
+.rc-filter:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(233, 185, 73, .18); }
 
 .rc-controls select option { background: var(--green-deep); }
+.rc-filter { min-width: 240px; }
+.rc-filter::placeholder { color: var(--text-muted); }
 
 .btn-gold:disabled { filter: grayscale(.6) brightness(.8); cursor: wait; }
 
@@ -707,9 +711,18 @@ h1 {
 .rc-empty { padding: 32px 0; color: var(--text-muted); text-align: center; }
 .rc-error { white-space: pre-wrap; }
 
+.rc-title {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 0 0 14px;
+    font-size: 1.25rem;
+    font-weight: 700;
+}
 .rc-count { color: var(--text-muted); font-family: 'Manrope', system-ui, sans-serif; font-size: .88rem; font-weight: 500; }
 
 .table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rc-course { color: #fff; font-weight: 600; }
 
 .rc-type::before {
     content: '';
@@ -725,7 +738,11 @@ h1 {
 .rc-type-G::before { background: #7FC8F8; }
 .rc-type-H::before { background: #C9A4F5; }
 
-.rc-b-closed { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
+.rc-b-open    { background: rgba(15, 165, 82, .18); color: #9BE8BB; }
+.rc-b-results { background: rgba(233, 185, 73, .16); color: var(--gold-light); }
+.rc-b-closed  { background: rgba(255, 255, 255, .08); color: var(--text-muted); }
+/* The next race has no price for every runner yet */
+.rc-b-noodds  { background: rgba(220, 80, 60, .18); color: #FFD4CC; cursor: help; }
 
 .countdown { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; color: var(--text); }
 .cd-soon     { color: #FFB65C; }
@@ -736,7 +753,7 @@ h1 {
 .rc-raw summary { color: var(--text-muted); cursor: pointer; font-size: .9rem; }
 .rc-raw summary:hover { color: var(--gold); }
 
-/* Tabs above a list of races (Tickets page) */
+/* Tabs above the list of races */
 .rc-tabs {
     display: inline-flex;
     gap: 4px;
@@ -777,12 +794,74 @@ h1 {
     text-align: center;
 }
 
-/* ---------- Dashboard: header, toolbar ---------- */
+/* A row of the race list opens the form guide of its race */
+.rc-row-link { cursor: pointer; transition: background .15s; }
+.rc-row-link:hover td { background: rgba(233, 185, 73, .06); }
+.rc-row-link.is-ready td { background: rgba(15, 165, 82, .12); } /* strong or with a banker, on the odds of the last two minutes */
+.rc-c-status .badge { margin: 2px 2px 2px 0; }
+.rc-c-go { text-align: right; }
+.rc-go { color: var(--text-muted); font-size: .85rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.rc-row-link:hover .rc-go, .rc-go:focus-visible { color: var(--gold); }
+.rc-legend { max-width: 105ch; margin-top: 14px; }
+.rc-legend b { color: var(--text); }
+
+/* ---------- Dashboard: header, toolbar, race list ---------- */
 .db-head { margin-bottom: 20px; }
 .db-date { color: var(--text-muted); letter-spacing: .12em; }
 .db-controls, .fg-controls { background: linear-gradient(180deg, rgba(233, 185, 73, .06), rgba(255, 255, 255, .02)); }
 
-/* The ticket choices, folded in under the toolbar of the form guide */
+.db-fetch { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.db-fetch svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.db-fetch.is-busy svg { display: none; }
+
+.db-filter {
+    padding-left: 38px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A9C2B1' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 12px 50%;
+    background-size: 17px;
+}
+
+/* Every column in view: long names and the marks take a second line where there is little room */
+.rc-wrap { container: races / inline-size; }
+.rc-table th, .rc-table td { padding-left: 10px; padding-right: 10px; }
+.rc-table .rc-course, .rc-table .rc-c-status { white-space: normal; }
+@container races (min-width: 960px) {
+    .rc-table th, .rc-table td { padding-left: 16px; padding-right: 16px; }
+    .rc-c-status { min-width: 262px; } /* three marks beside Open */
+}
+/* Too narrow for the table: each row becomes a card */
+@container races (max-width: 750px) {
+    .rc-table, .rc-table tbody { display: block; }
+    .rc-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .rc-table tr {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            "course course time"
+            "type   country race"
+            "status status go";
+        align-items: center;
+        gap: 6px 10px;
+        padding: 14px 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, .07);
+    }
+    .rc-table tr:last-child { border-bottom: 0; }
+    .rc-table tr:active { background: rgba(233, 185, 73, .08); }
+    .rc-table tr.is-ready { background: rgba(15, 165, 82, .12); }
+    .racing .rc-table td { padding: 0; border: 0; white-space: normal; background: none; }
+    .rc-table .rc-course { grid-area: course; font-size: 1.05rem; line-height: 1.25; overflow-wrap: anywhere; }
+    .rc-table .rc-c-time { grid-area: time; font-size: 1rem; }
+    .rc-table .rc-c-type { grid-area: type; color: var(--text-muted); font-size: .82rem; }
+    .rc-table .rc-c-country { grid-area: country; color: var(--text-muted); font-size: .82rem; }
+    .rc-table .rc-c-race { grid-area: race; font-size: .88rem; font-weight: 600; }
+    .rc-table .rc-c-race .muted-cell { font-weight: 500; }
+    .rc-table .rc-c-status { grid-area: status; }
+    .rc-table .rc-c-go { grid-area: go; }
+    .rc-table .rc-go { display: inline-block; padding: 5px 11px; border: 1px solid rgba(233, 185, 73, .35); border-radius: 999px; color: var(--gold); font-size: .8rem; }
+}
+
+/* The ticket choices, folded in under the toolbar of the dashboard and the form guide */
 .tk-choices { flex: 1 0 100%; }
 .tk-choices summary { width: fit-content; color: var(--gold); font-size: .88rem; font-weight: 600; cursor: pointer; }
 .tk-choices summary span { color: var(--text-muted); font-weight: 400; }
@@ -800,8 +879,12 @@ h1 {
        item (the unwrapped chip row), which pushed every control past the screen edge */
     .db-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 18px; padding: 14px; }
     .db-controls > * { min-width: 0; }
+    .db-fetch { justify-content: center; min-height: 44px; padding: 0 16px; }
+    .db-fetch-long { display: none; }
+    .rc-title { margin-bottom: 10px; font-size: 1.05rem; }
+    .db-filter { width: 100%; }
     /* 16px+ text stops iOS zooming into the field; 44px touch targets */
-    .rc-controls select { min-height: 44px; font-size: 1rem; }
+    .rc-controls select, .db-filter { min-height: 44px; font-size: 1rem; }
     .tk-choices-row { display: grid; grid-template-columns: minmax(0, 1fr); }
     .tk-choices-row .rc-source { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); }
 
@@ -815,7 +898,7 @@ h1 {
     .racing .rc-tabs { display: flex; width: 100%; margin-bottom: 16px; }
     .racing .rc-tabs button { flex: 1 1 auto; justify-content: center; padding: 11px 10px; }
 }
-@media (max-width: 520px) { /* four tabs on one line */
+@media (max-width: 520px) { /* five tabs on one line */
     .racing .rc-tabs { gap: 2px; }
     .racing .rc-tabs button { gap: 5px; padding: 11px 4px; font-size: .88rem; }
     .racing .rc-tabs .n { min-width: 0; padding: 1px 6px; }
@@ -891,6 +974,7 @@ h1 {
 
 @media (max-width: 640px) {
     .rc-status { margin-left: 0; width: 100%; }
+    .rc-filter { min-width: 0; width: 100%; }
 }
 
 /* ---------- Form guide ---------- */
@@ -1425,7 +1509,7 @@ button.is-busy::before {
 .sr-pager button { padding: 10px 4px; border: 0; background: none; color: var(--gold-light); font: inherit; cursor: pointer; }
 .sr-pager button:hover { text-decoration: underline; }
 
-/* The tickets of a race: in its form guide (public/js/race_tickets.js) and on the dashboard, a card for each race there.
+/* The tickets of a race: in its form guide (public/js/race_tickets.js) and under the Results tab, a card for each race there.
    Gold runner numbers = a strong bet or a banker */
 .tk-list { display: grid; gap: 12px; }
 .tk-race {
@@ -1466,7 +1550,6 @@ p.tk-info { margin: 0; }
 .tk-sum b { color: #fff; font-size: 1.05rem; }
 .tk-sum .tk-num { display: inline-block; font-size: .95rem; }
 .tk-went { color: var(--text); }
-.tk-wait { grid-column: 2 / -1; align-self: center; margin: 0; color: var(--text-muted); }
 .tk-runners { grid-column: 1 / -1; min-width: 0; overflow-x: auto; }
 .tk-runners summary { width: fit-content; color: var(--text-muted); font-size: .85rem; cursor: pointer; }
 .tk-runners summary:hover { color: var(--gold); }
@@ -1559,7 +1642,6 @@ p.tk-info { margin: 0; }
     .tk-info { grid-area: 2 / 1; }
     .tk-time { grid-row: 1; font-size: 1.2rem; }
     .tk-state { grid-row: 2; margin: 0; }
-    .tk-wait { grid-column: 1 / -1; }
     .tk-past .table th, .tk-past .table td { white-space: normal; }
     .tk-past small { display: block; }
 }

@@ -19,7 +19,7 @@ use Throwable;
  * (ExoticChances), and the tickets most likely to hit. Each race's tickets are saved from its last odds (TicketService) and
  * counted once it has run (TicketStats). They call no AI. Devices that asked for it are told about bankers and strong tickets
  * (TicketNotifier; TicketAlerts turns that on and off).
- * GET dashboard           the page; its script lists the races (racing/feed) and asks for the tickets of each
+ * GET dashboard           the next races; its script lists them (racing/feed) and marks them by their tickets
  * GET form-guide          a race's form guide with its tickets, opened from there with ?date=&category=&meeting=&race=, which
  *                         its script reads; date = the meeting's own date
  * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date,

@@ -13,7 +13,7 @@ $routes->post('logout', 'Auth::logout');
 
 // Signed-in users
 $routes->group('', ['filter' => 'auth'], static function ($routes) {
-    $routes->get('dashboard', 'Tickets::index'); // the Tickets page is the dashboard
+    $routes->get('dashboard', 'Tickets::index');
     $routes->get('form-guide', 'Tickets::form');
     $routes->get('analysis', 'Tickets::analysis');
     $routes->get('racing/feed', 'RacingFeed::index');

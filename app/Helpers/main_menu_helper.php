@@ -14,7 +14,7 @@ function getMainMenu(): array
         [
             'label' => 'Racing',
             'items' => [
-                // The Tickets page: quinella and trifecta chances from the odds alone (ExoticChances)
+                // The next races. Each opens its form guide, with its tickets
                 ['label' => 'Dashboard',  'url' => 'dashboard',  'also' => ['form-guide'], 'icon' => '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'],
                 // How the saved tickets did (TicketStats)
                 ['label' => 'Analysis',   'url' => 'analysis',   'icon' => '<path d="M4 4v16h16"/><path d="M8.5 16v-4M13 16V7.5M17.5 16v-6"/>'],

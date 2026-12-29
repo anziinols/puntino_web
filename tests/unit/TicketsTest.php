@@ -149,32 +149,24 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame(['error' => 'Invalid race id.'], json_decode((string) $response->getJSON(), true));
     }
 
-    public function testThePageLoadsItsRacesFromTheAppAndIsInTheMenu(): void
+    public function testTheDashboardLoadsItsRacesFromTheAppAndIsInTheMenu(): void
     {
         $this->makeTable();
         $html = $this->page('index');
 
+        $this->assertStringContainsString('data-feed-url="' . site_url('racing/feed') . '"', $html);
+        $this->assertStringContainsString('data-form-url="' . site_url('form-guide') . '"', $html);
         $this->assertStringContainsString('data-race-url="' . site_url('tickets/race') . '"', $html);
         $this->assertStringContainsString('data-settle-url="' . site_url('tickets/settle') . '"', $html);
-        $this->assertStringContainsString('public/js/tickets.js', $html);
+        $this->assertMatchesRegularExpression('~public/js/race_tickets\.js.*public/js/tickets\.js~s', $html); // the second needs the first
         $this->assertStringContainsString('data-saved-url="' . site_url('tickets/saved') . '"', $html);
         $this->assertStringContainsString('href="' . site_url('dashboard') . '"', $html);
         $this->assertStringContainsString('href="' . site_url('analysis') . '"', $html);
-        $this->assertStringContainsString('Welcome back, Test', $html);
+        $this->assertStringContainsString('Welcome back, <span class="gold">Test</span>', $html);
+        $this->assertStringContainsString('at least 80% to finish in the first three', $html);
         preg_match_all('~data-view="(\w+)"~', $html, $tabs);
-        $this->assertSame(['strong', 'first3', 'bankers', 'all', 'results'], $tabs[1]);
+        $this->assertSame(['all', 'strong', 'first3', 'bankers', 'results'], $tabs[1]);
         $this->assertTheChoicesAreThere($html);
-        $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
-        $this->assertStringContainsString('Too rare <small class="muted-cell">4 of 6</small>', $html);
-        $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
-        $this->assertStringContainsString('79% <small class="muted-cell">3,035 of 3,831</small>', $html); // the trifecta that grows
-        $this->assertStringContainsString('30% <small class="muted-cell">781 of 2,627</small> from 20%, 37% <small class="muted-cell">302 of 807</small> from 30%, 48% <small class="muted-cell">111 of 231</small> from 40%, 15% <small', $html);
-        $this->assertStringContainsString('15% <small class="muted-cell">480 of 3,145</small> with a good fit (the odds said 13%)', $html);
-        $this->assertStringContainsString('63% <small class="muted-cell">6,610 of 10,483</small>', $html);
-        $this->assertStringContainsString('36% <small class="muted-cell">2,947 of 8,179</small> with good signs (the odds said 33%)', $html);
-        $this->assertStringContainsString('23% <small class="muted-cell">2,442 of 10,483</small>. By the chance the card gave it:', $html); // third place outside our five
-        $this->assertStringContainsString('2% <small class="muted-cell">31 of 1,691</small> with under 10%, 14% <small', $html);
-        $this->assertStringContainsString('was third in 64% <small class="muted-cell">1,570 of 2,442</small>', $html);
     }
 
     public function testTheFormGuideHasTheChoicesAndSaysHowToReadTheTickets(): void

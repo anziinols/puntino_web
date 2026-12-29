@@ -1,135 +1,111 @@
 /**
- * The Tickets page (the dashboard): the races of the next hour with their quinella and trifecta chances and tickets, and their
- * bankers; and under the Results tab the saved races with their results (tickets/saved).
- * The race list comes from racing/feed, each race's tickets from tickets/race (app/Controllers/Tickets.php), which works
- * them out from the odds of that moment and saves them when the odds are from the last two minutes. Races are read again as
- * their start nears, on their own. A minimised window or background tab reads only what is still to be saved.
- * The notifications have their own script (ticket_alerts.js).
+ * The dashboard (app/Views/tickets_race_index.php): the next race of every meeting, soonest first, each a link to its form guide,
+ * marked by its tickets; and under the Results tab the saved races with their results (tickets/saved).
+ * The meetings come from racing/feed, each race's tickets from tickets/race (app/Controllers/Tickets.php), which works them out from
+ * the odds of that moment and saves them when the odds are from the last two minutes. Races are read again as their start nears, on
+ * their own. A minimised window or background tab reads only what is still to be saved.
+ * What it shares with the form guide is in race_tickets.js. The notifications have their own script (ticket_alerts.js).
  */
 (() => {
     const root = document.getElementById('tickets');
     if (!root) return;
 
-    const { feedUrl: FEED_URL, raceUrl: RACE_URL, savedUrl: SAVED_URL, settleUrl: SETTLE_URL } = root.dataset; // no settle URL: tickets cannot be saved
+    const T = Puntino.tickets;
+    const { esc, MIN } = T;
+    const { feedUrl: FEED_URL, raceUrl: RACE_URL, formUrl: FORM_URL, savedUrl: SAVED_URL, settleUrl: SETTLE_URL } = root.dataset; // no settle URL: tickets cannot be saved
     const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
-    const CLOSED     = /closed|interim|final|resulted|abandon|annul/i;
     const NO_TYPES   = 'Nothing to show. Tick Thoroughbred, Greyhound or Harness above.';
 
-    const MIN        = 60000;
-    const AHEAD      = 60 * MIN; // listed: races starting within the hour
-    const LATE       = 8 * MIN;  // most start a little late: listed this long after their time, unless the feed closes them first
-    const READY      = 2 * MIN;  // odds from this close to the start are as good as the final ones
+    const HOURS      = 12;       // listed: meetings racing within this many hours of now, so the list does not empty out at midnight
     const LIST_EVERY = 3 * MIN;
 
-    const list      = document.getElementById('tkRaces');
-    const status    = document.getElementById('tkStatus');
-    const errorBox  = document.getElementById('tkErrors');
-    const quinellaInput = document.getElementById('tkQuinella');
-    const trifectaInput = document.getElementById('tkTrifecta');
-    const barInput    = document.getElementById('tkBar');
-    const first3Input = document.getElementById('tkFirst3');
-    const choices     = { quinella: quinellaInput, trifecta: trifectaInput, bar: barInput, first3: first3Input }; // by their names on the server
-    const viewTabs  = document.getElementById('tkViews');
+    const $ = id => document.getElementById(id);
+    const rows      = $('tkRows');
+    const table     = $('tkTable');
+    const empty     = $('tkEmpty');
+    const status    = $('tkStatus');
+    const errorBox  = $('tkErrors');
+    const refresh   = $('tkRefresh');
+    const filterBox = $('tkFilter');
+    const viewTabs  = $('tkViews');
     const barTabs   = ['strong', 'first3'].map(name => viewTabs.querySelector(`[data-view="${name}"]`)); // there only with a bar
     const typeBoxes = [...document.querySelectorAll('#tkTypes input')];
-    const results   = document.getElementById('tkResults'); // the Results tab: its choices, and in savedList its races
-    const savedList = document.getElementById('tkSaved');
+    const results   = $('tkResults'); // the Results tab: its choices, and in savedList its races
+    const savedList = $('tkSaved');
 
-    const races  = new Map(); // id => { id, type, name, title, date, startMs, el, next, asOf, field, tickets, reason, late, saved, seen, failed }
-    const closed = new Set(); // ids the feed has closed: the race list can be a minute behind and still have them
-    let view = 'strong';
-    let listAt = 0;           // when the race list was last asked for
-    let loaded = false;
+    const meetings = new Map(); // id => { id, type, name, place, date, races, el, race: the one it is at (null = finished), odds: what was read of that }
+    const closed   = new Set(); // race ids the feed has closed: the list can be a minute behind and still have them
+    let view = 'all';
+    let listAt = 0;             // when the list was last asked for
+    let listed = '';            // when it last came, for people
     let checking = false;
-    let savedPage = 1;        // of the Results tab
-    let savedHtml = '';       // what it shows
-    let savedAsked = 0;       // counts the requests for it: only the reply to the last one is shown
+    let savedPage = 1;          // of the Results tab
+    let savedHtml = '';         // what it shows
+    let savedAsked = 0;         // counts the requests for it: only the reply to the last one is shown
 
-    // Restore the choices (per browser)
-    try {
-        const saved = JSON.parse(localStorage.getItem('puntino_tickets') || 'null');
-        if (Array.isArray(saved?.types)) typeBoxes.forEach(b => { b.checked = saved.types.includes(b.value); });
-        Object.entries(choices).forEach(([name, input]) => {
-            if ([...input.options].some(o => o.value === saved?.[name])) input.value = saved[name];
-        });
-    } catch {}
-    linkAnalysis();
+    // --- What this browser remembers ---
+    const { types } = T.kept();
+    if (Array.isArray(types)) typeBoxes.forEach(b => { b.checked = types.includes(b.value); });
 
-    // What is chosen now, by name
-    function chosen() {
-        return Object.fromEntries(Object.entries(choices).map(([name, input]) => [name, input.value]));
-    }
-
-    function saveChoices() {
-        try { localStorage.setItem('puntino_tickets', JSON.stringify({ types: typeBoxes.filter(b => b.checked).map(b => b.value), ...chosen() })); } catch {}
-        linkAnalysis();
-    }
+    // And only while this tab is open: the list as it was, for coming back from a form guide. known = the odds read so far, by race
+    const KNOWN_FOR = 10 * MIN;
+    let before = {};
+    try { before = JSON.parse(sessionStorage.getItem('puntino_dashboard')) || {}; } catch {}
+    const known = before.known || {};
+    filterBox.value = before.filter || '';
+    window.addEventListener('pagehide', () => {
+        const fresh = Object.fromEntries(Object.entries(known).filter(([, odds]) => odds.at > Date.now() - KNOWN_FOR));
+        try { sessionStorage.setItem('puntino_dashboard', JSON.stringify({ view, filter: filterBox.value, known: fresh })); } catch {}
+    });
 
     // The analysis page opens with the tickets chosen here, and with all races: the bars are chosen there
     function linkAnalysis() {
-        const { quinella, trifecta } = chosen();
+        const { quinella, trifecta } = T.chosen();
         root.querySelectorAll('[data-analysis]').forEach(a => { a.href = `${a.dataset.analysis}?${new URLSearchParams({ quinella, trifecta })}`; });
     }
 
-    // --- Helpers ---
-    function esc(v) {
-        return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
-
-    // Rounded down, so a chance just under a mark never shows the mark itself
-    const percent = chance => Math.floor(100 * chance + 1e-9);
-    const pct     = chance => `${percent(chance)}%`;
-    const nums = numbers => numbers.map(n => `<b class="tk-num">${esc(n)}</b>`).join('');
-
-    async function getJson(url, params) {
-        const res = await fetch(`${url}?${new URLSearchParams(params)}`, {
-            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        });
-        let data;
-        try {
-            data = await res.json();
-        } catch {
-            throw new Error('the server did not answer as expected. Your session may have expired: reload the page and sign in again.');
-        }
-        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-        return data;
-    }
-
-    // --- The races of the next hour ---
+    // --- The next race of every meeting ---
     async function loadList() {
         listAt = Date.now();
-        const types   = Object.keys(TYPE_LABEL);
-        const replies = await Promise.allSettled(types.map(t => getJson(FEED_URL, { hours: 1, category: t })));
-        const now     = Date.now();
+        const cats    = Object.keys(TYPE_LABEL);
+        const replies = await Promise.allSettled(cats.map(category => T.getJson(FEED_URL, { hours: HOURS, category })));
         const errors  = [];
 
         replies.forEach((reply, i) => {
-            const type = types[i];
+            const type = cats[i];
             if (reply.status === 'rejected') { // keep what is listed; asked again at the next round
                 errors.push(`${TYPE_LABEL[type]} races could not be loaded: ${reply.reason.message}`);
                 return;
             }
-            const listed = new Set();
-            (reply.value.meetings || []).forEach(m => (m.races || []).forEach(x => {
-                const startMs = Date.parse(x.start);
-                if (!x.id || closed.has(x.id) || CLOSED.test(x.status) || !(startMs > now - LATE && startMs <= now + AHEAD)) return;
-                listed.add(x.id);
-                const r = races.get(x.id) || { id: x.id, type, el: document.createElement('article'), next: 0, tickets: null };
-                r.startMs = startMs;
-                r.name    = `${m.name} R${x.number}`;
-                r.title   = x.name || '';
-                r.date    = m.date || '';
-                races.set(x.id, r);
-                paint(r);
-            }));
-            races.forEach((r, id) => { if (r.type === type && !listed.has(id)) races.delete(id); });
+            const now = new Set();
+            (reply.value.meetings || []).forEach(x => {
+                now.add(x.id);
+                const m = meetings.get(x.id) || { id: x.id, type, el: document.createElement('tr'), race: null, odds: {} };
+                m.name  = x.name;
+                m.place = [x.state !== x.country && x.state, x.country].filter(Boolean).join(', ');
+                m.date  = x.date;
+                m.races = (x.races || []).map(r => ({ ...r, startMs: Date.parse(r.start) })).sort((a, b) => a.number - b.number);
+                meetings.set(x.id, m);
+                moveOn(m);
+            });
+            meetings.forEach((m, id) => { if (m.type === type && !now.has(id)) meetings.delete(id); });
         });
 
-        loaded = true;
+        if (errors.length < cats.length) listed = T.timeOf(Date.now());
         errorBox.textContent = errors.join('\n');
         errorBox.hidden = !errors.length;
         render();
+        check();
         settle().then(() => { if (view === 'results' && !savedList.hasAttribute('aria-busy')) loadSaved(true); }); // the background check can have found results too
+    }
+
+    // The race a meeting is at: the first that is still open, but one long past its time only when none comes after it
+    function moveOn(m) {
+        const open = m.races.filter(r => !closed.has(r.id) && !T.CLOSED.test(r.status));
+        const race = open.find(r => r.startMs > Date.now() - T.LATE) || open[0] || null;
+        if (race?.id !== m.race?.id) m.odds = known[race?.id] || {};
+        m.race = race;
+        paint(m);
     }
 
     // With every list: look for the results of a few saved tickets whose races should have run
@@ -143,182 +119,98 @@
         }
     }
 
-    // --- One race's odds and tickets ---
-    // When to read a race again, from the time left. The server keeps a reply for a minute, so the last read before the
-    // two-minute mark is well ahead of it: the one at the mark then gets fresh odds
-    function wait(left) {
-        if (left <= READY) return 20000;
-        const step = left > 15 * MIN ? 5 * MIN : 2 * MIN;
-        return left - step < 3.5 * MIN ? left - READY : step;
-    }
-
-    async function read(r) {
+    // --- The odds of those races, and the tickets from them ---
+    async function read(m) {
+        if (!m.race) return; // its last race was closed while this one waited its turn
+        const { id, startMs } = m.race;
         const at = Date.now();
+        let odds = { ...m.odds, at, next: at + MIN / 2 }; // when it cannot be read: the marks it had stay, and it is asked for again soon
         try {
-            const d = await getJson(RACE_URL, { ...chosen(), id: r.id, date: r.date });
-            if (CLOSED.test(d.status)) {
-                closed.add(r.id);
-                races.delete(r.id);
-            }
-            r.startMs = Date.parse(d.start) || r.startMs;
-            r.asOf    = Date.parse(d.as_of) || at;
-            r.field   = d.field;
-            r.tickets = d.tickets;
-            r.reason  = d.reason;
-            r.late    = d.late; // odds from the last two minutes
-            r.saved   = d.saved;
-            r.failed  = false;
+            const d = await T.getJson(RACE_URL, { ...T.chosen(), id, date: m.date });
+            if (T.CLOSED.test(d.status)) closed.add(id);
+            const { runners, roughies, fit, third, ...tickets } = d.tickets || {}; // those four are for the form guide only
+            odds = { at, next: at + T.wait((Date.parse(d.start) || startMs) - at), tickets: d.tickets && tickets, reason: d.reason, late: d.late, saved: d.saved };
         } catch (err) {
             console.warn('[Tickets]', err);
-            r.failed = true; // the tickets it had stay, with the age of their odds
         }
-        r.seen = true;
-        r.next = at + Math.min(wait(r.startMs - at), r.failed ? MIN / 2 : Infinity);
-        paint(r);
+        known[id] = odds;
+        if (m.race?.id === id) m.odds = odds; // the list can have come again meanwhile
+        moveOn(m);
         render();
     }
 
     async function check() {
         const now = Date.now();
-        const due = checking ? [] : shown().filter(r => r.next <= now && (!document.hidden || (r.startMs - now <= READY && !r.saved))); // soonest start first
+        const due = checking ? [] : ticked().filter(m => rank(m) === 0 && (m.odds.next || 0) <= now && (!document.hidden || (m.race.startMs - now <= T.READY && !m.odds.saved))).sort(soonest);
         if (!due.length) return;
         checking = true;
-        const worker = async () => { for (let r; (r = due.shift());) await read(r); };
+        const worker = async () => { for (let m; (m = due.shift());) await read(m); };
         try { await Promise.all([worker(), worker(), worker(), worker()]); } finally { checking = false; }
     }
 
     // --- Render ---
-    // A ticket is strong when its own chance reaches the bar, as in TicketStats::strong(); the first 3 have a bar of their own.
-    // Without a bar (all races) none is called strong, and every race with late odds is ready
-    const noBar     = () => barInput.value === 'all';
-    const reaches   = (chance, input = barInput) => !noBar() && percent(chance) >= Number(input.value);
-    // A ticket with several sizes grows with the race, as in TicketStats::ticket(): the smallest that reaches the bar, or else the
-    // biggest. Without a bar it grows up to the one the page starts with
-    const growTo    = () => Number((noBar() ? barInput.querySelector('[selected]') : barInput).value);
-    const grown     = tickets => tickets.find(t => percent(t.chance) >= growTo()) || tickets.at(-1);
-    const sizes     = input => input.selectedOptions[0].dataset.sizes.split(',').map(Number); // smallest first
-    const pairs     = (q, size) => ({ pairs: q.pairs.slice(0, size), chance: q.pairs.slice(0, size).reduce((sum, p) => sum + p.chance, 0) });
-    const theQuinella  = t => grown(sizes(quinellaInput).map(size => pairs(t.quinella, size)));
-    const theTrifectas = t => { // one, or every size side by side
-        const tickets = sizes(trifectaInput).map(most => ({ most, ...t.trifecta.tickets[most] }));
-        return trifectaInput.value === 'all' ? tickets : [grown(tickets)];
-    };
-    const strong3   = r => !!r.tickets && reaches(r.tickets.top3, first3Input);
-    const isStrong  = r => !!r.tickets && (strong3(r) || [theQuinella(r.tickets), ...theTrifectas(r.tickets)].some(t => reaches(t.chance)));
-    const hasBanker = r => !!r.tickets && r.tickets.bankers.length > 0;
-    const isReady   = r => r.late && !!r.tickets && (noBar() || isStrong(r) || hasBanker(r));
-    const VIEWS     = { strong: isStrong, first3: strong3, bankers: hasBanker, all: () => true }; // the tabs of coming races, and the races each shows
-    const ticked    = () => typeBoxes.filter(b => b.checked).map(b => b.value);
+    const tickets = m => (m.race && m.odds.tickets) || null;
+    const VIEWS   = { all: () => true, strong: m => T.isStrong(tickets(m)), first3: m => T.isFirst3(tickets(m)), bankers: m => T.hasBanker(tickets(m)) }; // the tabs of coming races, and those each shows
+    const rank    = m => (!m.race ? 2 : m.race.startMs > Date.now() - T.LATE ? 0 : 1); // coming, long past their time but never closed by the feed, finished
+    const last    = m => m.races.at(-1)?.startMs || 0;
+    const soonest = (a, b) => rank(a) - rank(b) || (a.race ? a.race.startMs - b.race.startMs : last(b) - last(a)) || a.name.localeCompare(b.name);
 
-    function shown() {
-        const types = ticked();
-        return [...races.values()].filter(r => types.includes(r.type)).sort((a, b) => a.startMs - b.startMs || a.name.localeCompare(b.name));
+    function ticked() {
+        const on = typeBoxes.filter(b => b.checked).map(b => b.value);
+        return [...meetings.values()].filter(m => on.includes(m.type));
     }
 
-    // marks = the words to stand beside its name; an empty one is left out
-    function bet(name, marks, body, cls = '') {
-        return `<section class="tk-bet${cls}"><h3 class="an-label">${name}${marks.filter(Boolean).map(mark => ` <span class="badge badge-pending">${mark}</span>`).join('')}</h3>${body}</section>`;
+    function state(m) {
+        if (!m.race) return m.races.length && m.races.every(r => /abandon|annul/i.test(r.status)) ? '<span class="badge rc-b-closed">Abandoned</span>' : '<span class="badge rc-b-results">Finished</span>';
+        const { tickets: t, late, reason } = m.odds;
+        const none = reason ? ` <span class="badge rc-b-noodds" title="${esc(reason)}">${/price/.test(reason) ? 'No odds' : 'No ticket'}</span>` : '';
+        return (T.isReady(t, late) ? '<span class="badge badge-success">Ready</span>' : '<span class="badge rc-b-open">Open</span>')
+            + none + (t ? T.marks([T.isStrong(t) && 'Strong', T.isFirst3(t) && 'First 3', T.banker(t)]) : '');
     }
 
-    const gold = on => (on ? ' is-gold' : ''); // the runner numbers inside are gold
-
-    // Good, normal or poor: the fit of the first 3, the signs of a roughie
-    const MARKS  = { good: 'badge-success', normal: 'badge-user', poor: 'badge-error' };
-    const marked = (mark, what) => `<span class="badge ${MARKS[mark]}">${mark[0].toUpperCase()}${mark.slice(1)} ${what}</span>`;
-
-    // The likeliest three, each with its own chance of finishing in the first three: every banker is among them. They hit
-    // when all three of them do (top3), and are strong by the chance of that. Their fit says how well the race card backs them
-    function firstThree({ runners, bankers, top3, fit }) {
-        const isBanker = x => bankers.some(b => b.number === x.number);
-        const strong   = reaches(top3, first3Input);
-        return bet('First 3', [strong && 'Strong', bankers.length && `Banker${bankers.length > 1 ? 's' : ''}`], `
-            <ul class="tk-lines${gold(strong)}">${runners.slice(0, 3).map(x => `<li class="${gold(isBanker(x))}">${nums([x.number])}<span class="tk-pct">${pct(x.first3)}</span></li>`).join('')}</ul>
-            <p class="tk-sum"><b>${pct(top3)}</b> for all 3 ${marked(fit.mark, 'fit')}${bankers.length && runners.length < 8 ? '<br>A place bet pays only the first two' : ''}</p>`);
+    // Draws a row again only when something in it changed. The time to the start is filled in by T.times()
+    function paint(m) {
+        const href = `${FORM_URL}?${new URLSearchParams({ date: m.date, category: m.type, meeting: m.id, ...(m.race && { race: m.race.id }) })}`;
+        const html = `
+            <td class="rc-c-type"><span class="rc-type rc-type-${esc(m.type)}">${esc(TYPE_LABEL[m.type])}</span></td>
+            <td class="rc-c-country">${esc(m.place)}</td>
+            <td class="rc-course">${esc(m.name)}</td>
+            <td class="rc-c-race num">${m.race ? `R${esc(m.race.number)}<span class="muted-cell">/${esc(m.races.at(-1).number)}</span>` : '—'}</td>
+            <td class="rc-c-time num">${m.race?.startMs ? `<span class="countdown" data-start="${m.race.startMs}"></span>` : '<span class="muted-cell">—</span>'}</td>
+            <td class="rc-c-status">${state(m)}</td>
+            <td class="rc-c-go"><a class="rc-go" href="${esc(href)}" aria-label="${esc(`Form guide of ${m.name}${m.race ? ` race ${m.race.number}` : ''}`)}">Form <span aria-hidden="true">→</span></a></td>`;
+        if (html === m.html) return;
+        m.html = html;
+        m.el.className = `rc-row-link${m.race && T.isReady(m.odds.tickets, m.odds.late) ? ' is-ready' : ''}`;
+        m.el.innerHTML = html;
+        T.times(m.el);
     }
 
-    function quinella({ pairs, chance }) {
-        const strong = reaches(chance);
-        return bet('Quinella', [strong && 'Strong'], `
-            <ul class="tk-lines${gold(strong)}${pairs.length > 3 ? ' is-pairs' : ''}">${pairs.map(p => `<li>${nums(p.runners)}<span class="tk-pct">${pct(p.chance)}</span></li>`).join('')}</ul>
-            <p class="tk-sum"><b>${pct(chance)}</b> with all ${pairs.length} bets</p>`);
-    }
-
-    function trifecta({ most, places, bets, chance }) {
-        const strong = reaches(chance);
-        const boxed  = places[0].length === places[2].length; // the same runners in every place
-        const lines  = boxed ? [['Box', places[0]]] : [['1st', places[0]], ['2nd', places[1]], ['3rd', places[2]]];
-        return bet(trifectaInput.value === 'all' ? `Trifecta: up to ${most} bets` : 'Trifecta', [strong && 'Strong'], `
-            <ul class="tk-lines${gold(strong)}">${lines.map(([label, numbers]) => `<li><span class="tk-place">${label}</span><span class="tk-set">${nums(numbers)}</span></li>`).join('')}</ul>
-            <p class="tk-sum"><b>${pct(chance)}</b> with ${bets} bets</p>`, ' tk-trifecta');
-    }
-
-    // The two runners outside the first 3 with the best chance of finishing in the first three, by the odds and the signs on
-    // the race card, and what those signs are. With the first 3 they are our five: under them the chance that third place goes
-    // to another runner, and who most likely (in a race of five there is no other)
-    function roughies({ roughies: rows, third }) {
-        const why = x => [['For', x.for], ['Against', x.against]].filter(([, signs]) => signs.length).map(([side, signs]) => `${side}: ${signs.map(esc).join(', ')}.`).join(' ');
-        return bet('Roughies', [], `
-            <ul class="tk-lines">${rows.map(x => `<li>${nums([x.number])}<span class="tk-pct" title="${pct(x.said)} by the odds alone">${pct(x.chance)}</span>${marked(x.mark, 'signs')}<span class="tk-why">${why(x)}</span></li>`).join('')}</ul>
-            ${third.runners.length ? `<p class="tk-sum"><b>${pct(third.chance)}</b> that 3rd place goes outside our five, most likely to ${third.runners.map(x => `${nums([x.number])} ${pct(x.chance)}`).join(' or ')}</p>` : ''}`, ' tk-roughies');
-    }
-
-    function runners(rows) {
-        return `<details class="tk-runners"><summary>Runners and chances</summary>
-            <table class="table"><thead><tr><th class="num">#</th><th>Runner</th><th class="num">Odds</th><th class="num">To win</th><th class="num">First 3</th></tr></thead>
-            <tbody>${rows.map(x => `<tr><td class="num">${esc(x.number)}</td><td>${esc(x.name)}</td><td class="num">$${x.odds.toFixed(2)}</td><td class="num">${(100 * x.chance).toFixed(1)}%</td><td class="num">${pct(x.first3)}</td></tr>`).join('')}</tbody></table></details>`;
-    }
-
-    // The times are left empty here and filled in every second by tick()
-    function card(r) {
-        const state = !r.seen ? '<span class="muted-cell">Reading the odds…</span>'
-            : !r.tickets ? `<span class="badge badge-error">${r.failed ? 'Not loaded' : 'No ticket'}</span>`
-            : `<span class="badge ${isReady(r) ? 'badge-success' : 'rc-b-closed'}">${isReady(r) ? 'Ready' : r.late ? 'Not strong' : 'Early odds'}</span> <span class="tk-age" data-as-of="${r.asOf}"></span>${
-                r.late && SETTLE_URL ? ` <span class="tk-info">· ${r.saved ? 'saved' : 'not saved'}</span>` : ''}`;
-        const body = r.tickets ? `<div class="tk-bets">${firstThree(r.tickets)}${quinella(theQuinella(r.tickets))}${theTrifectas(r.tickets).map(trifecta).join('')}${roughies(r.tickets)}</div>${runners(r.tickets.runners)}`
-            : `<p class="tk-wait">${!r.seen ? '' : r.failed ? 'The odds could not be loaded. They are asked for again on their own.' : esc(r.reason)}</p>`;
-        return `<header class="tk-head">
-                <span class="countdown tk-time" data-start="${r.startMs}"></span>
-                <span class="tk-name" title="${esc(r.title)}">${esc(r.name)}</span>
-                <span class="tk-info"><span class="rc-type rc-type-${esc(r.type)}">${esc(TYPE_LABEL[r.type])}</span>${r.field ? ` · ${r.field} runners` : ''}</span>
-                <span class="tk-state">${state}</span>
-            </header>${body}`;
-    }
-
-    // Redraws a race only when something changed, and keeps its runners open
-    function paint(r) {
-        const html = card(r);
-        if (html === r.html) return;
-        const open = r.el.querySelector('details')?.open;
-        r.html = html;
-        r.el.className = `tk-race${isReady(r) ? ' is-ready' : ''}`;
-        r.el.innerHTML = html;
-        if (open && r.tickets) r.el.querySelector('details').open = true;
-        times(r.el);
-    }
-
-    function emptyText(listed) {
-        if (!loaded) return 'Loading the next races…';
-        if (!ticked().length) return NO_TYPES;
-        if (!listed.length) return 'No races in the next hour.';
-        const unread = listed.filter(r => !r.seen).length;
-        return unread ? `Reading the odds of ${unread} race${unread === 1 ? '' : 's'}…`
-            : `No ${{ bankers: 'banker', first3: `first 3 at ${first3Input.value}% or more` }[view] ?? `ticket at ${barInput.value}% or more`} in the next hour so far. The odds are read again as each race comes closer. Every race is under All.`;
+    function emptyText(all) {
+        if (!listed) return 'Loading the next races…';
+        if (!typeBoxes.some(b => b.checked)) return NO_TYPES;
+        if (!all.length) return filterBox.value.trim() ? 'No course or country like that.' : `No meetings racing within ${HOURS} hours of now.`;
+        return `No ${{ bankers: 'banker', first3: `first 3 at ${T.choice('first3')} or more` }[view] ?? `ticket at ${T.choice('bar')} or more`} among the next races right now. The odds are read again until each start. Every race is under All.`;
     }
 
     function render() {
-        const listed = shown();
+        const find = filterBox.value.trim().toLowerCase();
+        const all  = ticked().filter(m => `${m.name} ${m.place}`.toLowerCase().includes(find)).sort(soonest);
 
-        viewTabs.querySelectorAll('[data-count]').forEach(el => { el.textContent = listed.filter(VIEWS[el.dataset.count]).length; });
-        root.querySelectorAll('[data-n]').forEach(el => { el.textContent = [...races.values()].filter(r => r.type === el.dataset.n).length; });
-        if (loaded) status.textContent = `${listed.filter(r => r.tickets).length} of ${listed.length} races have a ticket`;
+        viewTabs.querySelectorAll('[data-count]').forEach(el => { el.textContent = all.filter(VIEWS[el.dataset.count]).length; });
+        root.querySelectorAll('[data-n]').forEach(el => { el.textContent = [...meetings.values()].filter(m => m.type === el.dataset.n).length; });
+        const unread = ticked().filter(m => rank(m) === 0 && !m.odds.at).length;
+        if (listed) status.textContent = unread ? `Reading the odds of ${unread} race${unread === 1 ? '' : 's'}…` : `Updated ${listed}`;
         if (view === 'results') return;
 
-        const rows = listed.filter(VIEWS[view]);
-        if (!rows.length) {
-            list.innerHTML = `<p class="rc-empty">${emptyText(listed)}</p>`;
-        } else if (rows.length !== list.children.length || rows.some((r, i) => r.el !== list.children[i])) {
-            list.replaceChildren(...rows.map(r => r.el));
-            times(list); // tick() leaves out the races that were not in the page
+        const shown = all.filter(VIEWS[view]);
+        table.hidden = !shown.length;
+        empty.hidden = !!shown.length;
+        empty.textContent = emptyText(all);
+        $('tkShown').textContent = listed ? `${shown.length} of ${meetings.size} meetings` : '';
+        if (shown.length !== rows.children.length || shown.some((m, i) => m.el !== rows.children[i])) {
+            rows.replaceChildren(...shown.map(m => m.el));
+            T.times(rows); // tick() leaves out the rows that were not in the page
         }
     }
 
@@ -327,17 +219,13 @@
         if (html === savedHtml) return; // nothing new: keep what is open as it is
         savedHtml = html;
         savedList.innerHTML = html;
-        savedList.querySelectorAll('time[data-utc]').forEach(el => { // in the browser's own time
-            const start = new Date(el.dataset.utc);
-            el.textContent = start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            el.title = `Listed start ${start.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, your time`;
-        });
+        T.localTimes(savedList);
     }
 
     // again = on its own, to add new results: when that fails, what is shown stays
     async function loadSaved(again = false) {
         const asked = ++savedAsked;
-        const types = ticked();
+        const types = typeBoxes.filter(b => b.checked).map(b => b.value);
         if (!types.length) {
             savedList.removeAttribute('aria-busy');
             showSaved(`<p class="rc-empty">${NO_TYPES}</p>`);
@@ -347,7 +235,7 @@
         if (!again) savedList.setAttribute('aria-busy', 'true');
         const filters = Object.fromEntries([...results.querySelectorAll('[name]')].map(input => [input.name, input.value]));
         try {
-            const d = await getJson(SAVED_URL, { ...filters, ...chosen(), discipline: types.join(''), page: savedPage });
+            const d = await T.getJson(SAVED_URL, { ...filters, ...T.chosen(), discipline: types.join(''), page: savedPage });
             if (asked !== savedAsked) return;
             savedPage = d.page;
             showSaved(d.html);
@@ -364,60 +252,52 @@
         if (view === 'results') loadSaved();
     }
 
-    // --- Times: every second ---
-    const clock = ms => `${Math.floor(ms / MIN)}m ${String(Math.floor(ms % MIN / 1000)).padStart(2, '0')}s`;
-
-    function times(scope) {
-        const now = Date.now();
-        scope.querySelectorAll('.countdown[data-start]').forEach(el => {
-            const start = Number(el.dataset.start);
-            const left  = start - now;
-            el.textContent = left > 0 ? clock(left) : 'Due now';
-            el.title = `Listed start ${new Date(start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Most races start a little late.`;
-            el.classList.toggle('cd-imminent', left <= 5 * MIN);
-            el.classList.toggle('cd-soon', left > 5 * MIN && left <= 15 * MIN);
-        });
-        scope.querySelectorAll('.tk-age[data-as-of]').forEach(el => {
-            const s = Math.max(0, Math.floor((now - Number(el.dataset.asOf)) / 1000));
-            el.textContent = `odds ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`} old`;
-        });
-    }
-
+    // --- Every second ---
     function tick() {
-        if (!root.isConnected) { // another page was swapped in (app.js)
-            ticker.terminate();
-            return;
-        }
         if (document.hidden && !SETTLE_URL) return; // nobody is looking and nothing can be saved: leave the feed alone
-        times(root);
+        T.times(rows);
 
-        const now = Date.now();
-        const gone = [...races.values()].filter(r => r.startMs < now - LATE);
-        gone.forEach(r => races.delete(r.id));
-        if (gone.length) render();
-        if (now - listAt >= LIST_EVERY) loadList();
+        const over = [...meetings.values()].filter(m => rank(m) === 1); // the feed has not closed it: on to the next race of the meeting, if there is one
+        over.forEach(moveOn);
+        if (over.some(m => rank(m) !== 1)) render();
+        if (Date.now() - listAt >= LIST_EVERY) loadList();
         check();
     }
 
     // --- Events ---
-    typeBoxes.forEach(b => b.addEventListener('change', () => { saveChoices(); render(); check(); chooseSaved(); }));
-    Object.values(choices).forEach(input => input.addEventListener('change', () => { saveChoices(); races.forEach(paint); chooseBar(); render(); chooseSaved(); })); // all of them decide what is strong
     function show(name) {
         view = name;
         viewTabs.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.view === name)));
-        list.hidden    = name === 'results';
+        $('tkRaces').hidden = name === 'results';
         results.hidden = name !== 'results';
         render();
         if (name === 'results') loadSaved();
     }
-    // Without a bar no race is strong: those tabs go, and All takes their place until there is a bar again
+    // Without a bar no race is strong: those tabs go until there is one again
     function chooseBar() {
-        const had = !barTabs[0].hidden;
-        [...barTabs, document.getElementById('tkFirst3Bar'), document.getElementById('tkSavedRaces')].forEach(el => { el.hidden = noBar(); }); // the Results tab then has all races too
-        if (had && noBar() && ['strong', 'first3'].includes(view)) show('all');
-        if (!had && !noBar() && view === 'all') show('strong');
+        [...barTabs, $('tkSavedRaces')].forEach(el => { el.hidden = T.noBar(); }); // the Results tab then has all races too
+        if (T.noBar() && ['strong', 'first3'].includes(view)) show('all');
     }
+
     viewTabs.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
+    typeBoxes.forEach(b => b.addEventListener('change', () => { T.keep({ types: typeBoxes.filter(x => x.checked).map(x => x.value) }); render(); check(); chooseSaved(); }));
+    T.onChoice(() => { linkAnalysis(); meetings.forEach(paint); chooseBar(); render(); chooseSaved(); }); // all of them decide what is strong
+    filterBox.addEventListener('input', render);
+    refresh.addEventListener('click', async () => {
+        Puntino.busy(refresh, true);
+        meetings.forEach(m => { if (m.race?.startMs - Date.now() <= 60 * MIN) m.odds.next = 0; }); // the odds of the next hour too
+        try { await loadList(); } finally { Puntino.busy(refresh, false); }
+    });
+    // Anywhere on a row opens its form guide, as its link does; with Ctrl, ⌘ or the middle button in a new tab
+    rows.addEventListener('click', e => {
+        const link = e.target.closest('tr')?.querySelector('a');
+        if (!link || e.target.closest('a')) return;
+        e.ctrlKey || e.metaKey ? window.open(link.href, '_blank') : location.assign(link.href);
+    });
+    rows.addEventListener('auxclick', e => {
+        const link = e.button === 1 && !e.target.closest('a') && e.target.closest('tr')?.querySelector('a');
+        if (link) window.open(link.href, '_blank');
+    });
     results.querySelectorAll('[name]').forEach(input => input.addEventListener('change', chooseSaved));
     savedList.addEventListener('click', e => {
         const page = e.target.closest('[data-page]')?.dataset.page;
@@ -425,13 +305,10 @@
         savedPage = Number(page);
         loadSaved().then(() => results.scrollIntoView());
     });
-    chooseBar();
-    const asked = new URLSearchParams(location.search).get('view'); // bankers: from a notification about one; results: from the analysis page
-    if (viewTabs.querySelector(`[data-view="${CSS.escape(asked ?? '')}"]:not([hidden])`)) show(asked);
-    document.addEventListener('visibilitychange', tick);
 
-    // Browsers slow the timers of a minimised window down to one a minute, too few for the last two minutes of a race. Those of a worker go on
-    const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)'], { type: 'text/javascript' })));
-    ticker.onmessage = tick;
-    tick();
+    linkAnalysis();
+    chooseBar();
+    const asked = new URLSearchParams(location.search).get('view') || before.view; // bankers: from a notification about one; results: from the analysis page
+    if (viewTabs.querySelector(`[data-view="${CSS.escape(asked ?? '')}"]:not([hidden])`)) show(asked);
+    T.everySecond(root, tick);
 })();
