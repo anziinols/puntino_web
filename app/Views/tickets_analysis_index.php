@@ -197,6 +197,28 @@ $splits = ['type' => ['By race type', 'Type'], 'size' => ['By number of runners'
         </table></div>
     </section>
 
+    <section class="an-card">
+        <h2 class="an-h">First 3 by fit <span class="rc-count">on trial</span></h2>
+        <p class="an-sub">The fit says how well the race card backs our first 3 on top of the odds. If it works, a good fit hits more often than said and a poor one less often.
+            Only tickets saved since 29 December 2026 have one.<?php if ($strong): ?> Under “Strong or banker” only races with a banker count: choose “All races” to count them all.<?php endif; ?></p>
+        <?php if ($stats['groups']['fit'] === []): ?>
+            <p class="muted-cell">No race with a fit has a result here yet.</p>
+        <?php else: $fits = array_column(TicketStats::FITS, 'past', 'name'); ?>
+            <div class="table-wrap"><table class="table an-group tk-split">
+                <thead><tr><th>Fit</th><th>First 3</th><th>Past test</th></tr></thead>
+                <tbody>
+                <?php foreach ($stats['groups']['fit'] as $g): [$cls, $verdict] = $verdicts[TicketStats::verdict($g['top3'])]; [$pastHits, $pastRaces, $pastSaid] = $fits[$g['label']]; ?>
+                    <tr>
+                        <th scope="row"><?= $g['label'] ?></th>
+                        <td><?= $cell($g['top3']) ?><span class="badge <?= $cls ?>"><?= $verdict ?></span></td>
+                        <td class="muted-cell"><?= $pct(100 * $pastHits / $pastRaces) ?>, said&nbsp;<?= $pct(100 * $pastSaid) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+        <?php endif; ?>
+    </section>
+
     <?php foreach ($splits as $by => [$title, $head]): ?>
         <section class="an-card">
             <h2 class="an-h"><?= $title ?></h2>

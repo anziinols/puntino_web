@@ -34,6 +34,16 @@ final class TicketStats
     /** The top 3 in the same past races, where it had a banker and in all: hits, races. */
     public const TOP3_PAST = ['banker' => [583, 2281], 'all' => [1577, 10483]];
 
+    /**
+     * The fits of a top 3 (FirstThreeFit), best first. past = the same races, each judged by weights learned on other days:
+     * hits, races, and the share of hits their odds promised. Tickets saved before 29 December 2026 have no fit.
+     */
+    public const FITS = [
+        'good'   => ['name' => 'Good fit',   'past' => [480, 3145, .130]],
+        'normal' => ['name' => 'Normal fit', 'past' => [739, 4193, .167]],
+        'poor'   => ['name' => 'Poor fit',   'past' => [358, 3145, .132]],
+    ];
+
     /** Races needed before hits are judged against the chances given: with fewer, luck decides. */
     public const MIN_RACES = 30;
 
@@ -55,14 +65,14 @@ final class TicketStats
      *     groups: array<string, list<array{label: string, quinella?: array, trifecta?: array, top3?: array}>>
      * } waiting and left = the races listed() with these choices that have no result yet, or are not counted; tickets = by
      *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, for 'quinella', 'trifecta'
-     *     and 'top3'; groups = by period (newest first), type, size and chance
+     *     and 'top3'; groups = by period (newest first), type, size and chance, and for 'top3' by fit (best first)
      */
     public static function build(array $rows, array $f): array
     {
         $f['top3'] = 'top3'; // broken down like the chosen tickets
         $tickets = array_fill_keys([...array_keys(self::TICKETS), 'top3'], self::NOTHING);
         $scores  = ['quinella' => [], 'trifecta' => [], 'top3' => []];
-        $groups  = ['period' => [], 'type' => [], 'size' => [], 'chance' => []];
+        $groups  = ['period' => [], 'type' => [], 'size' => [], 'chance' => [], 'fit' => []];
         $waiting = $left = 0;
         $dates   = array_column($rows, 'race_date');
         $days    = $dates === [] ? 0 : (strtotime(max($dates)) - strtotime(min($dates))) / DAY;
@@ -128,8 +138,9 @@ final class TicketStats
      * What each ticket of a saved race did, by ticket (TICKETS), and whether it was strong at this bar; and under 'top3' its
      * top 3, which is strong with a banker. Null = no result yet, or not counted.
      *
-     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float}>|null
-     *     back = what $1 on each of its bets returned; null = the dividends are not known
+     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float, fit?: ?string}>|null
+     *     back = what $1 on each of its bets returned; null = the dividends are not known; fit = of a top 3 only: a key of
+     *     FITS, null = saved without one
      */
     public static function score(array $row, int $bar): ?array
     {
@@ -163,6 +174,7 @@ final class TicketStats
             'bets'   => 0,
             'hit'    => count(array_filter(array_slice($race['runners'], 0, 3), static fn ($x) => ($result['places'][$x['number']] ?? 99) <= 3)) === 3,
             'back'   => null,
+            'fit'    => $saved['fit']['mark'] ?? null,
         ]];
     }
 
@@ -359,7 +371,7 @@ final class TicketStats
             'type'   => [array_search($row['discipline'], $types, true), self::DISCIPLINES[$row['discipline']]],
             'size'   => [$size, self::SIZES[$size]],
             'chance' => [$tens, (10 * $tens) . ' to ' . (10 * $tens + 10) . '%'],
-        ];
+        ] + (isset($s['fit']) ? ['fit' => [array_search($s['fit'], array_keys(self::FITS), true), self::FITS[$s['fit']]['name']]] : []);
     }
 
     /** Every winning order of a result, by bet: one of each, more after a dead heat. A quinella is given one way round only. */

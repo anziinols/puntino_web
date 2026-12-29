@@ -160,6 +160,18 @@ final class TicketStatsTest extends CIUnitTestCase
         }
     }
 
+    public function testTheTop3IsCountedByItsFitWhereOneWasSaved(): void
+    {
+        $fit  = static fn (?string $mark) => ['tickets' => json_encode(json_decode(self::tickets(), true) + ($mark === null ? [] : ['fit' => ['score' => 1.0, 'mark' => $mark]]))];
+        $hit  = [4 => 1, 7 => 2, 2 => 3];
+        $miss = [4 => 1, 7 => 2, 8 => 3];
+        $rows = [self::row($hit, $fit('poor')), self::row($miss, $fit('poor')), self::row($hit, $fit('good')), self::row($hit, $fit(null)), self::row([], ['status' => null, 'result' => null] + $fit('normal'))];
+
+        $groups = TicketStats::build($rows, self::CHOICES)['groups']['fit'];
+        $this->assertSame([['Good fit', 1, 1], ['Poor fit', 1, 2]], array_map(static fn ($g) => [$g['label'], $g['top3']['hits'], $g['top3']['races']], $groups)); // best first; without a fit or a result: not here
+        $this->assertSame([['label', 'top3'], ['label', 'top3']], array_map(array_keys(...), $groups)); // the bets are not split by it
+    }
+
     public function testWithoutItsDividendWhatATicketPaidIsNotKnown(): void
     {
         $this->assertSame(array_fill_keys(array_keys(TicketStats::TICKETS), null), self::each(self::row([4 => 1, 7 => 2, 2 => 3]), 'back'));
@@ -272,7 +284,7 @@ final class TicketStatsTest extends CIUnitTestCase
         $stats = TicketStats::build([], self::CHOICES);
 
         $this->assertSame([0, 0, 0], [$stats['waiting'], $stats['left'], $stats['tickets']['t24']['races']]);
-        $this->assertSame(['period' => [], 'type' => [], 'size' => [], 'chance' => []], $stats['groups']);
+        $this->assertSame(['period' => [], 'type' => [], 'size' => [], 'chance' => [], 'fit' => []], $stats['groups']);
         $this->assertSame('few', TicketStats::change(...$stats['halves']['trifecta']));
     }
 

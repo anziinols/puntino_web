@@ -208,6 +208,7 @@ final class TicketsTest extends CIUnitTestCase
         $analysis = $this->page('analysis');
         $this->assertStringContainsString('How the tickets and the first 3 did', $analysis);
         $this->assertMatchesRegularExpression('~First 3 hit rate</span>\s*<span class="an-tile-value">0%</span>\s*<span class="an-tile-note">0 of 1 race · said 42%~', $analysis); // 1 and 3 placed, 4 did not
+        $this->assertMatchesRegularExpression('~<th scope="row">Normal fit</th>\s*<td>.*?0 of 1, said 42%.*?Too few yet.*?18%, said 17%~s', $analysis);
         $this->assertStringNotContainsString('<article', $analysis); // the races are under the Results tab only
 
         $html = $this->saved();
