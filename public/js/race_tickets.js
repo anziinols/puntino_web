@@ -50,15 +50,24 @@ Puntino.tickets = (() => {
         const grow = input.quinella.value === 'qgrow' && input.trifecta.value === 'tgrow';
         box.querySelector('[data-choices]').textContent = `${grow ? 'They grow with the race' : `Quinella ${text('quinella')}, trifecta ${text('trifecta')}`}, ${noBar() ? 'all races' : `strong from ${text('bar')}, first 3 from ${text('first3')}`}`;
     }
-    const before = kept();
-    Object.entries(input).forEach(([name, select]) => {
-        if ([...select.options].some(o => o.value === before[name])) select.value = before[name];
-    });
+    // Sets them to those kept. True when that changed any
+    function restore() {
+        const before = kept(), was = String(Object.values(chosen()));
+        Object.entries(input).forEach(([name, select]) => {
+            if ([...select.options].some(o => o.value === before[name])) select.value = before[name];
+        });
+        return was !== String(Object.values(chosen()));
+    }
+    restore();
     showChoices();
 
-    // What to do when a choice changes
+    // What to do when a choice changes: here, in another tab, or in the form guide from which the browser's Back button brings this page back as it was
     function onChoice(then) {
-        Object.values(input).forEach(select => select.addEventListener('change', () => { keep(chosen()); showChoices(); then(); }));
+        const changed = () => { showChoices(); then(); };
+        const follow  = () => { if (box.isConnected && restore()) changed(); };
+        Object.values(input).forEach(select => select.addEventListener('change', () => { keep(chosen()); changed(); }));
+        window.addEventListener('storage', e => { if (e.key === KEY) follow(); });
+        window.addEventListener('pageshow', e => { if (e.persisted) follow(); });
     }
 
     // --- What is strong ---
