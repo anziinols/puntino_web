@@ -189,7 +189,7 @@ final class TicketStats
                 'back'   => isset($paid[$bet]) && ! in_array(null, $back, true) ? (float) array_sum($back) : null,
             ];
         }
-        $race   = self::race($row);
+        $race   = self::race($row, false);
         $placed = count(array_filter(array_slice($race['runners'], 0, 3), static fn ($x) => ($result['places'][$x['number']] ?? 99) <= 3));
 
         return $score + ['top3' => [
@@ -204,11 +204,11 @@ final class TicketStats
     }
 
     /** A saved race's runners and chances, worked out again from its saved odds (ExoticChances::chances()). */
-    public static function race(array $row): array
+    public static function race(array $row, bool $first3 = true): array
     {
         $odds = json_decode($row['odds'], true);
 
-        return ExoticChances::chances(['discipline' => $row['discipline'], 'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'odds' => $o], array_keys($odds), $odds)]);
+        return ExoticChances::chances(['discipline' => $row['discipline'], 'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'odds' => $o], array_keys($odds), $odds)], $first3);
     }
 
     /**

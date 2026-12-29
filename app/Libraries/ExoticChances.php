@@ -102,10 +102,12 @@ final class ExoticChances
     /**
      * Only the runners and top3 of forRace(), without looking for the tickets, which takes most of its time. For a race
      * that has tickets.
+     *
+     * @param bool $first3 false = without the runners' first3 (null): that takes most of the rest
      */
-    public static function chances(array $race): array
+    public static function chances(array $race, bool $first3 = true): array
     {
-        return self::model($race)['chances'];
+        return self::model($race, $first3)['chances'];
     }
 
     /** Why a race has no ticket, for people; null when it has one. */
@@ -131,7 +133,7 @@ final class ExoticChances
      *
      * @return array{order: list<int|string>, two: callable, three: callable, chances: array}
      */
-    private static function model(array $race): array
+    private static function model(array $race, bool $first3 = true): array
     {
         $runners = self::running($race);
         $market  = MarketOdds::chances($runners);
@@ -152,10 +154,10 @@ final class ExoticChances
         $three = static fn ($x, $y, $z) => $two($x, $y) * $w3[$z] / ($sum3 - $w3[$x] - $w3[$y]);
 
         $byNumber = array_column($runners, null, 'number');
-        $first3   = self::firstThree($market, self::FIRST_THREE[$race['discipline']]);
+        $places   = $first3 ? self::firstThree($market, self::FIRST_THREE[$race['discipline']]) : [];
 
         return ['order' => $order, 'two' => $two, 'three' => $three, 'chances' => [
-            'runners' => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n], 'first3' => $first3[$n]], $order),
+            'runners' => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n], 'first3' => $places[$n] ?? null], $order),
             'top3'    => self::anyOrder($three, array_slice($order, 0, 3)),
         ]];
     }
