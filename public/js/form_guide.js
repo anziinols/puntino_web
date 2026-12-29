@@ -224,18 +224,20 @@
 
         const ran  = r.runners.some(x => x.position);
         const list = ran ? [...r.runners].sort((a, b) => (a.position || 999) - (b.position || 999) || a.number - b.number) : r.runners;
-        // Greyhounds: the number is the box, so "Bar" says it twice, unless a reserve runs from another box
+        // Greyhounds: the number is the box, so one column has both, unless a reserve runs from another box
         const boxes  = r.discipline === 'G' && list.every(x => !x.barrier || String(x.barrier) === String(x.number));
         const hasBar = !boxes && list.some(x => x.barrier);
+        const barTh  = r.discipline === 'G' ? 'Box' : 'Bar<span class="fg-hide-m">rier</span>'; // short on phones
+        // Harness: the second row counts from 1 again, "Sr1" (RacingFeeds::ladbrokesRace())
+        const bar    = x => (x.scratched || !x.barrier ? '—' : `${esc(x.barrier)}${/^Sr/.test(x.barrier_position) ? '<small>2nd row</small>' : ''}`);
         // The columns that phones leave out: heading, class, what is in it, and whether any runner has something there
         const wide = [
-            ['Bar', 'num', x => x.barrier || '', hasBar],
             ['Form', 'fg-form', x => x.form || '—', true],
             ['Jockey', 'fg-who', x => x.jockey, list.some(x => x.jockey)],
             ['Trainer', 'fg-who', x => x.trainer, list.some(x => x.trainer)],
             ['Wt', 'num', x => x.weight, list.some(x => x.weight)],
         ].filter(([, , , any]) => any);
-        const cols = wide.length + 4 + (ran ? 1 : 0) + (ours ? 2 : 0);
+        const cols = wide.length + 4 + (hasBar ? 1 : 0) + (ran ? 1 : 0) + (ours ? 2 : 0);
         // The odds have a column of their own: "Price moves: opened $4.8, now $6 (drifted)" keeps only the rest
         const detail = (line, x) => {
             const p = /^Price moves: opened (\$[\d.]+), now \$([\d.]+)(.*)$/.exec(line);
@@ -251,7 +253,7 @@
             const small = (label, value) => (value ? `<span><i>${label}</i> ${esc(value)}</span>` : '');
             const meta  = [
                 `${small('Win', c && `${(100 * c.chance).toFixed(1)}%`)}${small('First 3', c && pct(c.first3))}`,
-                `${small(boxes ? '' : 'Bar', hasBar && x.barrier)}${small('Wt', x.weight)}${x.form ? `<span class="fg-form">${esc(x.form)}</span>` : ''}`,
+                `${small('Wt', x.weight)}${x.form ? `<span class="fg-form">${esc(x.form)}</span>` : ''}`,
                 `${small('J', x.jockey)}${small('T', x.trainer)}`,
             ].filter(Boolean).map(line => `<div>${line}</div>`).join('');
             return `<tr class="fg-runner${x.scratched ? ' scratched' : ''}${more ? ' has-detail' : ''}${open ? ' open' : ''}${x.position <= 3 && x.position ? ` fg-top-${x.position}` : ''}" data-number="${esc(x.number)}"${more ? ` tabindex="0" aria-expanded="${open}"` : ''}>
@@ -260,7 +262,7 @@
                     <td class="fg-c-silk">${silk(x)}</td>
                     <td class="fg-c-runner"><span class="fg-horse">${nameOf(x, more)}</span>${pick ? ` <span class="badge ${pick === 'Roughie' ? 'badge-user' : 'badge-pending'}">${pick}</span>` : ''}
                         <div class="fg-sub">${esc([x.age && `${x.age}yo`, x.sex].filter(Boolean).join(' '))}</div><div class="fg-meta-sm">${meta}</div></td>
-                    ${wide.map(([, cls, value]) => `<td class="${cls} fg-hide-m">${esc(value(x))}</td>`).join('')}
+                    ${hasBar ? `<td class="num fg-bar">${bar(x)}</td>` : ''}${wide.map(([, cls, value]) => `<td class="${cls} fg-hide-m">${esc(value(x))}</td>`).join('')}
                     <td class="num fg-odds">${price(x) || '—'}</td>
                     ${ours ? `<td class="num fg-hide-m">${c ? `${(100 * c.chance).toFixed(1)}%` : '—'}</td><td class="num fg-hide-m fg-first3">${c ? pct(c.first3) : '—'}</td>` : ''}
                 </tr>${more ? `<tr class="fg-detail"${open ? '' : ' hidden'}><td colspan="${cols}">${more}</td></tr>` : ''}`;
@@ -271,7 +273,7 @@
             <p class="fg-hint">${ran ? 'Runners in finishing order. ' : ''}Select a runner for details.${ours ? ' Win and First 3 = its chance, by the odds alone, to win and to finish in the first three.' : ''}</p>
             <div class="table-wrap fg-wrap"><table class="table fg-runners">
                 <thead><tr>${ran ? '<th class="num">Fin</th>' : ''}<th${boxes ? ' title="Runner number and box">Box' : '>#'}</th><th><span class="sr-only">Silk</span></th><th>Runner</th>
-                    ${wide.map(([name, cls]) => `<th class="${cls === 'num' ? 'num ' : ''}fg-hide-m">${name}</th>`).join('')}<th class="num">Odds</th>${ours ? '<th class="num fg-hide-m">Win</th><th class="num fg-hide-m">First 3</th>' : ''}</tr></thead>
+                    ${hasBar ? `<th class="num">${barTh}</th>` : ''}${wide.map(([name, cls]) => `<th class="${cls === 'num' ? 'num ' : ''}fg-hide-m">${name}</th>`).join('')}<th class="num">Odds</th>${ours ? '<th class="num fg-hide-m">Win</th><th class="num fg-hide-m">First 3</th>' : ''}</tr></thead>
                 <tbody>${rows || `<tr><td colspan="${cols}" class="muted-cell">No runners</td></tr>`}</tbody>
             </table></div>`;
     }

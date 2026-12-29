@@ -1044,13 +1044,15 @@ h1 {
 .fg-silk { width: 30px; height: 30px; object-fit: contain; vertical-align: middle; }
 .fg-form { font-family: Consolas, ui-monospace, monospace; letter-spacing: 1px; color: var(--gold-light); }
 .fg-odds { color: var(--gold-light); font-weight: 700; }
+.fg-bar { color: #fff; font-weight: 700; }
+.fg-bar small { display: block; color: var(--text-muted); font-size: .72rem; font-weight: 500; white-space: nowrap; }
 .fg-first3 { font-weight: 700; }
 .fg-meta-sm { display: none; }
 .table tr.fg-detail td { padding: 14px 18px 18px; background: rgba(0, 0, 0, .22); white-space: normal; }
 .fg-comment-runner { margin: 0 0 10px; font-size: .9rem; line-height: 1.6; }
 .fg-details { margin: 0; padding-left: 18px; color: var(--text-muted); font-size: .86rem; line-height: 1.7; }
 .fg-runner .badge { vertical-align: 1px; }
-/* Too narrow for them all: only the place, number, silk, runner and odds; the rest moves under the name */
+/* Too narrow for them all: only the place, number, silk, runner, barrier and odds; the rest moves under the name */
 @container runners (max-width: 875px) {
     .fg-runners .fg-hide-m { display: none; }
     .fg-runners th, .fg-runners td { padding: 11px 6px; }
