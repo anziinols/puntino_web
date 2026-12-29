@@ -293,6 +293,15 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame([false, true], array_map(static fn ($trifecta) => TicketStats::listed($row, ['races' => 'strong', 'bar' => 70, 'trifecta' => $trifecta] + self::CHOICES), ['t12', 'all']));
     }
 
+    public function testTheCountedRacesComeWithWhereEveryChoiceFinished(): void
+    {
+        $rows    = [self::row([4 => 1, 7 => 2, 8 => 3, 1 => 4]), self::row([], ['status' => null, 'result' => null]), self::row([1 => 1, 2 => 2, 5 => 2], ['tickets' => self::tickets([.1, .1, .1], [.1, .1, .1], [])])];
+        $counted = TicketStats::build($rows, ['races' => 'strong', 'bar' => 80] + self::CHOICES)['counted']; // whatever the choices
+
+        $this->assertSame([$rows[0], $rows[2]], array_column($counted, 0));
+        $this->assertSame(['12003', '002201'], array_map(static fn ($c) => $c[1]['top3']['finish'], $counted)); // the choices are 4, 7, 2, 5, 8 and 1
+    }
+
     public function testPeriodsAreDaysThenWeeksThenMonths(): void
     {
         $labels = static fn (string ...$dates) => array_column(TicketStats::build(array_map(static fn ($d) => self::row([4 => 1, 7 => 2, 2 => 3], ['race_date' => $d]), $dates), self::CHOICES)['groups']['period'], 'label');

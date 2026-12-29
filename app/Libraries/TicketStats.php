@@ -76,14 +76,15 @@ final class TicketStats
      *
      * @return array{
      *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
-     *     groups: array<string, list<array<string, string|array>>>,
+     *     groups: array<string, list<array<string, string|array>>>, counted: list<array{0: array, 1: array}>,
      *     roughies: array{races: int, in: int, held: int, signs: array<string, array>}
      * } waiting and left = the races listed() with these choices that have no result yet, or are not counted; tickets = by
      *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, by ticket shown();
      *     groups = by period (newest first), type, size and chance, each with its label and a total by ticket shown(), and for
      *     'top3' by fit (best first); roughies =
      *     of the races listed() that were saved with them: how many had one in the first three (in), in how many the top 3 and
-     *     the roughies held the whole first three (held), and by their signs (SIGNS) a total that counts every roughie
+     *     the roughies held the whole first three (held), and by their signs (SIGNS) a total that counts every roughie; counted =
+     *     every race with a result that counts, whatever the choices, and its score(), for TicketPatterns
      */
     public static function build(array $rows, array $f): array
     {
@@ -91,6 +92,7 @@ final class TicketStats
         $tickets = array_fill_keys([...array_keys(self::TICKETS), 'top3'], self::NOTHING);
         $scores  = array_fill_keys($shown, []);
         $groups  = ['period' => [], 'type' => [], 'size' => [], 'chance' => [], 'fit' => []];
+        $counted = [];
         $waiting = $left = 0;
         $rough   = ['races' => 0, 'in' => 0, 'held' => 0, 'signs' => []];
         $dates   = array_column($rows, 'race_date');
@@ -104,6 +106,7 @@ final class TicketStats
                 }
                 continue;
             }
+            $counted[] = [$row, $score];
             foreach ($score as $key => $s) {
                 if ($f['races'] !== 'all' && ! $s['strong']) {
                     continue;
@@ -135,6 +138,7 @@ final class TicketStats
             'halves'   => array_map(self::halves(...), $scores),
             'groups'   => array_map(array_values(...), $groups),
             'roughies' => ['signs' => array_intersect_key(array_replace(self::SIGNS, $rough['signs']), $rough['signs'])] + $rough,
+            'counted'  => $counted,
         ];
     }
 
@@ -179,9 +183,10 @@ final class TicketStats
      * What each ticket of a saved race did, by ticket (TICKETS), and whether it was strong at this bar; and under 'top3' its
      * top 3, which is strong with a banker. Null = no result yet, or not counted.
      *
-     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float, placed?: int, fit?: ?string}>|null
+     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float, placed?: int, finish?: string, fit?: ?string}>|null
      *     back = what $1 on each of its bets returned; null = the dividends are not known. Of a top 3 only: placed = how many
-     *     of them finished in the first three; fit = a key of FITS, null = saved without one
+     *     of them finished in the first three; finish = where every runner finished, likeliest first: "1302" = the 1st choice
+     *     won, the 2nd was third, the 3rd not in the first three; fit = a key of FITS, null = saved without one
      */
     public static function score(array $row, int $bar): ?array
     {
@@ -208,7 +213,8 @@ final class TicketStats
             ];
         }
         $race   = self::race($row, false);
-        $placed = count(array_filter(array_slice($race['runners'], 0, 3), static fn ($x) => ($result['places'][$x['number']] ?? 99) <= 3));
+        $finish = implode('', array_map(static fn ($x) => ($place = $result['places'][$x['number']] ?? 99) <= 3 ? $place : 0, $race['runners']));
+        $placed = strlen(str_replace('0', '', substr($finish, 0, 3)));
 
         return $score + ['top3' => [
             'strong' => $saved['bankers'] !== [],
@@ -217,6 +223,7 @@ final class TicketStats
             'hit'    => $placed === 3,
             'back'   => null,
             'placed' => $placed,
+            'finish' => rtrim($finish, '0'),
             'fit'    => $saved['fit']['mark'] ?? null,
         ]];
     }
