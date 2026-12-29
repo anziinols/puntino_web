@@ -14,6 +14,7 @@ $routes->post('logout', 'Auth::logout');
 // Signed-in users
 $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('dashboard', 'Tickets::index'); // the Tickets page is the dashboard
+    $routes->get('form-guide', 'Tickets::form');
     $routes->get('analysis', 'Tickets::analysis');
     $routes->get('racing/feed', 'RacingFeed::index');
     $routes->get('tickets/race', 'Tickets::race');
@@ -25,7 +26,6 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     // Addresses from before: bookmarks and notifications sent earlier still lead somewhere
     $routes->addRedirect('tickets', 'dashboard');
     $routes->addRedirect('tickets/results', 'analysis');
-    $routes->addRedirect('form-guide', 'dashboard');
     $routes->post('chat', 'Chat::ask');
     $routes->get('profile', 'Profile::index');
     $routes->put('profile', 'Profile::update');

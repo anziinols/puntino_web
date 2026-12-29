@@ -4,6 +4,7 @@
  * Main Menu Helper
  * Sidebar navigation for signed-in users, grouped into sections.
  * Items with 'roles' are shown only to those roles (others to every signed-in user); a section with no visible items is hidden.
+ * 'also' = pages opened from an item, on which it is the active one too.
  * 'icon' is the inner markup of a 24×24 stroke SVG.
  */
 
@@ -14,7 +15,7 @@ function getMainMenu(): array
             'label' => 'Racing',
             'items' => [
                 // The Tickets page: quinella and trifecta chances from the odds alone (ExoticChances)
-                ['label' => 'Dashboard',  'url' => 'dashboard',  'icon' => '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'],
+                ['label' => 'Dashboard',  'url' => 'dashboard',  'also' => ['form-guide'], 'icon' => '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'],
                 // How the saved tickets did (TicketStats)
                 ['label' => 'Analysis',   'url' => 'analysis',   'icon' => '<path d="M4 4v16h16"/><path d="M8.5 16v-4M13 16V7.5M17.5 16v-6"/>'],
             ],
@@ -45,7 +46,7 @@ function renderMainMenu(): string
                 continue;
             }
 
-            $isActive = $current === $item['url'] || str_starts_with($current, $item['url'] . '/');
+            $isActive = in_array($current, [$item['url'], ...($item['also'] ?? [])], true) || str_starts_with($current, $item['url'] . '/');
             $links   .= '<a href="' . esc(site_url($item['url'])) . '"' . ($isActive ? ' class="active" aria-current="page"' : '') . '>'
                 . '<svg viewBox="0 0 24 24" aria-hidden="true">' . $item['icon'] . '</svg>'
                 . '<span>' . esc($item['label']) . '</span></a>';

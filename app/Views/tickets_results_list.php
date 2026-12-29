@@ -3,7 +3,7 @@
 use App\Libraries\TicketStats;
 
 /**
- * The Results tab of the Tickets page: the saved races one by one, with their results (Tickets::saved(), put in the page by
+ * The Results tab of the dashboard: the saved races one by one, with their results (Tickets::saved(), put in the page by
  * public/js/tickets.js, which also turns the pages).
  *
  * @var ?int $bar the bar chosen for a strong ticket; null = none, nothing is called strong
@@ -29,7 +29,7 @@ $bets   = TicketStats::headings($filters);
         A roughie is ticked when it finished in the first three; roughies are on trial and not counted as hits.</p>
     <div class="tk-list">
         <?php foreach ($rows as $r): ?>
-            <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $bar, 'first3' => $filters['first3']]) ?>
+            <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $bar, 'first3' => $filters['first3'], 'inForm' => false]) ?>
         <?php endforeach; ?>
     </div>
 

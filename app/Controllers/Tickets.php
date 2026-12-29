@@ -15,15 +15,18 @@ use RuntimeException;
 use Throwable;
 
 /**
- * The Tickets page, which is the dashboard: how likely a quinella and a trifecta are in each coming race, worked out from the
- * current odds (ExoticChances), and the tickets most likely to hit. Each race's tickets are saved from its last odds
- * (TicketService) and counted once it has run (TicketStats). They call no AI. Devices that asked for it are told about
- * bankers and strong tickets (TicketNotifier; TicketAlerts turns that on and off).
+ * The races and their tickets: how likely a quinella and a trifecta are in each coming race, worked out from the current odds
+ * (ExoticChances), and the tickets most likely to hit. Each race's tickets are saved from its last odds (TicketService) and
+ * counted once it has run (TicketStats). They call no AI. Devices that asked for it are told about bankers and strong tickets
+ * (TicketNotifier; TicketAlerts turns that on and off).
  * GET dashboard           the page; its script lists the races (racing/feed) and asks for the tickets of each
+ * GET form-guide          a race's form guide with its tickets, opened from there with ?date=&category=&meeting=&race=, which
+ *                         its script reads; date = the meeting's own date
  * GET tickets/race?id=    one race's chances and tickets now, saved when its odds are late (JSON; date = the meeting's date,
  *                         bar, quinella and trifecta = the bar for a strong ticket and the tickets chosen on the page; for
- *                         'all' it is saved with the defaults)
- * GET tickets/saved       its Results tab: the saved races one by one, with their results (JSON with the cards as HTML; filters
+ *                         'all' it is saved with the defaults). With form=1 the race card too, and once the race is closed
+ *                         the tickets that were saved for it, set against the result
+ * GET tickets/saved       the Results tab of the dashboard: the saved races one by one, with their results (JSON with the cards as HTML; filters
  *                         in the query string; bar and trifecta can be 'all')
  * GET analysis            how the saved tickets did, all together, and the patterns in them (TicketPatterns; filters in the
  *                         query string: without a bar all races count, and quinella and trifecta can be 'all')
@@ -44,9 +47,18 @@ class Tickets extends BaseController
         ]);
     }
 
+    public function form()
+    {
+        if (! is_string($this->request->getGet('race')) && ! is_string($this->request->getGet('meeting'))) {
+            return redirect()->to(site_url('dashboard')); // that is where a race is chosen
+        }
+
+        return view('formguide_viewer_index');
+    }
+
     public function race()
     {
-        session()->close(); // the page asks for several races at once: do not hold the session lock
+        session()->close(); // the dashboard asks for several races at once: do not hold the session lock
         $id = (string) $this->request->getGet('id');
 
         try {
@@ -71,7 +83,7 @@ class Tickets extends BaseController
             'reason'  => ExoticChances::unavailableReason($race), // why there is no ticket
             'late'    => $late,
             'saved'   => $late && $this->save($id, $feed, $tickets),
-        ]);
+        ] + ($this->request->getGet('form') === null ? [] : ['race' => $race, 'kept' => $this->kept($id, $race)]));
     }
 
     public function saved()
@@ -145,6 +157,36 @@ class Tickets extends BaseController
 
             return null;
         }
+    }
+
+    /**
+     * For the form guide of a race that can no longer be bet on: the tickets that were saved for it. Null = it is still open, or
+     * none were saved.
+     *
+     * @return array{card: string, settled: bool, runners: list<array>, bankers: list<array>, roughies: list<array>}|null card = the
+     *     tickets set against the result, as HTML; settled = the result is known, or there will be none; the runners with their
+     *     chances, the bankers and the roughies as they were saved
+     */
+    private function kept(string $id, array $race): ?array
+    {
+        if (strcasecmp($race['status'], 'Open') === 0 || ! (new RaceTicketModel())->ready()) {
+            return null;
+        }
+        $row = (new TicketService())->saved($id);
+        if ($row === null) {
+            return null;
+        }
+        $filters = $this->filters();
+        $tickets = json_decode($row['tickets'], true);
+
+        return [
+            'card' => view('tickets_results_card', ['r' => $row, 'bets' => TicketStats::headings($filters), 'strong' => false, 'first3' => $filters['first3'],
+                'bar' => $this->request->getGet('bar') === 'all' ? null : $filters['bar'], 'inForm' => true]),
+            'settled'  => $row['status'] !== null,
+            'runners'  => TicketStats::runners($row),
+            'bankers'  => $tickets['bankers'],
+            'roughies' => $tickets['roughies'] ?? [],
+        ];
     }
 
     /** False when the ticket could not be saved: the page still shows it. */

@@ -4,14 +4,15 @@ use App\Libraries\ExoticChances;
 use App\Libraries\TicketStats;
 
 /**
- * One saved race under the Results tab, drawn like its card on the Tickets page (public/js/tickets.js, card()), with every
- * pick set against the result.
+ * One saved race under the Results tab, its tickets drawn as in the form guide (public/js/race_tickets.js), with every pick set
+ * against the result; and, once a race is closed, the tickets in its form guide.
  *
  * @var array $r      a row of RaceTicketModel::saved()
  * @var array $bets   heading => ticket (TicketStats::TICKETS): the chosen quinella and trifecta, or every size of them
  * @var bool  $strong only strong bets and a strong first 3 are counted
  * @var ?int  $bar    the chance a ticket needs to be strong (ExoticChances::BARS); null = no bar chosen, nothing is called strong
  * @var int   $first3 the chance the first 3 need for that (ExoticChances::TOP3_BARS)
+ * @var bool  $inForm in the form guide, which has the race, its result and its runners itself
  */
 
 $result  = json_decode((string) $r['result'], true);
@@ -24,6 +25,7 @@ $all3    = TicketStats::race($r)['top3'];
 $strong3 = $bar !== null && TicketStats::reaches($all3, $first3);
 $fit     = $saved['fit']['mark'] ?? null; // null = saved before fits were
 $places  = array_column($runners, 'place', 'number');
+$utc     = static fn (string $time) => '<time data-utc="' . gmdate('Y-m-d\TH:i:s\Z', strtotime($time)) . '">' . date('H:i', strtotime($time)) . ' UTC</time>'; // the scripts put it in the browser's own time
 
 // What counts in the totals of the page, and how much of it hit
 $counted = [];
@@ -35,7 +37,7 @@ foreach ($score === null ? [] : [...array_values($bets), 'top3'] as $key) {
 $hits    = count(array_filter($counted));
 $outcome = $score === null || $counted === [] ? '' : ($hits === count($counted) ? 'hit' : ($hits === 0 ? 'miss' : 'part'));
 
-// Display helpers (formatting only). Chances are rounded down, as on the Tickets page
+// Display helpers (formatting only). Chances are rounded down, as in public/js/race_tickets.js
 $pct     = static fn (float $chance) => floor(100 * $chance + 1e-9) . '%';
 $count   = static fn (int $n, string $what) => $n . ' ' . $what . ($n === 1 ? '' : 's');
 $ordinal = static fn (int $n) => $n . (in_array($n % 100, [11, 12, 13], true) ? 'th' : (['th', 'st', 'nd', 'rd'][$n % 10] ?? 'th'));
@@ -44,26 +46,33 @@ $badge   = static fn (?bool $hit) => $hit === null ? '' : '<span class="badge ' 
 $marked  = static fn (string $mark, array $names) => '<span class="badge ' . ['good' => 'badge-success', 'normal' => 'badge-user', 'poor' => 'badge-error'][$mark] . '">' . $names[$mark]['name'] . '</span>';
 $nums    = static fn (array $numbers, array $placed) => implode('', array_map(static fn ($n) => '<b class="tk-num' . (in_array($n, $placed) ? ' is-placed' : '') . '">' . esc($n) . '</b>', $numbers));
 ?>
-<article class="tk-race<?= $score === null ? '' : ' is-settled' ?><?= $outcome === '' ? '' : " is-{$outcome}" ?>">
+<article class="tk-race<?= $inForm ? ' fg-tickets' : '' ?><?= $score === null ? '' : ' is-settled' ?><?= $outcome === '' ? '' : " is-{$outcome}" ?>">
     <header class="tk-head">
-        <time class="countdown tk-time" data-utc="<?= gmdate('Y-m-d\TH:i:s\Z', strtotime($r['race_start'])) ?>"><?= date('H:i', strtotime($r['race_start'])) ?> UTC</time>
-        <span class="tk-name"><?= esc("{$r['meeting']} {$r['race_title']}") ?></span>
-        <span class="tk-info"><?= date('j M Y', strtotime($r['race_date'])) ?> · <span class="rc-type rc-type-<?= esc($r['discipline'], 'attr') ?>"><?= esc(TicketStats::DISCIPLINES[$r['discipline']] ?? '') ?></span> · <?= $count((int) $r['field'], 'runner') ?></span>
+        <?php if ($inForm): ?>
+            <h2>Tickets</h2>
+        <?php else: ?>
+            <span class="countdown tk-time"><?= $utc($r['race_start']) ?></span>
+            <a class="tk-name" href="<?= esc(site_url('form-guide') . '?' . http_build_query(['date' => $r['race_date'], 'category' => $r['discipline'], 'race' => $r['race_id']]), 'attr') ?>" title="Open the form guide"><?= esc("{$r['meeting']} {$r['race_title']}") ?></a>
+            <span class="tk-info"><?= date('j M Y', strtotime($r['race_date'])) ?> · <span class="rc-type rc-type-<?= esc($r['discipline'], 'attr') ?>"><?= esc(TicketStats::DISCIPLINES[$r['discipline']] ?? '') ?></span> · <?= $count((int) $r['field'], 'runner') ?></span>
+        <?php endif; ?>
         <span class="tk-state">
             <?php if ($outcome !== ''): ?><span class="badge <?= ['hit' => 'badge-success', 'part' => 'badge-user', 'miss' => 'badge-error'][$outcome] ?>"><?= $hits ?> of <?= count($counted) ?> hit</span>
             <?php else: ?><span class="badge rc-b-closed"><?= $result ? 'Not counted' : (['abandoned' => 'Abandoned', 'unavailable' => 'No result'][$r['status']] ?? 'Waiting…') ?></span><?php endif; ?>
+            <?php if ($inForm): ?><span class="tk-info">saved with the odds of <?= $utc($r['odds_at']) ?></span><?php endif; ?>
         </span>
     </header>
 
     <div class="tk-body">
-        <?php if ($result): ?>
+        <?php if ($result && ! $inForm): ?>
             <p class="tk-result"><span class="an-label">Result</span>
-                <?php foreach (array_filter($result['places'], static fn ($p) => $p <= 3) as $number => $place): ?><span class="tk-finish"><?= $ordinal($place) ?> <b class="tk-num is-placed"><?= esc($number) ?></b></span><?php endforeach; ?>
-                <?php if ($score === null): ?><span class="tk-info">Scratched after the tickets were saved: <?= esc(implode(', ', $result['scratched'])) ?>. Bets on it are refunded, so this race is not counted.</span><?php endif; ?></p>
+                <?php foreach (array_filter($result['places'], static fn ($p) => $p <= 3) as $number => $place): ?><span class="tk-finish"><?= $ordinal($place) ?> <b class="tk-num is-placed"><?= esc($number) ?></b></span><?php endforeach; ?></p>
+        <?php endif; ?>
+        <?php if ($result && $score === null): ?>
+            <p class="tk-info">Scratched after the tickets were saved: <?= esc(implode(', ', $result['scratched'])) ?>. Bets on it are refunded, so this race is not counted.</p>
         <?php endif; ?>
 
         <div class="tk-bets">
-            <section class="tk-bet">
+            <section class="tk-bet tk-first3">
                 <h3 class="an-label">First 3
                     <?php if ($strong3): ?><span class="badge badge-pending">Strong</span><?php endif; ?>
                     <?php if ($bankers): ?><span class="badge badge-pending">Banker<?= $bankers > 1 ? 's' : '' ?></span><?php endif; ?>
@@ -112,7 +121,9 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
         </div>
     </div>
 
+    <?php if (! $inForm): ?>
     <details class="tk-runners"><summary>Runners and chances</summary>
         <table class="table"><thead><tr><th class="num">#</th><th class="num">Odds</th><th class="num">To win</th><th class="num">First 3</th><th class="num">Finished</th></tr></thead>
             <tbody><?php foreach ($runners as $x): ?><tr><td class="num"><?= esc($x['number']) ?></td><td class="num">$<?= number_format($x['odds'], 2) ?></td><td class="num"><?= number_format(100 * $x['chance'], 1) ?>%</td><td class="num"><?= $pct($x['first3']) ?></td><td class="num"><?= $x['place'] === null ? '—' : $ordinal($x['place']) ?></td></tr><?php endforeach; ?></tbody></table></details>
+    <?php endif; ?>
 </article>

@@ -6,9 +6,13 @@ use App\Controllers\Tickets;
 use App\Database\Migrations\AddBankersToRaceTickets;
 use App\Database\Migrations\CreateRaceTickets;
 use App\Models\RaceTicketModel;
+use CodeIgniter\HTTP\IncomingRequest;
+use CodeIgniter\HTTP\SiteURI;
+use CodeIgniter\HTTP\UserAgent;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\ControllerTestTrait;
 use CodeIgniter\Test\TestResponse;
+use Config\Services;
 
 /**
  * @internal
@@ -61,14 +65,18 @@ final class TicketsTest extends CIUnitTestCase
         return str_replace("\u{A0}", ' ', html_entity_decode($html, ENT_QUOTES | ENT_HTML5));
     }
 
-    /** GET tickets/race, with the feed's reply already in the (mock) cache: the real feed is never asked. The odds are from two minutes before the start. */
-    private function race(array $odds, array $scratched = [], string $id = self::RACE, int $start = 1798340520, array $choices = []): TestResponse
+    /**
+     * GET tickets/race, with the feed's reply already in the (mock) cache: the real feed is never asked. The odds are from two
+     * minutes before the start. $places = runner number => finishing place.
+     */
+    private function race(array $odds, array $scratched = [], string $id = self::RACE, int $start = 1798340520, array $choices = [], string $status = 'Open', array $places = []): TestResponse
     {
         $runners = array_map(static fn ($n, $o) => ['entrant_id' => "e{$n}", 'runner_number' => $n, 'name' => "Runner {$n}",
             'odds' => ['fixed_win' => $o], 'is_scratched' => in_array($n, $scratched, true)], array_keys($odds), $odds);
         cache()->save('racing_feed_' . md5('https://api.ladbrokes.com.au/affiliates/v1/racing/events/' . self::RACE), [
             'header' => ['generated_time' => '2026-12-27T03:00:05.832116977Z'],
-            'data'   => ['race' => ['type' => 'G', 'status' => 'Open', 'advertised_start' => $start, 'meeting_name' => 'Sandown', 'race_number' => 5, 'description' => 'Cup'], 'runners' => $runners],
+            'data'   => ['race' => ['type' => 'G', 'status' => $status, 'advertised_start' => $start, 'meeting_name' => 'Sandown', 'race_number' => 5, 'description' => 'Cup'], 'runners' => $runners,
+                'results' => array_map(static fn ($n, $place) => ['entrant_id' => "e{$n}", 'position' => $place], array_keys($places), $places)],
         ], 60);
         $this->request->setGlobal('get', ['id' => $id, 'date' => '2026-12-27'] + $choices);
 
@@ -155,10 +163,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('Welcome back, Test', $html);
         preg_match_all('~data-view="(\w+)"~', $html, $tabs);
         $this->assertSame(['strong', 'first3', 'bankers', 'all', 'results'], $tabs[1]);
-        preg_match_all('~<option value="(\w+)" data-sizes="([\d,]+)"( selected)?>~', $html, $tickets, PREG_SET_ORDER);
-        $this->assertSame(['qgrow 3,6 selected', 'q3 3', 'q6 6', 'tgrow 6,12,24,60 selected', 'all 6,12,24,60', 't6 6', 't12 12', 't24 24', 't60 60'], array_map(static fn ($o) => "{$o[1]} {$o[2]}" . ($o[3] ?? ''), $tickets));
-        $this->assertMatchesRegularExpression('~<select id="tkFirst3">\s*<option value="20" >20%</option>\s*<option value="30" selected>30%</option>\s*<option value="40" >40%</option>~', $html);
-        $this->assertMatchesRegularExpression('~<select id="tkBar">\s*<option value="all">All races</option>\s*<option value="60" >60%</option>\s*<option value="70" selected>70%</option>\s*<option value="80" >80%</option>~', $html);
+        $this->assertTheChoicesAreThere($html);
         $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
         $this->assertStringContainsString('Too rare <small class="muted-cell">4 of 6</small>', $html);
         $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
@@ -170,6 +175,95 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('23% <small class="muted-cell">2,442 of 10,483</small>. By the chance the card gave it:', $html); // third place outside our five
         $this->assertStringContainsString('2% <small class="muted-cell">31 of 1,691</small> with under 10%, 14% <small', $html);
         $this->assertStringContainsString('was third in 64% <small class="muted-cell">1,570 of 2,442</small>', $html);
+    }
+
+    public function testTheFormGuideHasTheChoicesAndSaysHowToReadTheTickets(): void
+    {
+        $html = $this->page('form', ['date' => '2026-12-27', 'category' => 'G', 'race' => self::RACE]);
+
+        $this->assertStringContainsString('data-feed-url="' . site_url('racing/feed') . '"', $html);
+        $this->assertStringContainsString('data-race-url="' . site_url('tickets/race') . '"', $html);
+        $this->assertMatchesRegularExpression('~public/js/race_tickets\.js.*public/js/form_guide\.js~s', $html);
+        $this->assertStringContainsString('href="' . site_url('dashboard') . '" class="btn-back"', $html);
+        $this->assertTheChoicesAreThere($html);
+        $this->assertStringContainsString('78% <small class="muted-cell">547 of 705</small>', $html); // the past test
+        $this->assertStringContainsString('Too rare <small class="muted-cell">4 of 6</small>', $html);
+        $this->assertStringContainsString('at least 80% of finishing in the first three', $html);
+        $this->assertStringContainsString('3 or 6 pairs for the quinella, up to 6, 12, 24 or 60 bets for the trifecta', $html);
+        $this->assertStringContainsString('79% <small class="muted-cell">3,035 of 3,831</small>', $html); // the trifecta that grows
+        $this->assertStringContainsString('30% <small class="muted-cell">781 of 2,627</small> from 20%, 37% <small class="muted-cell">302 of 807</small> from 30%, 48% <small class="muted-cell">111 of 231</small> from 40%, 15% <small', $html);
+        $this->assertStringContainsString('15% <small class="muted-cell">480 of 3,145</small> with a good fit (the odds said 13%)', $html);
+        $this->assertStringContainsString('63% <small class="muted-cell">6,610 of 10,483</small>', $html);
+        $this->assertStringContainsString('36% <small class="muted-cell">2,947 of 8,179</small> with good signs (the odds said 33%)', $html);
+        $this->assertStringContainsString('23% <small class="muted-cell">2,442 of 10,483</small>. By the chance the card gave it:', $html); // third place outside our five
+        $this->assertStringContainsString('2% <small class="muted-cell">31 of 1,691</small> with under 10%, 14% <small', $html);
+        $this->assertStringContainsString('was third in 64% <small class="muted-cell">1,570 of 2,442</small>', $html);
+    }
+
+    /** Without a race or a meeting there is nothing to show: one is chosen on the dashboard. */
+    public function testTheFormGuideAloneLeadsToTheDashboard(): void
+    {
+        foreach ([[], ['date' => '2026-12-27'], ['race' => ['x']]] as $query) {
+            session()->set(['user_id' => 'X', 'name' => 'Test', 'role' => 'user']);
+            $this->request->setGlobal('get', $query);
+            $this->controller(Tickets::class)->execute('form')->assertRedirectTo(site_url('dashboard'));
+        }
+    }
+
+    public function testTheDashboardIsTheActiveMenuItemInTheFormGuideToo(): void
+    {
+        helper('main_menu');
+        foreach (['dashboard' => 1, 'form-guide' => 1, 'analysis' => 0, 'profile' => 0] as $path => $active) {
+            Services::injectMock('request', new IncomingRequest(config('App'), new SiteURI(config('App'), $path), null, new UserAgent()));
+            $this->assertSame($active, preg_match('~<a href="[^"]*/dashboard" class="active" aria-current="page">~', renderMainMenu()), $path);
+        }
+    }
+
+    /** With form=1 the reply has the race card too. */
+    public function testTheFormGuideGetsTheRaceCardWithTheTickets(): void
+    {
+        $odds = [1 => 2.4, 2 => 1.2, 3 => 4.0, 4 => 6.0, 5 => 9.0, 6 => 21.0];
+        $d    = json_decode((string) $this->race($odds, [2], choices: ['form' => '1'])->getJSON(), true);
+
+        $this->assertSame([5, [1, 3, 4, 5, 6]], [$d['field'], array_column($d['tickets']['runners'], 'number')]);
+        $this->assertSame(['Sandown', 'R5 Cup', false], [$d['race']['meeting'], $d['race']['title'], $d['race']['resulted']]);
+        $this->assertSame([['Runner 1', 'Runner 2'], [false, true]], [array_slice(array_column($d['race']['runners'], 'name'), 0, 2), array_slice(array_column($d['race']['runners'], 'scratched'), 0, 2)]);
+        $this->assertArrayHasKey('silk', $d['race']['runners'][0]);
+        $this->assertNull($d['kept']); // still open
+        $this->assertArrayNotHasKey('race', json_decode((string) $this->race($odds)->getJSON(), true)); // the dashboard does not need it
+    }
+
+    /** Once the race is closed: the tickets that were saved for it, set against the result as soon as there is one. */
+    public function testTheFormGuideOfARaceThatHasRunShowsTheSavedTickets(): void
+    {
+        $odds = [1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0];
+        $form = fn (string $status, array $places = [], array $choices = []) => json_decode((string) $this->race([1 => 1.9] + $odds, choices: ['form' => '1'] + $choices, status: $status, places: $places)->getJSON(), true);
+        $text = static fn (array $d) => trim(preg_replace('~\s+~', ' ', strip_tags(html_entity_decode($d['kept']['card'], ENT_QUOTES | ENT_HTML5))));
+
+        $this->assertNull($form('Closed')['kept']); // no table yet
+        $this->makeTable();
+        $this->assertNull(($d = $form('Closed'))['kept']); // none were saved: those of the last odds are all there is
+        $this->assertSame([1.9, false, false], [$d['tickets']['runners'][0]['odds'], $d['late'], $d['saved']]);
+
+        $this->race($odds);
+        $waiting = $form('Interim', [3 => 1, 1 => 2, 6 => 3]);
+        $this->assertFalse($waiting['kept']['settled']);
+        $this->assertStringStartsWith('Tickets Waiting… saved with the odds of 03:00 UTC First 3', $text($waiting));
+        $this->assertSame([[1, 1.6], [1, 3], [5, 6]], [[$waiting['kept']['runners'][0]['number'], $waiting['kept']['runners'][0]['odds']], array_column($waiting['kept']['bankers'], 'number'), array_column($waiting['kept']['roughies'], 'number')]); // as they were saved, not at the last odds
+
+        $final = $form('Final', [3 => 1, 1 => 2, 6 => 3]); // looked up at once: the background check may not have been there yet
+        $this->assertTrue($final['kept']['settled']);
+        $this->assertStringStartsWith('Tickets 2 of 3 hit saved with', $text($final));
+        $this->assertSame([[1, 2], [3, 1]], array_map(static fn ($x) => [$x['number'], $x['place']], array_slice($final['kept']['runners'], 0, 2)));
+        $this->assertSame('resulted', (new RaceTicketModel())->first()['status']);
+
+        // The form guide has the race, the result and the runners itself; every bet counts, strong or not, as chosen on the page
+        $card = $final['kept']['card'];
+        foreach (['class="tk-name"', 'class="tk-result"', 'Runners and chances', 'so not counted'] as $part) {
+            $this->assertStringNotContainsString($part, $card);
+        }
+        $this->assertStringContainsString('5 of 6 hit', $text($form('Final', [3 => 1, 1 => 2, 6 => 3], ['trifecta' => 'all'])));
+        $this->assertStringNotContainsString('Strong', $text($form('Final', [3 => 1, 1 => 2, 6 => 3], ['bar' => 'all'])));
     }
 
     public function testTheMeetingsOfADate(): void
@@ -188,6 +282,14 @@ final class TicketsTest extends CIUnitTestCase
         foreach ([['date' => '27.12.2026'], ['date' => '2026-12-27', 'category' => 'X'], ['hours' => '25'], []] as $query) {
             $feed($query)->assertStatus(400);
         }
+    }
+
+    private function assertTheChoicesAreThere(string $html): void
+    {
+        preg_match_all('~<option value="(\w+)" data-sizes="([\d,]+)"( selected)?>~', $html, $tickets, PREG_SET_ORDER);
+        $this->assertSame(['qgrow 3,6 selected', 'q3 3', 'q6 6', 'tgrow 6,12,24,60 selected', 'all 6,12,24,60', 't6 6', 't12 12', 't24 24', 't60 60'], array_map(static fn ($o) => "{$o[1]} {$o[2]}" . ($o[3] ?? ''), $tickets));
+        $this->assertMatchesRegularExpression('~<select id="tkFirst3">\s*<option value="20" >20%</option>\s*<option value="30" selected>30%</option>\s*<option value="40" >40%</option>~', $html);
+        $this->assertMatchesRegularExpression('~<select id="tkBar">\s*<option value="all">All races</option>\s*<option value="60" >60%</option>\s*<option value="70" selected>70%</option>\s*<option value="80" >80%</option>~', $html);
     }
 
     public function testNotificationsArePaused(): void
@@ -271,7 +373,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('with 12 bets, paid $80.00', $html);
         $this->assertStringContainsString('with 24 bets, paid $80.00', $this->saved(['bar' => '80']));
         $this->assertStringContainsString('with 5 bets, paid $2.50', $this->saved(['bar' => '80']));
-        $this->assertStringContainsString('<span class="tk-name">Sandown R5 Cup</span>', $html);
+        $this->assertStringContainsString('<a class="tk-name" href="' . site_url('form-guide') . '?date=2026-12-27&category=G&race=' . self::RACE . '" title="Open the form guide">Sandown R5 Cup</a>', $html);
 
         // The first 3 have 41%: strong from 20, 30 and 40%, whatever the bankers
         $this->assertMatchesRegularExpression('~First 3\s*<span class="badge badge-pending">Strong</span>\s*<span class="badge badge-pending">Bankers</span>~', $this->saved(['first3' => '40']));

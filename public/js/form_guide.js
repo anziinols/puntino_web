@@ -1,0 +1,325 @@
+/**
+ * The form guide of a race with its tickets (app/Views/formguide_viewer_index.php), opened from the dashboard or its Results tab with
+ * ?date=&category=&meeting=&race= (a saved race comes without its meeting).
+ * The race card, the odds and the tickets come together from tickets/race (app/Controllers/Tickets.php), which saves the tickets when
+ * the odds are from the last two minutes. They are read again on their own: as the start nears, and after it until the result is in.
+ * The other races of the meeting, and the other meetings of the day, come from racing/feed.
+ * How the tickets are drawn, and what is strong, is in race_tickets.js.
+ */
+(() => {
+    const root = document.getElementById('formGuide');
+    if (!root) return;
+
+    const T = Puntino.tickets;
+    const { esc, pct, MIN } = T;
+    const { feedUrl: FEED_URL, raceUrl: RACE_URL } = root.dataset;
+    const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
+    const ABANDONED  = /abandon|annul/i;
+    const RESULT_FOR = 60 * MIN; // a result is waited for this long after the start
+
+    const $ = id => document.getElementById(id);
+    const meetingBox = $('fgMeetings');
+    const status     = $('fgStatus');
+    const refresh    = $('fgRefresh');
+
+    const asked = new URLSearchParams(location.search);
+    const date  = /^\d{4}-\d{2}-\d{2}$/.test(asked.get('date') || '') ? asked.get('date') : new Date().toLocaleDateString('en-CA'); // the meeting's own
+    const type  = TYPE_LABEL[asked.get('category')] ? asked.get('category') : 'T';
+
+    let meetings = [];   // of that day and type
+    let meeting  = null; // the one shown
+    let race     = null; // the one shown: { id, next: when it is read again, got: the last reply, at: how old its odds are, startMs }
+    const opened = new Set(); // runners whose details are open, by number
+
+    const ordinal = n => n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+    const place   = m => [...new Set([m.state, m.country].filter(Boolean))].join(', ');
+    const closed  = got => T.CLOSED.test(got.status);
+
+    // --- The meetings of the day and their races ---
+    async function loadMeetings() {
+        try {
+            const d  = await T.getJson(FEED_URL, { date, category: type });
+            meetings = (d.meetings || []).sort((a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name));
+        } catch (err) {
+            console.warn('[Form guide]', err);
+            meetingBox.innerHTML = '<option>Meetings not loaded</option>';
+            if (!race) fill('fgRace', failed(err.message)); // a race that was asked for by its id does not need them
+            return;
+        }
+        const id = meeting?.id ?? asked.get('meeting');
+        meeting  = meetings.find(m => m.id === id) || meetings.find(m => m.races.some(r => r.id === race?.id)) || null;
+
+        const option = m => `<option value="${esc(m.id)}"${m === meeting ? ' selected' : ''}>${esc(m.name)}${m.state && m.state !== m.country ? ` (${esc(m.state)})` : ''}</option>`;
+        meetingBox.innerHTML = '<option value="">— Another meeting —</option>' + [...new Set(meetings.map(m => m.country))].map(country => `
+            <optgroup label="${esc(country)}">${meetings.filter(m => m.country === country).map(option).join('')}</optgroup>`).join('');
+        meetingBox.disabled = false;
+
+        if (!race && meeting) open(nextRace(meeting)?.id);
+        else if (!race) draw();
+        else drawMeeting();
+    }
+
+    const isNext   = r => !T.CLOSED.test(r.status) && Date.parse(r.start) > Date.now() - T.LATE;
+    const nextRace = m => m.races.find(isNext) || m.races[0];
+
+    function drawMeeting() {
+        const name = meeting?.name ?? race?.got?.race.meeting;
+        $('fgDay').textContent = `· ${new Date(`${date}T00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · ${TYPE_LABEL[type]}`;
+        $('fgMeeting').innerHTML = name ? `${esc(name)}${meeting ? ` <span class="fg-place">${esc(place(meeting))}</span>` : ''}` : 'Form guide';
+        const next = meeting?.races.find(isNext);
+        fill('fgRaces', !meeting ? '' : `<span class="fg-label">Races</span>${meeting.races.map(r => {
+            const cls = ['fg-race', r === next && 'next', !isNext(r) && 'past', r.id === race?.id && 'active'].filter(Boolean).join(' ');
+            return `<button type="button" class="${cls}" data-race="${esc(r.id)}"${r.id === race?.id ? ' aria-current="true"' : ''} title="${esc([r.name, T.timeOf(r.start), r.distance && `${r.distance}m`].filter(Boolean).join(' · '))}">R${esc(r.number)}</button>`;
+        }).join('')}`);
+    }
+
+    // --- The race ---
+    function open(id) {
+        if (!id) return; // a meeting without races
+        race = { id, next: Infinity };
+        opened.clear();
+        const params = new URLSearchParams({ date, category: type, ...(meeting && { meeting: meeting.id }), race: id }); // so that the page can be reloaded, bookmarked or shared
+        history.replaceState(history.state, '', `?${params}`);
+        draw();
+        read();
+    }
+
+    async function read() {
+        const r  = race;
+        const at = Date.now();
+        r.next = Infinity; // one at a time
+        try {
+            const got = await T.getJson(RACE_URL, { ...T.chosen(), id: r.id, date, form: 1 });
+            r.got     = got;
+            r.error   = '';
+            r.at      = Date.parse(got.as_of) || at;
+            r.startMs = Date.parse(got.start);
+            const listed = meeting?.races.find(x => x.id === r.id);
+            if (listed) listed.status = got.status; // so that the buttons above know it has run
+            const done = got.kept ? got.kept.settled : ABANDONED.test(got.status) || (got.race.resulted && !/interim/i.test(got.status));
+            r.next = !closed(got) ? at + T.wait(r.startMs - at) : done || at > r.startMs + RESULT_FOR ? Infinity : at + MIN;
+        } catch (err) {
+            console.warn('[Form guide]', err);
+            r.error = err.message; // what it had stays, with the age of its odds
+            r.next  = at + MIN / 2;
+        }
+        if (r === race) draw();
+    }
+
+    // Every second. A minimised window or background tab reads only what is still to be saved
+    function tick() {
+        T.times(root);
+        const now = Date.now();
+        if (!race || race.next > now) return;
+        const toSave = race.got && !closed(race.got) && !race.got.saved && race.startMs - now <= T.READY;
+        if (!document.hidden || toSave) read();
+    }
+
+    // --- Drawing: each part only when something in it changed ---
+    const drawn = {};
+    function fill(id, html) {
+        if (drawn[id] === html) return false;
+        drawn[id] = html;
+        $(id).innerHTML = html;
+        return true;
+    }
+
+    const failed = why => `<div class="flash flash-error rc-error">The form guide could not be loaded: ${esc(why)}</div>`;
+
+    function draw() {
+        drawMeeting();
+        const got = race?.got;
+        status.textContent = race?.error ? 'Not up to date' : got ? `Updated ${T.timeOf(race.at)}` : race ? 'Loading…' : '';
+        if (!got) {
+            fill('fgRace', !race ? '<p class="rc-empty">Choose a meeting to see its form guide.</p>' : race.error ? failed(race.error) : '<p class="rc-empty">Loading the form guide…</p>');
+            ['fgResult', 'fgTickets', 'fgRunners'].forEach(id => fill(id, ''));
+            return;
+        }
+        document.title = `${got.race.meeting} ${got.race.title.split(' ')[0]} · Puntino`;
+        fill('fgRace', head(got));
+        fill('fgResult', result(got.race));
+        const fresh = fill('fgTickets', tickets(got));
+        const focused = document.activeElement?.closest('#fgRunners tr')?.dataset.number;
+        if (fill('fgRunners', runners(got)) && focused) $('fgRunners').querySelector(`tr[data-number="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+
+        // Whose numbers they are. Saved tickets come without the names that T.draw() has beside the first 3 and the roughies
+        const names = Object.fromEntries(got.race.runners.map(x => [x.number, x.name]));
+        $('fgTickets').querySelectorAll('.tk-num').forEach(el => { el.title = names[el.textContent] ?? ''; });
+        if (fresh && got.kept) $('fgTickets').querySelectorAll('.tk-first3 li > .tk-num, .tk-roughies li > .tk-num').forEach(el => el.insertAdjacentHTML('afterend', `<span class="tk-who">${esc(el.title)}</span>`));
+        T.localTimes($('fgTickets'));
+        T.times(root);
+    }
+
+    function head({ race: r, status }) {
+        const title = r.title.replace(/^R(\d+) Race \1(?:\s*-\s*|$)/, 'R$1 ').trim(); // "R4 Race 4 - 1200" says it twice
+        const track = meeting?.track && !r.info.some(i => i.startsWith('Track:')) ? `Track: ${meeting.track}` : '';
+        const chips = [r.start && T.timeOf(r.start), r.distance && `${r.distance}m`, status, track, ...r.info].filter(Boolean);
+        return `
+            <div class="fg-race-title">
+                <h2>${esc(title)}</h2>
+                ${T.CLOSED.test(status) || !r.start ? '' : `<span class="countdown tk-time" data-start="${Date.parse(r.start)}"></span>`}
+            </div>
+            <div class="fg-chips">${chips.map(c => `<span class="fg-chip">${esc(c)}</span>`).join('')}</div>`;
+    }
+
+    // Our tickets: of a race that is still open worked out from the odds of this moment; afterwards those that were saved for it, set
+    // against the result (drawn by the server, as on the Results tab)
+    function tickets(got) {
+        const { tickets: t, late, kept } = got;
+        if (kept) return kept.card;
+        if (ABANDONED.test(got.status)) return '';
+        const ready = T.isReady(t, late);
+        const state = !t ? '<span class="badge badge-error">No ticket</span>'
+            : closed(got) ? '<span class="badge rc-b-closed">Not saved</span> <span class="tk-info">from the last odds, so not counted anywhere</span>'
+            : `<span class="badge ${ready ? 'badge-success' : 'rc-b-closed'}">${ready ? 'Ready' : late ? 'Not strong' : 'Early odds'}</span> <span class="tk-age" data-as-of="${race.at}"></span>${
+                late ? ` <span class="tk-info">· ${got.saved ? 'saved' : 'not saved'}</span>` : ''}`;
+        return `<section class="tk-race fg-tickets${ready && !closed(got) ? ' is-ready' : ''}">
+                <header class="tk-head"><h2>Tickets</h2><span class="tk-state">${state}</span></header>
+                ${t ? T.draw(t) : `<p class="tk-info">${esc(got.reason)}</p>`}
+            </section>`;
+    }
+
+    const safeImg = url => (/^https:\/\//i.test(url || '') ? url : '');
+    const silk    = x => (safeImg(x.silk) ? `<img class="fg-silk" src="${esc(x.silk)}" alt="" loading="lazy">` : '');
+    const price   = x => (!x.scratched && Number(x.odds) > 1 ? Number(x.odds).toFixed(2) : '');
+
+    // Finishing order (first four) and dividends of a race that has run
+    function result(r) {
+        const placed = r.runners.filter(x => x.position).sort((a, b) => a.position - b.position);
+        if (!placed.length) return '';
+        return `
+            <div class="fg-result">
+                <h3 class="fg-result-title">Result</h3>
+                <ol class="fg-podium">${placed.slice(0, 4).map(x => `
+                    <li class="fg-placed fg-placed-${x.position <= 3 ? x.position : 'n'}">
+                        <span class="fg-pos">${ordinal(x.position)}</span>${silk(x)}
+                        <span class="fg-placed-name"><b>${esc(x.number)}.</b> ${esc(x.name)}</span>
+                        <span class="fg-placed-note">${esc([x.note, price(x)].filter(Boolean).join(' · '))}</span>
+                    </li>`).join('')}</ol>
+                ${r.dividends.length ? `<details class="fg-dividends">
+                    <summary>Dividends (${r.dividends.length})</summary>
+                    <div class="table-wrap"><table class="table">
+                        <thead><tr><th>Bet</th><th class="num">Runners</th><th class="num">Pays</th></tr></thead>
+                        <tbody>${r.dividends.map(d => `<tr><td>${esc(d.label)}</td><td class="num fg-form">${esc(d.runners)}</td><td class="num fg-odds">${esc(d.amount)}</td></tr>`).join('')}</tbody>
+                    </table></div>
+                </details>` : ''}
+            </div>`;
+    }
+
+    // The runner's name, with the caret glued to its last word so that it never stands on a line of its own
+    function nameOf(x, caret) {
+        const name = esc(x.name), cut = name.lastIndexOf(' ') + 1;
+        return caret ? `${name.slice(0, cut)}<span class="nowrap">${name.slice(cut)}&nbsp;<span class="fg-caret">▸</span></span>` : name;
+    }
+
+    // Every runner with its form, its chances and our picks. By number, or in finishing order once the race has run
+    function runners(got) {
+        const { race: r, kept, tickets: t } = got;
+        const ours   = kept || t; // the chances and picks that were saved, not what the last odds would have said
+        const chance = Object.fromEntries((ours?.runners || []).map(x => [x.number, x]));
+        const picks  = {};
+        ours?.runners.slice(0, 3).forEach(x => { picks[x.number] = 'First 3'; });
+        ours?.bankers.forEach(x => { picks[x.number] = 'Banker'; });
+        ours?.roughies.forEach(x => { picks[x.number] = 'Roughie'; });
+
+        const ran  = r.runners.some(x => x.position);
+        const list = ran ? [...r.runners].sort((a, b) => (a.position || 999) - (b.position || 999) || a.number - b.number) : r.runners;
+        // Greyhounds: the number is the box, so "Bar" says it twice, unless a reserve runs from another box
+        const boxes  = r.discipline === 'G' && list.every(x => !x.barrier || String(x.barrier) === String(x.number));
+        const hasBar = !boxes && list.some(x => x.barrier);
+        // The columns that phones leave out: heading, class, what is in it, and whether any runner has something there
+        const wide = [
+            ['Bar', 'num', x => x.barrier || '', hasBar],
+            ['Form', 'fg-form', x => x.form || '—', true],
+            ['Jockey', 'fg-who', x => x.jockey, list.some(x => x.jockey)],
+            ['Trainer', 'fg-who', x => x.trainer, list.some(x => x.trainer)],
+            ['Wt', 'num', x => x.weight, list.some(x => x.weight)],
+        ].filter(([, , , any]) => any);
+        const cols = wide.length + 4 + (ran ? 1 : 0) + (ours ? 2 : 0);
+        // The odds have a column of their own: "Price moves: opened $4.8, now $6 (drifted)" keeps only the rest
+        const detail = (line, x) => {
+            const p = /^Price moves: opened (\$[\d.]+), now \$([\d.]+)(.*)$/.exec(line);
+            return p && Math.abs(Number(p[2]) - Number(x.odds)) < 0.005 ? `Price moves: opened ${p[1]}${p[3]}` : line;
+        };
+
+        const rows = list.map(x => {
+            const pick = picks[x.number], c = chance[x.number];
+            const more = [x.comment && `<p class="fg-comment-runner">${esc(x.comment)}</p>`,
+                x.details.length && `<ul class="fg-details">${x.details.map(line => `<li>${esc(detail(line, x))}</li>`).join('')}</ul>`].filter(Boolean).join('');
+            const open = more && opened.has(String(x.number));
+            // Phones hide most columns and show them here, under the name
+            const small = (label, value) => (value ? `<span><i>${label}</i> ${esc(value)}</span>` : '');
+            const meta  = [
+                `${small('Win', c && `${(100 * c.chance).toFixed(1)}%`)}${small('First 3', c && pct(c.first3))}`,
+                `${small(boxes ? '' : 'Bar', hasBar && x.barrier)}${small('Wt', x.weight)}${x.form ? `<span class="fg-form">${esc(x.form)}</span>` : ''}`,
+                `${small('J', x.jockey)}${small('T', x.trainer)}`,
+            ].filter(Boolean).map(line => `<div>${line}</div>`).join('');
+            return `<tr class="fg-runner${x.scratched ? ' scratched' : ''}${more ? ' has-detail' : ''}${open ? ' open' : ''}${x.position <= 3 && x.position ? ` fg-top-${x.position}` : ''}" data-number="${esc(x.number)}"${more ? ` tabindex="0" aria-expanded="${open}"` : ''}>
+                    ${ran ? `<td class="num fg-fin">${x.position ? ordinal(x.position) : x.scratched ? 'Scr' : '—'}</td>` : ''}
+                    <td class="fg-c-num${pick === 'First 3' || pick === 'Banker' ? ' is-gold' : ''}"><b class="tk-num">${esc(x.number)}</b></td>
+                    <td class="fg-c-silk">${silk(x)}</td>
+                    <td class="fg-c-runner"><span class="fg-horse">${nameOf(x, more)}</span>${pick ? ` <span class="badge ${pick === 'Roughie' ? 'badge-user' : 'badge-pending'}">${pick}</span>` : ''}
+                        <div class="fg-sub">${esc([x.age && `${x.age}yo`, x.sex].filter(Boolean).join(' '))}</div><div class="fg-meta-sm">${meta}</div></td>
+                    ${wide.map(([, cls, value]) => `<td class="${cls} fg-hide-m">${esc(value(x))}</td>`).join('')}
+                    <td class="num fg-odds">${price(x) || '—'}</td>
+                    ${ours ? `<td class="num fg-hide-m">${c ? `${(100 * c.chance).toFixed(1)}%` : '—'}</td><td class="num fg-hide-m fg-first3">${c ? pct(c.first3) : '—'}</td>` : ''}
+                </tr>${more ? `<tr class="fg-detail"${open ? '' : ' hidden'}><td colspan="${cols}">${more}</td></tr>` : ''}`;
+        }).join('');
+
+        return `
+            ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
+            <p class="fg-hint">${ran ? 'Runners in finishing order. ' : ''}Select a runner for details.${ours ? ' Win and First 3 = its chance, by the odds alone, to win and to finish in the first three.' : ''}</p>
+            <div class="table-wrap fg-wrap"><table class="table fg-runners">
+                <thead><tr>${ran ? '<th class="num">Fin</th>' : ''}<th${boxes ? ' title="Runner number and box">Box' : '>#'}</th><th><span class="sr-only">Silk</span></th><th>Runner</th>
+                    ${wide.map(([name, cls]) => `<th class="${cls === 'num' ? 'num ' : ''}fg-hide-m">${name}</th>`).join('')}<th class="num">Odds</th>${ours ? '<th class="num fg-hide-m">Win</th><th class="num fg-hide-m">First 3</th>' : ''}</tr></thead>
+                <tbody>${rows || `<tr><td colspan="${cols}" class="muted-cell">No runners</td></tr>`}</tbody>
+            </table></div>`;
+    }
+
+    // --- Events ---
+    function toggle(tr) {
+        const more = tr.nextElementSibling, number = tr.dataset.number;
+        opened.has(number) ? opened.delete(number) : opened.add(number);
+        const open = opened.has(number);
+        more.hidden = !open;
+        tr.classList.toggle('open', open);
+        tr.setAttribute('aria-expanded', String(open));
+        delete drawn.fgRunners; // no longer as it was drawn
+    }
+    $('fgRunners').addEventListener('click', e => { const tr = e.target.closest('tr.has-detail'); if (tr) toggle(tr); });
+    $('fgRunners').addEventListener('keydown', e => {
+        const tr = e.target.closest('tr.has-detail');
+        if (!tr || !['Enter', ' '].includes(e.key)) return;
+        e.preventDefault();
+        toggle(tr);
+    });
+    $('fgRaces').addEventListener('click', e => {
+        const id = e.target.closest('[data-race]')?.dataset.race;
+        if (!id) return;
+        open(id);
+        $('fgRaces').querySelector('.active')?.focus(); // the buttons were drawn again
+    });
+    meetingBox.addEventListener('change', () => {
+        const other = meetings.find(m => m.id === meetingBox.value);
+        if (!other) return;
+        meeting = other;
+        open(nextRace(other)?.id);
+    });
+    refresh.addEventListener('click', async () => {
+        Puntino.busy(refresh, true);
+        try { await Promise.all([race && read(), loadMeetings()]); } finally { Puntino.busy(refresh, false); }
+    });
+    T.onChoice(() => {
+        if (race?.got?.kept) read(); // drawn by the server
+        draw();
+    });
+
+    const toTop = $('toTop');
+    const glide = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+    toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: glide() }));
+    new IntersectionObserver(([e]) => { toTop.hidden = e.isIntersecting; }).observe(root.querySelector('.fg-head'));
+
+    if (asked.get('race')) open(asked.get('race'));
+    loadMeetings();
+    T.everySecond(root, tick);
+})();
