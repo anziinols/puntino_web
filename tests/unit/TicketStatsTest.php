@@ -244,7 +244,7 @@ final class TicketStatsTest extends CIUnitTestCase
     {
         // The first 3 are 4, 7 and 2; the roughies 8, with poor signs, and 5, with good ones
         $rough = static fn (array $places, array $bankers = self::BANKERS, array $more = []) => self::row($places, $more + ['tickets' => json_encode(
-            json_decode(self::tickets([.2, .1, .1], [.1, .2, .3], $bankers), true) + ['roughies' => [['chance' => .3, 'said' => .25, 'number' => 5, 'mark' => 'good', 'for' => [], 'against' => []], ['chance' => .2, 'said' => .22, 'number' => 8, 'mark' => 'poor', 'for' => [], 'against' => []]]])]);
+            json_decode(self::tickets([.2, .1, .1], [.1, .2, .3], $bankers), true) + self::rough('good', 'poor'))]);
         $rows  = [
             $rough([4 => 1, 5 => 2, 8 => 3]),              // both came in, and with 4 they are the whole first three
             $rough([4 => 1, 7 => 2, 8 => 3, 5 => 4]),      // one did, with two of the first 3
@@ -269,6 +269,25 @@ final class TicketStatsTest extends CIUnitTestCase
             'roughies' => [['chance' => .3, 'said' => .25, 'number' => 5, 'mark' => $five, 'for' => [], 'against' => []], ['chance' => .2, 'said' => .22, 'number' => 8, 'mark' => $eight, 'for' => [], 'against' => []]],
             'third'    => ['chance' => .3, 'runners' => [['number' => 1, 'chance' => .3]]],
         ];
+    }
+
+    public function testThirdPlaceOutsideOurFiveIsCountedAgainstItsChance(): void
+    {
+        $with = static fn (array $places) => self::row($places, ['tickets' => json_encode(json_decode(self::tickets(), true) + self::rough())]);
+        $rows = [
+            $with([4 => 1, 7 => 2, 1 => 3]),
+            $with([4 => 1, 7 => 2, 8 => 3, 1 => 4]),
+            $with([1 => 1, 4 => 2, 7 => 3]),         // it won: third place stayed with our five
+            $with([4 => 1, 7 => 2, 1 => 2]),         // a dead heat for second: both can be called third
+            $with([4 => 1, 7 => 2, 2 => 3, 1 => 3]), // one for third
+            $with([4 => 1, 7 => 1, 1 => 3]),         // one for first
+            self::row([4 => 1, 7 => 2, 1 => 3]),     // saved before there were roughies
+        ];
+
+        $this->assertSame([[1], [], [], [1], [1], [1], null], array_map(static fn ($r) => TicketStats::score($r, 60, 30)['top3']['third'], $rows));
+        $all = TicketStats::build($rows, self::CHOICES)['roughies'];
+        $this->assertSame([6, 6, 4], [$all['races'], $all['third']['races'], $all['third']['hits']]);
+        $this->assertEqualsWithDelta(6 * .3, $all['third']['expected'], 1e-9);
     }
 
     public function testWithoutItsDividendWhatATicketPaidIsNotKnown(): void
@@ -404,8 +423,7 @@ final class TicketStatsTest extends CIUnitTestCase
 
     public function testTheSignsOfTheRoughiesAreListedBestFirst(): void
     {
-        $with = static fn (string ...$marks) => self::row([4 => 1, 7 => 2, 2 => 3], ['tickets' => json_encode(json_decode(self::tickets(), true)
-            + ['roughies' => array_map(static fn ($n, $m) => ['chance' => .2, 'said' => .2, 'number' => $n, 'mark' => $m, 'for' => [], 'against' => []], [5, 8], $marks)])]);
+        $with = static fn (string ...$marks) => self::row([4 => 1, 7 => 2, 2 => 3], ['tickets' => json_encode(json_decode(self::tickets(), true) + self::rough(...$marks))]);
 
         $this->assertSame(['good', 'normal', 'poor'], array_keys(TicketStats::build([$with('poor', 'normal'), $with('poor', 'good')], self::CHOICES)['roughies']['signs']));
         $this->assertSame(array_keys(TicketStats::SIGNS), array_keys(TicketStats::FITS));
@@ -417,7 +435,8 @@ final class TicketStatsTest extends CIUnitTestCase
 
         $this->assertSame([0, 0, 0], [$stats['waiting'], $stats['left'], $stats['tickets']['t24']['races']]);
         $this->assertSame(['period' => [], 'fit' => []], $stats['groups']);
-        $this->assertEquals(['races' => 0, 'in' => 0, 'held' => 0, 'signs' => []], $stats['roughies']);
+        ['races' => $races, 'in' => $in, 'held' => $held, 'signs' => $signs, 'third' => $third] = $stats['roughies'];
+        $this->assertSame([0, 0, 0, [], 0], [$races, $in, $held, $signs, $third['races']]);
         $this->assertSame('few', TicketStats::change(...$stats['halves']['t24']));
     }
 

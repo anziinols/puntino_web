@@ -61,6 +61,16 @@ final class TicketStats
     /** The same races: in how many a roughie came in, and in how many the top 3 and the roughies held the whole first three; races. */
     public const ROUGHIES_PAST = ['in' => [6610, 10483], 'held' => [6183, 10483]];
 
+    /**
+     * Third place from outside our five, the top 3 and the roughies, in the same races: in how many it did, races; the same by
+     * the chance of it (ExoticChances::forRace()); and in how many of those where it did one of the two runners named took it.
+     */
+    public const THIRD_PAST = [
+        'all'   => [2442, 10483],
+        'by'    => ['under 10%' => [31, 1691], '10 to 19%' => [366, 2625], '20 to 29%' => [726, 2745], '30 to 39%' => [751, 2178], '40% or more' => [568, 1244]],
+        'named' => [1570, 2442],
+    ];
+
     /** Races needed before hits are judged against the chances given: with fewer, luck decides. */
     public const MIN_RACES = 30;
 
@@ -80,14 +90,15 @@ final class TicketStats
      *
      * @return array{
      *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
-     *     groups: array<string, list<array<string, string|array>>>, roughies: array{races: int, in: int, held: int, signs: array<string, array>},
+     *     groups: array<string, list<array<string, string|array>>>, roughies: array{races: int, in: int, held: int, signs: array<string, array>, third: array},
      *     counted: list<array{0: array, 1: array}>
      * } waiting and left = the races listed() with these choices that have no result yet, or are not counted; tickets = by
      *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, by ticket shown(); groups = by
      *     period (newest first), each with its label and a total by ticket shown(), and for 'top3' by fit (best first); roughies =
      *     of the races listed() that were saved with them: how many had one in the first three (in), in how many the top 3 and
-     *     the roughies held the whole first three (held), and by their signs (SIGNS) a total that counts every roughie; counted =
-     *     every race with a result that counts, whatever the choices, and its score(), for TicketPatterns
+     *     the roughies held the whole first three (held), by their signs (SIGNS) a total that counts every roughie, and a total of
+     *     third place going outside our five (third); counted = every race with a result that counts, whatever the choices, and
+     *     its score(), for TicketPatterns
      */
     public static function build(array $rows, array $f): array
     {
@@ -97,7 +108,7 @@ final class TicketStats
         $groups  = ['period' => [], 'fit' => []];
         $counted = [];
         $waiting = $left = 0;
-        $rough   = ['races' => 0, 'in' => 0, 'held' => 0, 'signs' => []];
+        $rough   = ['races' => 0, 'in' => 0, 'held' => 0, 'signs' => [], 'third' => self::NOTHING];
         $dates   = array_column($rows, 'race_date');
         $days    = $dates === [] ? 0 : (strtotime(max($dates)) - strtotime(min($dates))) / DAY;
 
@@ -125,9 +136,9 @@ final class TicketStats
                     self::add($groups[$by][$order][$key], $s);
                 }
             }
-            $roughies = json_decode($row['tickets'], true)['roughies'] ?? []; // none = saved without them
-            if ($roughies !== [] && self::listed($row, $f)) {
-                self::addRoughies($rough, $roughies, self::result($row)['places'], $score['top3']['placed']);
+            $saved = json_decode($row['tickets'], true);
+            if (! empty($saved['roughies']) && self::listed($row, $f)) { // none = saved without them
+                self::addRoughies($rough, $saved, self::result($row)['places'], $score['top3']);
             }
         }
 
@@ -214,10 +225,12 @@ final class TicketStats
      * What each ticket of a saved race did, by ticket (TICKETS), and whether it was strong at this bar; and under 'top3' its
      * top 3, which has a bar of its own ($first3, ExoticChances::TOP3_BARS). Null = no result yet, or not counted.
      *
-     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float, placed?: int, finish?: string, fit?: ?string}>|null
+     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float, placed?: int, finish?: string, fit?: ?string, third?: ?list<int|string>}>|null
      *     back = what $1 on each of its bets returned; null = the dividends are not known. Of a top 3 only: placed = how many
      *     of them finished in the first three; finish = where every runner finished, likeliest first: "1302" = the 1st choice
-     *     won, the 2nd was third, the 3rd not in the first three; fit = a key of FITS, null = saved without one
+     *     won, the 2nd was third, the 3rd not in the first three; fit = a key of FITS, null = saved without one; third = who took
+     *     third place from outside our five, the top 3 and the roughies (nobody, one, or two after a dead heat), null = saved
+     *     without roughies
      */
     public static function score(array $row, int $bar, int $first3): ?array
     {
@@ -246,6 +259,7 @@ final class TicketStats
         $race   = self::race($row, false);
         $finish = implode('', array_map(static fn ($x) => ($place = $result['places'][$x['number']] ?? 99) <= 3 ? $place : 0, $race['runners']));
         $placed = strlen(str_replace('0', '', substr($finish, 0, 3)));
+        $five   = array_column([...array_slice($race['runners'], 0, 3), ...($saved['roughies'] ?? [])], 'number');
 
         return $score + ['top3' => [
             'strong' => self::reaches($race['top3'], $first3),
@@ -256,6 +270,7 @@ final class TicketStats
             'placed' => $placed,
             'finish' => rtrim($finish, '0'),
             'fit'    => $saved['fit']['mark'] ?? null,
+            'third'  => isset($saved['roughies']) ? array_values(array_unique(array_diff(array_column($won['trifecta'], 2), $five))) : null,
         ]];
     }
 
@@ -417,15 +432,17 @@ final class TicketStats
     }
 
     /**
-     * Counts the roughies of a race, each against the chance its odds alone gave it.
+     * Counts the roughies of a race, each against the chance its odds alone gave it, and whether third place went outside our
+     * five, against the chance of that.
      *
+     * @param array                  $saved  the row's tickets, decoded
      * @param array<int|string, int> $places the finishing places
-     * @param int                    $placed how many of the top 3 finished in the first three
+     * @param array                  $top3   what its top 3 did: score()
      */
-    private static function addRoughies(array &$total, array $roughies, array $places, int $placed): void
+    private static function addRoughies(array &$total, array $saved, array $places, array $top3): void
     {
         $in = 0;
-        foreach ($roughies as ['number' => $number, 'said' => $said, 'mark' => $mark]) {
+        foreach ($saved['roughies'] as ['number' => $number, 'said' => $said, 'mark' => $mark]) {
             $hit = ($places[$number] ?? 99) <= 3;
             $in += $hit ? 1 : 0;
             $total['signs'][$mark] ??= self::NOTHING;
@@ -433,7 +450,8 @@ final class TicketStats
         }
         $total['races']++;
         $total['in']   += $in > 0 ? 1 : 0;
-        $total['held'] += $placed + $in >= 3 ? 1 : 0;
+        $total['held'] += $top3['placed'] + $in >= 3 ? 1 : 0;
+        self::add($total['third'], ['hit' => $top3['third'] !== [], 'chance' => $saved['third']['chance']]);
     }
 
     /** @param array $s one entry of score(), or its hit and chance only */
