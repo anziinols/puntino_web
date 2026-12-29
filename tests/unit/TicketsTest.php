@@ -86,6 +86,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame([6, 12, 24], array_keys($d['tickets']['trifecta']['tickets']));
         $this->assertSame([1], array_column($d['tickets']['bankers'], 'number'));
         $this->assertEqualsWithDelta([.8185, .7231, .6285, .5230, .3069], array_column($d['tickets']['runners'], 'first3'), .0001);
+        $this->assertSame([[5, 'normal'], [6, 'normal']], array_map(static fn ($x) => [$x['number'], $x['mark']], $d['tickets']['roughies']));
         $this->assertSame([true, false], [$d['late'], $d['saved']]); // no table yet: the page works, and says that nothing is saved
     }
 

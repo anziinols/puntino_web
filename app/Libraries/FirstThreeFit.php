@@ -104,8 +104,8 @@ final class FirstThreeFit
         return $weights;
     }
 
-    /** @return array<int|string, int> runner number => its place in the draw, from the inside; empty unless every runner has one */
-    private static function draw(array $runners): array
+    /** @return array<int|string, int> runner number => its place in the draw, 0 = inside; empty unless every runner has one */
+    public static function draw(array $runners): array
     {
         $draw = array_filter(array_map('intval', array_column($runners, 'barrier', 'number')), static fn ($b) => $b > 0);
         asort($draw);
