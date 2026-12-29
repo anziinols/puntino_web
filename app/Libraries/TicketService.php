@@ -203,11 +203,11 @@ class TicketService
 
     // ---------------- Results ----------------
 
-    /** The saved tickets of a race, with its result: looked up now when it has none yet. Null = none were saved. */
+    /** The saved tickets of a race, with its result: looked up now while that or the dividends are missing. Null = none were saved. */
     public function saved(string $raceId): ?array
     {
         $row = $this->tickets->where('race_id', $raceId)->first();
-        if ($row !== null && $row['status'] === null && $this->lookUp($row)) {
+        if ($row !== null && $row['check_at'] !== null && $this->lookUp($row)) { // its result or its dividends are still missing
             $row = $this->tickets->find($row['id']);
         }
 

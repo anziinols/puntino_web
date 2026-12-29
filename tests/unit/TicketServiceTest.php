@@ -204,6 +204,12 @@ final class TicketServiceTest extends CIUnitTestCase
         $row = $this->service(self::race(self::STRONG, $start, 'Final', [2 => 1, 1 => 2, 4 => 3]))->saved('race-1');
         $this->assertSame(['resulted', [2 => 1, 1 => 2, 4 => 3]], [$row['status'], json_decode($row['result'], true)['places']]);
         $this->assertSame('resulted', $this->service(new RuntimeException('no answer', 502))->saved('race-1')['status']); // known now
+
+        $paid = self::race(self::STRONG, $start, 'Final', [2 => 1, 1 => 2, 4 => 3], [], [['label' => 'Quinella (NSW)', 'runners' => '2-1', 'amount' => '$2.40']]);
+        $this->assertSame('{"quinella":{"1-2":2.4}}', $this->service($paid)->saved('race-1')['dividends']); // these can come later
+        $feeds = $this->createMock(RacingFeeds::class);
+        $feeds->expects($this->never())->method('ladbrokesRace');
+        $this->assertSame('resulted', (new TicketService(new RaceTicketModel(), $feeds))->saved('race-1')['status']); // nothing is missing
     }
 
     public function testRacesSavedBeforeTheBiggerTicketsComeWithThem(): void

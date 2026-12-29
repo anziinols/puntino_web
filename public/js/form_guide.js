@@ -15,7 +15,7 @@
     const { feedUrl: FEED_URL, raceUrl: RACE_URL } = root.dataset;
     const TYPE_LABEL = { T: 'Thoroughbred', G: 'Greyhound', H: 'Harness' };
     const ABANDONED  = /abandon|annul/i;
-    const RESULT_FOR = 60 * MIN; // a result is waited for this long after the start
+    const RESULT_FOR = 60 * MIN; // the result and its dividends are waited for this long after the start
 
     const $ = id => document.getElementById(id);
     const meetingBox = $('fgMeetings');
@@ -96,8 +96,8 @@
             r.startMs = Date.parse(got.start);
             const listed = meeting?.races.find(x => x.id === r.id);
             if (listed) listed.status = got.status; // so that the buttons above know it has run
-            const done = got.kept ? got.kept.settled : ABANDONED.test(got.status) || (got.race.resulted && !/interim/i.test(got.status));
-            r.next = !closed(got) ? at + T.wait(r.startMs - at) : done || at > r.startMs + RESULT_FOR ? Infinity : at + MIN;
+            const done = got.kept?.settled !== false && (ABANDONED.test(got.status) || (got.race.dividends.length > 0 && !/interim/i.test(got.status)));
+            r.next = done || at > r.startMs + RESULT_FOR ? Infinity : closed(got) ? at + MIN : at + T.wait(r.startMs - at);
         } catch (err) {
             console.warn('[Form guide]', err);
             r.error = err.message; // what it had stays, with the age of its odds
