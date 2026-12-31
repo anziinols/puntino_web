@@ -213,6 +213,39 @@ $changes = [
         </table></div>
     </section>
 
+    <section class="an-card">
+        <h2 class="an-h">Our own 3 for UK greyhounds <span class="rc-count">on trial</span></h2>
+        <p class="an-sub">Our own 3 add to the odds how each dog ran before, above all whether it finishes better than it starts. Here they are set beside the first 3, which come from the odds alone, in the same races.
+            They change no ticket. Only tickets saved since 31 December 2026 have them.<?php if ($strong): ?> Now only strong races count: choose “All races” above to count them all.<?php endif; ?></p>
+        <?php $own = $stats['own']; $past = TicketStats::OWN_PAST; if ($own['all']['races'] === 0): ?>
+            <p class="muted-cell">No race with our own 3 has a result here yet.</p>
+        <?php else: [$cls, $verdict] = $verdicts[TicketStats::ownVerdict($own)]; $surer = static fn (float $sum, int $races) => number_format(100 * (exp($sum / $races) - 1), 1) . '%'; ?>
+            <div class="table-wrap"><table class="table an-group an-stack">
+                <thead><tr><th></th><th>First 3, by the odds</th><th>Our own 3</th><th>Past test</th></tr></thead>
+                <tbody>
+                <?php foreach (['all' => 'All 3 came in', 'changed' => 'All 3 came in, where the two differ'] as $in => $name): $hit = static fn (array $t, string $whose) => $t['races'] === 0 ? '—' : number_format(100 * $t[$whose]['hits'] / $t['races'], 1) . '%'; ?>
+                    <tr>
+                        <th scope="row" class="an-name"><?= $name ?></th>
+                        <?php foreach (['odds' => 'By the odds', 'own' => 'Our own 3'] as $whose => $label): ?>
+                            <td data-label="<?= $label ?>"><?= $hit($own[$in], $whose) ?> <small class="muted-cell"><?= number_format($own[$in][$whose]['hits']) ?> of <?= number_format($own[$in]['races']) ?></small></td>
+                        <?php endforeach; ?>
+                        <td class="muted-cell" data-label="Past test"><?= $hit($past[$in], 'odds') ?> and <?= $hit($past[$in], 'own') ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                    <tr>
+                        <th scope="row" class="an-name">Of the 3, came in</th>
+                        <?php foreach (['odds' => 'By the odds', 'own' => 'Our own 3'] as $whose => $label): ?>
+                            <td data-label="<?= $label ?>"><?= number_format($own['all'][$whose]['placed'] / $own['all']['races'], 2) ?></td>
+                        <?php endforeach; ?>
+                        <td class="muted-cell" data-label="Past test"><?= number_format($past['all']['odds']['placed'] / $past['all']['races'], 2) ?> and <?= number_format($past['all']['own']['placed'] / $past['all']['races'], 2) ?></td>
+                    </tr>
+                </tbody>
+            </table></div>
+            <p class="an-sub tk-change">The orders in which these races finished were on average <strong><?= $surer($own['surer'], $own['all']['races']) ?></strong> likelier by our own score than by the odds alone (past test <?= $surer($past['surer'], 1) ?>). <span class="badge <?= $cls ?>"><?= $verdict ?></span>
+                This shows after one or two thousand races whether the score works. The hits above need many more: in the past test our own 3 hit once more in <?= round($past['all']['races'] / ($past['all']['own']['hits'] - $past['all']['odds']['hits'])) ?> races.</p>
+        <?php endif; ?>
+    </section>
+
     <div class="pt-pair tk-trials">
     <section class="an-card">
         <h2 class="an-h">First 3 by fit <span class="rc-count">on trial</span></h2>

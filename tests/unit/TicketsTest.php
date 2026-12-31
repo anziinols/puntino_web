@@ -4,7 +4,9 @@ use App\Controllers\RacingFeed;
 use App\Controllers\TicketAlerts;
 use App\Controllers\Tickets;
 use App\Database\Migrations\AddBankersToRaceTickets;
+use App\Database\Migrations\CreateDogRuns;
 use App\Database\Migrations\CreateRaceTickets;
+use App\Models\DogRunModel;
 use App\Models\RaceTicketModel;
 use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\SiteURI;
@@ -69,13 +71,13 @@ final class TicketsTest extends CIUnitTestCase
      * GET tickets/race, with the feed's reply already in the (mock) cache: the real feed is never asked. The odds are from two
      * minutes before the start. $places = runner number => finishing place.
      */
-    private function race(array $odds, array $scratched = [], string $id = self::RACE, int $start = 1798340520, array $choices = [], string $status = 'Open', array $places = []): TestResponse
+    private function race(array $odds, array $scratched = [], string $id = self::RACE, int $start = 1798340520, array $choices = [], string $status = 'Open', array $places = [], string $country = ''): TestResponse
     {
-        $runners = array_map(static fn ($n, $o) => ['entrant_id' => "e{$n}", 'runner_number' => $n, 'name' => "Runner {$n}",
+        $runners = array_map(static fn ($n, $o) => ['entrant_id' => "e{$n}", 'runner_number' => $n, 'name' => "Runner {$n}" . ($country === '' ? '' : 'xabcdef'[$n]),
             'odds' => ['fixed_win' => $o], 'is_scratched' => in_array($n, $scratched, true)], array_keys($odds), $odds);
         cache()->save('racing_feed_' . md5('https://api.ladbrokes.com.au/affiliates/v1/racing/events/' . self::RACE), [
             'header' => ['generated_time' => '2026-12-27T03:00:05.832116977Z'],
-            'data'   => ['race' => ['type' => 'G', 'status' => $status, 'advertised_start' => $start, 'meeting_name' => 'Sandown', 'race_number' => 5, 'description' => 'Cup'], 'runners' => $runners,
+            'data'   => ['race' => ['type' => 'G', 'status' => $status, 'advertised_start' => $start, 'meeting_name' => 'Sandown', 'race_number' => 5, 'description' => 'Cup', 'country' => $country, 'distance' => 480], 'runners' => $runners,
                 'results' => array_map(static fn ($n, $place) => ['entrant_id' => "e{$n}", 'position' => $place], array_keys($places), $places)],
         ], 60);
         $this->request->setGlobal('get', ['id' => $id, 'date' => '2026-12-27'] + $choices);
@@ -441,6 +443,48 @@ final class TicketsTest extends CIUnitTestCase
         $this->race([1 => 1.6, 3 => 3.2, 4 => 9.0, 5 => 21.0, 6 => 34.0]);
         $this->assertStringContainsString('Roughies</h3>', $this->saved(['races' => 'all']));
         $this->assertSame('', $line());
+    }
+
+    /** From the history of the dogs to the race page, the Results tab and the analysis. */
+    public function testOurOwnThreeOfAUkGreyhoundRace(): void
+    {
+        require_once APPPATH . 'Database/Migrations/2026-12-31-000031_CreateDogRuns.php';
+        $this->makeTable();
+        $history = new CreateDogRuns();
+        $history->up();
+        db_connect()->resetDataCache();
+
+        try {
+            // Runner 5 always ran into second place, runner 4 never into the first three
+            (new DogRunModel())->add(array_merge(...array_map(static fn ($day, $i) => array_map(static fn ($n, $place) => ['race_id' => $i, 'race_date' => $day, 'track' => 'sandown', 'distance' => 480, 'trap' => $n, 'dog' => 'runner' . 'xabcdef'[$n], 'position' => $place], [1, 3, 4, 5, 6], [1, 3, 5, 2, 4]), ['2026-12-10', '2026-12-18', '2026-12-26'], [1, 2, 3])));
+            $odds = [1 => 2.4, 3 => 4.0, 4 => 7.0, 5 => 7.5, 6 => 15.0];
+            $race = fn (string $country) => json_decode((string) $this->race($odds, choices: ['form' => '1'], country: $country)->getJSON(), true);
+
+            $this->assertArrayNotHasKey('own', $race('IRE')['tickets']);
+            (new RaceTicketModel())->where('race_id', self::RACE)->delete();
+            $own = $race('UK')['tickets']['own'];
+            $this->assertSame([1, 3, 5], array_values(array_intersect([1, 3, 4, 5, 6], array_column($own['runners'], 'number'))));
+            $this->assertSame($own['push'], array_map('floatval', json_decode((new RaceTicketModel())->first()['tickets'], true)['own']['push']));
+
+            $card = fn () => preg_match('~<section class="tk-bet tk-own">(.*?)</section>~s', $this->saved(['races' => 'all']), $m) ? trim(preg_replace('~\s+~', ' ', $m[1])) : '';
+            $this->assertStringContainsString('Our own 3 <span class="badge badge-user">On trial</span> </h3>', $card());
+            $this->assertMatchesRegularExpression('~<li><b class="tk-num">5</b><span class="tk-pct" title="\d+% by the odds alone">\d+%</span> <span class="badge badge-pending">New</span> <span class="tk-why">For: often 2nd or 3rd~', $card());
+            $this->assertStringContainsString('</b> for all 3, with <b class="tk-num">5</b> instead of <b class="tk-num">4</b> (seldom 2nd or 3rd)</p>', $card());
+
+            (new RaceTicketModel())->where('race_id', self::RACE)->set(['status' => 'resulted', 'check_at' => null, 'result' => '{"places":{"3":1,"5":2,"1":3,"6":4,"4":5},"scratched":[]}'])->update();
+            $this->assertStringContainsString('On trial</span> <span class="badge badge-success">✓ Hit</span></h3>', $card());
+            $this->assertStringContainsString('with <b class="tk-num is-placed">5</b> instead of <b class="tk-num">4</b>', $card());
+            $this->assertStringContainsString('<span class="tk-place">2nd</span>', $card());
+
+            $page = preg_replace('~\s+~', ' ', $this->page('analysis'));
+            $this->assertStringContainsString('Our own 3 for UK greyhounds', $page);
+            $this->assertMatchesRegularExpression('~All 3 came in</th> <td data-label="By the odds">0\.0% <small class="muted-cell">0 of 1</small></td> <td data-label="Our own 3">100\.0% <small class="muted-cell">1 of 1</small></td> <td class="muted-cell" data-label="Past test">19\.2% and 19\.7%~', $page);
+            $this->assertMatchesRegularExpression('~where the two differ</th> .{0,300}13\.7% and 16\.0%~', $page);
+            $this->assertStringContainsString('likelier by our own score than by the odds alone (past test 2.1%). <span class="badge rc-b-closed">Too few yet</span>', $page);
+        } finally {
+            $history->down();
+            db_connect()->resetDataCache();
+        }
     }
 
     public function testTheResultsTabHasPages(): void

@@ -45,6 +45,18 @@ $mark    = static fn (?bool $hit) => $hit === null ? '' : '<span class="tk-mark 
 $badge   = static fn (?bool $hit) => $hit === null ? '' : '<span class="badge ' . ($hit ? 'badge-success' : 'badge-error') . '">' . ($hit ? '✓ Hit' : '✕ Miss') . '</span>';
 $marked  = static fn (string $mark, array $names) => '<span class="badge ' . ['good' => 'badge-success', 'normal' => 'badge-user', 'poor' => 'badge-error'][$mark] . '">' . $names[$mark]['name'] . '</span>';
 $nums    = static fn (array $numbers, array $placed) => implode('', array_map(static fn ($n) => '<b class="tk-num' . (in_array($n, $placed) ? ' is-placed' : '') . '">' . esc($n) . '</b>', $numbers));
+$settled = $score !== null;
+
+// A runner with its chance, set against the result, and what speaks for and against it: one of our own 3, or a roughie
+$weighed = static function (array $x, string $label) use ($places, $settled, $nums, $pct, $mark, $ordinal): string {
+    $place = $places[$x['number']] ?? null;
+    $in    = $settled ? ($place ?? 99) <= 3 : null;
+    $why   = implode(' ', array_filter([$x['for'] ? 'For: ' . implode(', ', $x['for']) . '.' : '', $x['against'] ? 'Against: ' . implode(', ', $x['against']) . '.' : '']));
+
+    return '<li>' . $nums([$x['number']], $in ? [$x['number']] : []) . '<span class="tk-pct" title="' . $pct($x['said']) . ' by the odds alone">' . $pct($x['chance']) . '</span>' . $mark($in)
+        . ($in === null ? '' : '<span class="tk-place">' . ($place === null ? 'Unplaced' : $ordinal($place)) . '</span>') . " {$label} "
+        . ($why === '' ? '' : '<span class="tk-why">' . esc($why) . '</span>') . '</li>';
+};
 ?>
 <article class="tk-race<?= $inForm ? ' fg-tickets' : '' ?><?= $score === null ? '' : ' is-settled' ?><?= $outcome === '' ? '' : " is-{$outcome}" ?>">
     <header class="tk-head">
@@ -101,16 +113,22 @@ $nums    = static fn (array $numbers, array $placed) => implode('', array_map(st
                 </section>
             <?php endforeach; ?>
 
+            <?php if (isset($saved['own'])): /* UK greyhounds */
+                ['runners' => $ours, 'out' => $out, 'chance' => $all] = $saved['own'];
+                $green = $settled ? array_keys(array_filter($places, static fn ($p) => $p !== null && $p <= 3)) : [];
+                $new   = array_column(array_filter($ours, static fn ($x) => $x['new']), 'number'); ?>
+                <section class="tk-bet tk-own">
+                    <h3 class="an-label">Our own 3 <span class="badge badge-user">On trial</span> <?= $badge($settled ? array_diff(array_column($ours, 'number'), $green) === [] : null) ?></h3>
+                    <ul class="tk-lines"><?php foreach ($ours as $x): ?><?= $weighed($x, $x['new'] ? '<span class="badge badge-pending">New</span>' : '') ?><?php endforeach; ?></ul>
+                    <p class="tk-sum"><b><?= $pct($all) ?></b> for all 3, <?= $out === [] ? 'the same as by the odds' : 'with ' . $nums($new, $green) . ' instead of '
+                        . implode(' and ', array_map(static fn ($x) => $nums([$x['number']], $green) . ($x['against'] ? ' (' . esc(implode(', ', $x['against'])) . ')' : ''), $out)) ?></p>
+                </section>
+            <?php endif; ?>
+
             <?php if (! empty($saved['roughies'])): ?>
                 <section class="tk-bet tk-roughies">
                     <h3 class="an-label">Roughies</h3>
-                    <ul class="tk-lines">
-                        <?php foreach ($saved['roughies'] as $x): $place = $places[$x['number']] ?? null; $in = $score === null ? null : ($place ?? 99) <= 3; ?>
-                            <li><?= $nums([$x['number']], $in ? [$x['number']] : []) ?><span class="tk-pct" title="<?= $pct($x['said']) ?> by the odds alone"><?= $pct($x['chance']) ?></span><?= $mark($in) ?>
-                                <?php if ($in !== null): ?><span class="tk-place"><?= $place === null ? 'Unplaced' : $ordinal($place) ?></span><?php endif; ?> <?= $marked($x['mark'], TicketStats::SIGNS) ?>
-                                <span class="tk-why"><?= esc(implode(' ', array_filter([$x['for'] ? 'For: ' . implode(', ', $x['for']) . '.' : '', $x['against'] ? 'Against: ' . implode(', ', $x['against']) . '.' : '']))) ?></span></li>
-                        <?php endforeach; ?>
-                    </ul>
+                    <ul class="tk-lines"><?php foreach ($saved['roughies'] as $x): ?><?= $weighed($x, $marked($x['mark'], TicketStats::SIGNS)) ?><?php endforeach; ?></ul>
                     <?php if (! empty($saved['third']['runners'])): $third = $score['top3']['third'] ?? null; /* who took it from outside our five; null = no result yet, or not counted */ ?>
                         <p class="tk-sum"><b><?= $pct($saved['third']['chance']) ?></b> that 3rd place goes outside our five, most likely to
                             <?= implode(' or ', array_map(static fn ($x) => $nums([$x['number']], $third ?? []) . ' ' . $pct($x['chance']), $saved['third']['runners'])) ?><?php if ($third !== null): ?>.

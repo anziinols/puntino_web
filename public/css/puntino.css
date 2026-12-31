@@ -1613,13 +1613,14 @@ p.tk-info { margin: 0; }
     .tk-bets:has(.tk-trifecta ~ .tk-trifecta) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; }
     .tk-bets:has(.tk-trifecta ~ .tk-trifecta) .tk-set { gap: 4px; } /* six numbers fit on a line */
     .tk-bets:has(.tk-trifecta ~ .tk-trifecta) .tk-trifecta h3 { gap: 6px; letter-spacing: .06em; } /* and so does Strong beside the heading */
-    .tk-bets:has(.tk-trifecta ~ .tk-trifecta) .tk-roughies { grid-column: 1 / -1; }
+    .tk-bets:has(.tk-trifecta ~ .tk-trifecta) :is(.tk-own, .tk-roughies) { grid-column: 1 / -1; }
     .tk-trifecta:nth-child(3):has(~ .tk-trifecta) { grid-column: 1; }
 }
-/* The roughies: under the bets, side by side where there is room, each with its signs in words */
-.tk-bets .tk-roughies { flex: 1 0 100%; }
-.tk-roughies .tk-lines { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px 24px; }
-.tk-roughies li { align-content: flex-start; }
+/* Our own 3 and the roughies: under the bets, side by side where there is room, each with what speaks for and against it in words */
+.tk-bets :is(.tk-own, .tk-roughies) { flex: 1 0 100%; }
+:is(.tk-own, .tk-roughies) .tk-lines { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px 24px; }
+.tk-own .tk-lines { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+:is(.tk-own, .tk-roughies) li { align-content: flex-start; }
 .tk-why { flex: 1 0 100%; color: var(--text-muted); font-size: .85rem; }
 .tk-body .tk-bet h3 { gap: 6px; }
 /* In the form guide: one panel over the full width, its heading on top, and the names beside the numbers */
@@ -1641,6 +1642,7 @@ p.tk-info { margin: 0; }
 .tk-said { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 2px var(--green-night); }
 .tk-of { display: block; margin-top: 3px; font-weight: 400; }
 .tk-change { max-width: 90ch; }
+.table-wrap + .tk-change { margin-top: 14px; }
 .tk-change strong { color: var(--text); }
 .tk-split { table-layout: fixed; }
 .tk-split th:first-child { width: 26%; }

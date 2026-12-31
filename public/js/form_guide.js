@@ -144,10 +144,10 @@
         const focused = document.activeElement?.closest('#fgRunners tr')?.dataset.number;
         if (fill('fgRunners', runners(got)) && focused) $('fgRunners').querySelector(`tr[data-number="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
 
-        // Whose numbers they are. Saved tickets come without the names that T.draw() has beside the first 3 and the roughies
+        // Whose numbers they are. Saved tickets come without the names that T.draw() has beside the first 3, our own 3 and the roughies
         const names = Object.fromEntries(got.race.runners.map(x => [x.number, x.name]));
         $('fgTickets').querySelectorAll('.tk-num').forEach(el => { el.title = names[el.textContent] ?? ''; });
-        if (fresh && got.kept) $('fgTickets').querySelectorAll('.tk-first3 li > .tk-num, .tk-roughies li > .tk-num').forEach(el => el.insertAdjacentHTML('afterend', `<span class="tk-who">${esc(el.title)}</span>`));
+        if (fresh && got.kept) $('fgTickets').querySelectorAll(':is(.tk-first3, .tk-own, .tk-roughies) li > .tk-num').forEach(el => el.insertAdjacentHTML('afterend', `<span class="tk-who">${esc(el.title)}</span>`));
         T.localTimes($('fgTickets'));
         T.times(root);
     }

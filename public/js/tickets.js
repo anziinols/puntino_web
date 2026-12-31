@@ -128,7 +128,7 @@
         try {
             const d = await T.getJson(RACE_URL, { ...T.chosen(), id, date: m.date });
             if (T.CLOSED.test(d.status)) closed.add(id);
-            const { runners, roughies, fit, third, ...tickets } = d.tickets || {}; // those four are for the form guide only
+            const { runners, roughies, fit, third, own, ...tickets } = d.tickets || {}; // those five are for the form guide only
             odds = { at, next: at + T.wait((Date.parse(d.start) || startMs) - at), tickets: d.tickets && tickets, reason: d.reason, late: d.late, saved: d.saved };
         } catch (err) {
             console.warn('[Tickets]', err);

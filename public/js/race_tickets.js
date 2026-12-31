@@ -97,6 +97,10 @@ Puntino.tickets = (() => {
     const banker = t => t.bankers.length && `Banker${t.bankers.length > 1 ? 's' : ''}`;
     const bet    = (name, labels, body, cls = '') => `<section class="tk-bet${cls}"><h3 class="an-label">${name}${marks(labels)}</h3>${body}</section>`;
 
+    // What speaks for and against a runner, in words
+    const list = facts => facts.map(esc).join(', ');
+    const why  = x => (x.for.length + x.against.length ? `<span class="tk-why">${[x.for.length && `For: ${list(x.for)}.`, x.against.length && `Against: ${list(x.against)}.`].filter(Boolean).join(' ')}</span>` : '');
+
     // Good, normal or poor: the fit of the first 3, the signs of a roughie
     const GRADES = { good: 'badge-success', normal: 'badge-user', poor: 'badge-error' };
     const graded = (mark, what) => `<span class="badge ${GRADES[mark]}">${mark[0].toUpperCase()}${mark.slice(1)} ${what}</span>`;
@@ -132,13 +136,23 @@ Puntino.tickets = (() => {
     // the race card, and what those signs are. With the first 3 they are our five: under them the chance that third place goes
     // to another runner, and who most likely (in a race of five there is no other)
     function roughies({ runners, roughies: rows, third }) {
-        const why = x => [['For', x.for], ['Against', x.against]].filter(([, signs]) => signs.length).map(([side, signs]) => `${side}: ${signs.map(esc).join(', ')}.`).join(' ');
         return bet('Roughies', [], `
-            <ul class="tk-lines">${rows.map(x => `<li>${nums([x.number])}${who(runners, x.number)}<span class="tk-pct" title="${pct(x.said)} by the odds alone">${pct(x.chance)}</span>${graded(x.mark, 'signs')}<span class="tk-why">${why(x)}</span></li>`).join('')}</ul>
+            <ul class="tk-lines">${rows.map(x => `<li>${nums([x.number])}${who(runners, x.number)}<span class="tk-pct" title="${pct(x.said)} by the odds alone">${pct(x.chance)}</span>${graded(x.mark, 'signs')}${why(x)}</li>`).join('')}</ul>
             ${third.runners.length ? `<p class="tk-sum"><b>${pct(third.chance)}</b> that 3rd place goes outside our five, most likely to ${third.runners.map(x => `${nums([x.number])} ${pct(x.chance)}`).join(' or ')}</p>` : ''}`, ' tk-roughies');
     }
 
-    const draw = t => `<div class="tk-bets">${firstThree(t)}${quinella(theQuinella(t))}${theTrifectas(t).map(trifecta).join('')}${roughies(t)}</div>`;
+    // UK greyhounds, on trial: the three likeliest to fill the first three by the odds and by how each dog ran before. The first 3
+    // above come from the odds alone: whose place a new one took, and what speaks against that dog, stands under them
+    function ownThree({ runners, own }) {
+        if (!own) return '';
+        const isNew = nums(own.runners.filter(x => x.new).map(x => x.number));
+        const out   = own.out.map(x => `${nums([x.number])}${x.against.length ? ` (${list(x.against)})` : ''}`).join(' and ');
+        return bet('Our own 3 <span class="badge badge-user">On trial</span>', [], `
+            <ul class="tk-lines">${own.runners.map(x => `<li>${nums([x.number])}${who(runners, x.number)}<span class="tk-pct" title="${pct(x.said)} by the odds alone">${pct(x.chance)}</span>${x.new ? '<span class="badge badge-pending">New</span>' : ''}${why(x)}</li>`).join('')}</ul>
+            <p class="tk-sum"><b>${pct(own.chance)}</b> for all 3, ${out ? `with ${isNew} instead of ${out}` : 'the same as by the odds'}</p>`, ' tk-own');
+    }
+
+    const draw = t => `<div class="tk-bets">${firstThree(t)}${quinella(theQuinella(t))}${theTrifectas(t).map(trifecta).join('')}${ownThree(t)}${roughies(t)}</div>`;
 
     // --- Times ---
     // How long to wait before a race is read again, from the time left. The server keeps a reply for a minute, so the last read
