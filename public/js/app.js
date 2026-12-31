@@ -7,7 +7,7 @@
  * The clicked submit button shows a spinner until the reply arrives.
  *
  * Opt a form out with data-no-ajax. Page scripts can use window.Puntino.busy(btn, on)
- * for their own buttons and Puntino.csrfHeaders() for their own fetch calls.
+ * for their own buttons, Puntino.csrfHeaders() for their own fetch calls and Puntino.copy(text) for the clipboard.
  */
 (() => {
     const csrfMeta = () => document.querySelector('meta[name="X-CSRF-TOKEN"]');
@@ -36,6 +36,29 @@
             box.textContent = message;
             page.prepend(box);
             window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+
+        // Puts text on the clipboard; html = the same, formatted for Word or email
+        async copy(text, html = '') {
+            const parts = Object.entries({ 'text/plain': text, 'text/html': html }).filter(([, data]) => data);
+            if (navigator.clipboard && window.ClipboardItem) {
+                try {
+                    await navigator.clipboard.write([new ClipboardItem(Object.fromEntries(parts.map(([type, data]) => [type, new Blob([data], { type })])))]);
+                    return;
+                } catch { /* refused: use the copy command below */ }
+            }
+            // navigator.clipboard only exists on https or localhost, not on a plain http address
+            const onCopy = e => {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                parts.forEach(([type, data]) => e.clipboardData.setData(type, data));
+            };
+            document.addEventListener('copy', onCopy, true);
+            try {
+                if (!document.execCommand('copy')) throw new Error('Copy was refused by the browser');
+            } finally {
+                document.removeEventListener('copy', onCopy, true);
+            }
         },
 
         // A notice in the corner that stays until it is closed, without moving the page

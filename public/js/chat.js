@@ -46,32 +46,6 @@
         return body;
     }
 
-    // Copies an answer: formatted for Word or email, its Markdown for plain text fields
-    async function copyAnswer(text, html) {
-        if (navigator.clipboard && window.ClipboardItem) {
-            try {
-                await navigator.clipboard.write([new ClipboardItem({
-                    'text/plain': new Blob([text], { type: 'text/plain' }),
-                    'text/html': new Blob([html], { type: 'text/html' }),
-                })]);
-                return;
-            } catch { /* refused: use the copy command below */ }
-        }
-        // navigator.clipboard only exists on https or localhost, not on a plain http address
-        const onCopy = e => {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            e.clipboardData.setData('text/plain', text);
-            e.clipboardData.setData('text/html', html);
-        };
-        document.addEventListener('copy', onCopy, true);
-        try {
-            if (!document.execCommand('copy')) throw new Error('Copy was refused by the browser');
-        } finally {
-            document.removeEventListener('copy', onCopy, true);
-        }
-    }
-
     function copyButton(text, body) {
         const b = document.createElement('button');
         b.type = 'button';
@@ -81,7 +55,7 @@
         let timer;
         b.addEventListener('click', async () => {
             try {
-                await copyAnswer(text, body.innerHTML);
+                await Puntino.copy(text, body.innerHTML); // its Markdown for plain text fields
                 b.textContent = 'Copied ✓';
             } catch (err) {
                 console.error('[Chat Error]', err);
