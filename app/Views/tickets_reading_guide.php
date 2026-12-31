@@ -10,7 +10,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 ?>
 <details class="rc-raw">
     <summary>How to read the tickets</summary>
-    <p class="an-rule">The tickets are worked out from the win odds alone: no AI is used.
+    <p class="an-rule">The tickets are worked out from the win odds, for UK greyhounds from the odds and our own formula together. No AI is used.
         A ticket is <strong>strong</strong> when its own chance reaches the bar you choose under Ticket choices. One that <strong>grows with the race</strong> is the smallest that gets there: <?= implode(' or ', ExoticChances::PAIRS) ?> pairs for the quinella, up to <?= implode(', ', array_slice(ExoticChances::TRIFECTA_BETS, 0, -1)) ?> or <?= max(ExoticChances::TRIFECTA_BETS) ?> bets for the trifecta. If none does, you see the biggest.
         A higher bar means fewer races and more hits (table below). With <strong>All races</strong> there is no bar: tickets grow up to <?= ExoticChances::BAR ?>% and none is called strong.</p>
     <p class="an-rule">The <strong>first 3</strong> are our three likeliest runners. They are a hit when all 3 of them finish in the first three, in any order, and strong when the chance of that reaches a bar of its own.
@@ -20,12 +20,10 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     <p class="an-rule"><strong>On trial</strong>, from the race card on top of the odds: the <strong>fit</strong> says how well starts, placings, prize money, breaks, running style and draw back our first 3. Trust them more with a good fit and less with a poor one.
         The <strong>roughies</strong> are the two other runners with the best chance of finishing in the first three, by the odds and such signs together (the list of runners has the chances by the odds alone). At the same odds, trust the one with good signs more and the one with poor signs less.
         Neither changes a pick or a ticket.</p>
-    <p class="an-rule"><strong>Our own 3</strong>, for UK greyhounds and on trial too: the odds are right about the winner, but less so about second and third place. Our own 3 add how each dog ran before:
+    <p class="an-rule"><strong>UK greyhounds: odds and our own formula.</strong> The odds are right about the winner, but less so about second and third place. So for those places our own formula adds how each dog ran before:
         whether it finishes better than it starts, how often it was 2nd or 3rd, how many runs it has, how steady its times are, how long ago it last ran, and how its trap does on this course.
-        <strong>New</strong> marks a dog that the odds do not have in the first 3. The tickets stay as they are.</p>
-    <p class="an-rule">The first 3 and the roughies are <strong>our five</strong>. In nearly 1 race in 4 third place goes to another runner.
-        Under the roughies stands the chance of that, by the odds alone, and the two runners most likely to take it. This tells well in which races it happens, but hardly who it will be.
-        When the chance is high, the biggest trifecta covers third place best.</p>
+        The first 3, the bankers, the quinella and the trifecta all go by both. <strong>Why these 3</strong> says what counted; <strong>New</strong> marks a dog that the odds alone do not have in the first 3.
+        For all other races nothing we tested brings more hits than the odds, so there the odds decide.</p>
 </details>
 
 <details class="rc-raw">
@@ -50,8 +48,9 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     <p class="an-sub"><b>Fit</b> of the first 3 in the same races:
         <?= implode(', ', array_map(static fn ($f) => $past($f['past']) . ' with a ' . strtolower($f['name']) . ' (the odds said ' . round(100 * $f['past'][2]) . '%)', TicketStats::FITS)) ?>.</p>
     <?php $own = TicketStats::OWN_PAST; $hits = static fn (string $in, string $whose) => number_format(100 * $own[$in][$whose]['hits'] / $own[$in]['races'], 1) . '%'; ?>
-    <p class="an-sub"><b>Our own 3</b> in <?= number_format($own['all']['races']) ?> UK greyhound races of December 2025 to December 2026, all 3 of them in the first three: <?= $hits('all', 'own') ?>, the first 3 by the odds <?= $hits('all', 'odds') ?>.
-        In the <?= number_format($own['changed']['races']) ?> races where the two differ: <?= $hits('changed', 'own') ?>, by the odds <?= $hits('changed', 'odds') ?>.</p>
+    <p class="an-sub"><b>Odds and our own formula</b> in <?= number_format($own['all']['races']) ?> UK greyhound races of December 2025 to December 2026, all 3 of them in the first three: <?= $hits('all', 'own') ?>, the first 3 by the odds <?= $hits('all', 'odds') ?>.
+        In the <?= number_format($own['changed']['races']) ?> races where the two differ: <?= $hits('changed', 'own') ?>, by the odds <?= $hits('changed', 'odds') ?>.
+        With as many bets the tickets hit more often too: 3 pairs 49.8% (by the odds 49.5%), 6 pairs 71.5% (71.3%), up to 24 bets 55.4% (55.0%), up to 60 bets 73.5% (73.2%).</p>
     <p class="an-sub"><b>Roughies</b> in the same races as the tickets: one or both finished in the first three in <?= $past(TicketStats::ROUGHIES_PAST['in']) ?>. The first 3 and the roughies together held the whole first three in <?= $past(TicketStats::ROUGHIES_PAST['held']) ?>, the first 3 alone in <?= $past(TicketStats::TOP3_PAST['all']) ?>.
         Each roughie counted once: <?= implode(', ', array_map(static fn ($s) => $past($s['past']) . ' with ' . strtolower($s['name']) . ' (the odds said ' . round(100 * $s['past'][2]) . '%)', TicketStats::SIGNS)) ?>.</p>
     <p class="an-sub"><b>Third place outside our five</b> in the same races: <?= $past(TicketStats::THIRD_PAST['all']) ?>. By the chance the card gave it:

@@ -26,7 +26,7 @@ $bets   = TicketStats::headings($filters);
     <p class="an-sub"><span class="tk-mark is-hit" aria-hidden="true">✓</span> hit, <span class="tk-mark is-miss" aria-hidden="true">✕</span> missed.
         A green number <b class="tk-num is-placed">4</b> finished where the bet needed it, a faded one did not.
         For a trifecta all three places must be ticked, and for the first 3 all three runners.
-        One of our own 3 or a roughie is ticked when it finished in the first three; both are on trial and not counted as hits.</p>
+        A roughie is ticked when it finished in the first three; roughies are on trial and not counted as hits.</p>
     <div class="tk-list">
         <?php foreach ($rows as $r): ?>
             <?= view('tickets_results_card', ['r' => $r, 'bets' => $bets, 'strong' => $strong, 'bar' => $bar, 'first3' => $filters['first3'], 'inForm' => false]) ?>

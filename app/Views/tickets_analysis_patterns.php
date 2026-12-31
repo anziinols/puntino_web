@@ -65,7 +65,7 @@ $table = static function (string $title, array $found, bool $most, bool $tracks)
     <h2 class="an-h">Patterns <span class="rc-count"><?= number_format($races['past']) ?> past races, <?= number_format($races['saved']) ?> of yours</span></h2>
     <p class="an-sub">What the races had in common when a ticket hit, and when it did not. A few hundred races are too few to tell a pattern from luck, so past races of 11 to 28 December 2026 stand beside yours.
         <?php if ($filters['from'] . $filters['to'] !== ''): ?>The dates chosen above are for your races only.<?php endif; ?>
-        1st choice = our likeliest runner, the one with the shortest price, and so on.</p>
+        1st choice = our likeliest runner, the one with the shortest price, and so on. For UK greyhounds our own formula has a say in who the first 3 are.</p>
 
     <div class="rc-tabs pt-tabs" role="tablist" aria-label="Ticket">
         <?php foreach (array_keys($patterns['tickets']) as $i => $key): ?>

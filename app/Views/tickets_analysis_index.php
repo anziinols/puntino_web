@@ -218,11 +218,11 @@ $changes = [
     <?php /* Not only with saved races: the trial goes on while the computer is off */ ?>
     <?php if ($counted > 0 || $trial['all']['races'] > 0): $past = TicketStats::OWN_PAST; ?>
     <section class="an-card">
-        <h2 class="an-h">Our own 3 for UK greyhounds <span class="rc-count">on trial</span></h2>
-        <p class="an-sub">Our own 3 add to the odds how each dog ran before, above all whether it finishes better than it starts. Here they are set beside the first 3, which come from the odds alone, in the same races. They change no ticket.</p>
+        <h2 class="an-h">Our own 3 for UK greyhounds</h2>
+        <p class="an-sub">Our own 3 add to the odds how each dog ran before, above all whether it finishes better than it starts. The picks and tickets of UK greyhounds go by them. Here they are set beside the three of the odds alone, in the same races: this shows whether our own formula keeps its promise.</p>
         <?php foreach ([
             ['Every UK race, judged afterwards', $trial, 'All races since 31 December 2026, also those that ran while the computer was off: from their starting prices, the same fixed weights and only what was known before the day of the race. A day is added once it is over.', 'The first day is not over yet.'],
-            ['Saved before the start', $stats['own'], 'With the odds of the last two minutes, as the race page showed them. Only races that ran while the computer was on.' . ($strong ? ' Now only strong races count: choose “All races” above to count them all.' : ''), 'No race with our own 3 has a result here yet.'],
+            ['Saved before the start', $stats['own'], 'The same with the odds of the last two minutes, as the race page showed them. Only races that ran while the computer was on.' . ($strong ? ' Now only strong races count: choose “All races” above to count them all.' : ''), 'No race with our own 3 has a result here yet.'],
         ] as [$title, $own, $about, $none]): ?>
         <h3 class="an-label tk-own-h"><?= $title ?></h3>
         <p class="an-sub"><?= $about ?></p>
@@ -230,7 +230,7 @@ $changes = [
             <p class="muted-cell"><?= $none ?></p>
         <?php else: [$cls, $verdict] = $verdicts[TicketStats::ownVerdict($own)]; $surer = static fn (float $sum, int $races) => number_format(100 * (exp($sum / $races) - 1), 1) . '%'; ?>
             <div class="table-wrap"><table class="table an-group an-stack">
-                <thead><tr><th></th><th>First 3, by the odds</th><th>Our own 3</th><th>Past test</th></tr></thead>
+                <thead><tr><th></th><th>By the odds alone</th><th>Our own 3</th><th>Past test</th></tr></thead>
                 <tbody>
                 <?php foreach (['all' => 'All 3 came in', 'changed' => 'All 3 came in, where the two differ'] as $in => $name): $hit = static fn (array $t, string $whose) => $t['races'] === 0 ? '—' : number_format(100 * $t[$whose]['hits'] / $t['races'], 1) . '%'; ?>
                     <tr>
