@@ -15,7 +15,7 @@ minimised or closed.
    its own choices, and changing them on the page changes its notifications.
 2. **A race is read on the odds of its last two minutes** (when the page says *Ready*): by an open dashboard or form guide, or by the
    background check `php spark tickets:watch`, which needs no page. The same check also adds the UK greyhound results
-   of the day before, once a day (`own-indicators-review.md`).
+   of the day before, once a day, and judges our own 3 in them (`own-indicators-review.md`).
 3. **`TicketNotifier` sends the message** through the browser maker's push service, which wakes the device. `ticket_alerts`
    records what each device was told, so it gets each of the three once per race, however many pages are open.
 4. **`public/sw.js` shows the pop-up.** Clicking it opens the dashboard.

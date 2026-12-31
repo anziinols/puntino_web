@@ -3,6 +3,7 @@
 namespace App\Commands;
 
 use App\Libraries\DogHistory;
+use App\Libraries\DogTrial;
 use App\Libraries\TicketService;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
@@ -11,7 +12,7 @@ use Throwable;
 /**
  * The background check of the tickets: does what an open dashboard does, with no page open. To be started every
  * minute by the system's scheduler (dev_guide/TICKET_NOTIFICATIONS.md). Once a day it also adds the UK greyhound results of the
- * day before (DogHistory).
+ * day before (DogHistory) and judges our own 3 in them (DogTrial).
  */
 class TicketsWatch extends BaseCommand
 {
@@ -37,6 +38,12 @@ class TicketsWatch extends BaseCommand
             $added = (new DogHistory())->catchUp();
             if ($added !== null) {
                 CLI::write("{$added['races']} UK greyhound races of {$added['day']} added.");
+
+                return; // one of the two in each check: that takes long enough
+            }
+            $judged = (new DogTrial())->catchUp();
+            if ($judged !== null) {
+                CLI::write("Our own 3 judged in {$judged['races']} races of {$judged['day']}.");
             }
         } catch (Throwable $e) {
             log_message('warning', 'Dogs: the last results could not be added: {msg}', ['msg' => $e->getMessage()]);
