@@ -104,6 +104,23 @@ final class ExoticChancesTest extends CIUnitTestCase
         }
     }
 
+    public function testAPushMovesSecondAndThirdPlaceButNotTheWinner(): void
+    {
+        $race   = self::race([1 => .35, 2 => .25, 3 => .20, 4 => .12, 5 => .08]);
+        $plain  = ExoticChances::orders($race);
+        $pushed = ExoticChances::orders($race, [4 => .3, 2 => -.1]);
+        $sum    = static fn (callable $order, callable $wanted) => array_sum(array_map(static fn ($o) => $wanted($o) ? $order(...$o) : 0,
+            array_map(static fn ($o) => explode('-', $o), self::orders([[1, 2, 3, 4, 5], [1, 2, 3, 4, 5], [1, 2, 3, 4, 5]]))));
+
+        $this->assertEqualsWithDelta(1.0, $sum($pushed, static fn ($o) => true), 1e-9);
+        $this->assertEqualsWithDelta(ExoticChances::chances($race)['top3'], $sum($plain, static fn ($o) => max($o) <= 3), 1e-9);
+        foreach ([1, 2, 4] as $n) {
+            $this->assertEqualsWithDelta($sum($plain, static fn ($o) => $o[0] == $n), $sum($pushed, static fn ($o) => $o[0] == $n), 1e-9); // it wins as often
+        }
+        $second = static fn (callable $order, int $n) => $sum($order, static fn ($o) => $o[0] == 1 && $o[1] == $n);
+        $this->assertEqualsWithDelta(exp(.4), $second($pushed, 4) / $second($pushed, 2) / ($second($plain, 4) / $second($plain, 2)), 1e-9);
+    }
+
     public function testATicketIsOneBetWithinItsSize(): void
     {
         $t = ExoticChances::forRace(self::race([1 => .30, 2 => .20, 3 => .15, 4 => .12, 5 => .09, 6 => .07, 7 => .04, 8 => .03], 'T'))['trifecta']['tickets'];

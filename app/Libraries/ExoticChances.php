@@ -142,6 +142,19 @@ final class ExoticChances
         return self::model($race, $first3)['chances'];
     }
 
+    /**
+     * The chance of a finishing order: a function that takes the numbers of the first, the second and the third. For a race that has tickets.
+     *
+     * @param array<int|string, float> $push runner number => how far to push it up or down for second and third place, as a natural
+     *     logarithm (DogScore). Its chance of winning stays as it is
+     *
+     * @return callable(int|string, int|string, int|string): float
+     */
+    public static function orders(array $race, array $push = []): callable
+    {
+        return self::model($race, false, $push)['three'];
+    }
+
     /** Why a race has no ticket, for people; null when it has one. */
     public static function unavailableReason(array $race): ?string
     {
@@ -164,9 +177,11 @@ final class ExoticChances
      * of three as first, second and third, and of two as first and second with one of the likeliest so many third; and what
      * chances() gives.
      *
+     * @param array $push orders()
+     *
      * @return array{order: list<int|string>, two: callable, three: callable, thirdUpTo: callable, chances: array}
      */
-    private static function model(array $race, bool $first3 = true): array
+    private static function model(array $race, bool $first3 = true, array $push = []): array
     {
         $runners = self::running($race);
         $market  = MarketOdds::chances($runners);
@@ -179,6 +194,10 @@ final class ExoticChances
         $win  = array_map(static fn ($w) => $w / $sum, $win);
         $w2   = array_map(static fn ($w) => $w ** $second, $win);
         $w3   = array_map(static fn ($w) => $w ** $third, $win);
+        foreach ($push as $n => $by) {
+            $w2[$n] *= exp($by);
+            $w3[$n] *= exp($by);
+        }
         $sum2 = array_sum($w2);
         $sum3 = array_sum($w3);
 
