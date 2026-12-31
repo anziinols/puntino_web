@@ -12,10 +12,17 @@ use Throwable;
  * Tries mysqldump first (password passed via MYSQL_PWD, never on the command
  * line) and falls back to a streamed PHP dump (tables, views and rows; no
  * routines or triggers). Writes to a .part file and renames only when complete.
+ *
+ * The runs of the dogs are left out, only their empty table is in it: they are many
+ * times larger than all the rest, and their source does not allow passing them on.
+ * After a restore they are loaded again with php spark dogs:load (DogHistory).
  */
 class DbBackupService
 {
     public const FILE_PATTERN = '/^[A-Za-z0-9_-]+-backup-\d{4}-\d{2}-\d{2}_\d{6}\.sql$/';
+
+    /** Tables that are in a backup without their rows. */
+    private const WITHOUT_ROWS = ['dog_runs'];
 
     private string $dir;
 
@@ -112,9 +119,16 @@ class DbBackupService
         return round($bytes, $i ? 1 : 0) . ' ' . $units[$i];
     }
 
+    /** The tables of WITHOUT_ROWS that this database has. */
+    private function emptied($db): array
+    {
+        return array_intersect($db->listTables(), array_map($db->prefixTable(...), self::WITHOUT_ROWS));
+    }
+
     private function mysqldump($db, string $part): bool
     {
         $binary = config('Puntino')->backupMysqldumpPath;
+        $empty  = $this->emptied($db);
 
         try {
             $result = ProcessRunner::run([
@@ -126,6 +140,7 @@ class DbBackupService
                 '--skip-lock-tables',
                 '--routines',
                 '--default-character-set=utf8mb4',
+                ...array_map(static fn ($table) => '--ignore-table=' . $db->getDatabase() . '.' . $table, array_values($empty)),
                 '--result-file=' . $part,
                 $db->getDatabase(),
             ], WRITEPATH, ['MYSQL_PWD' => (string) $db->password], 600);
@@ -142,8 +157,17 @@ class DbBackupService
 
             return false;
         }
+        foreach ($empty as $table) {
+            file_put_contents($part, "\n" . $this->structure($db, $db->query('SHOW CREATE TABLE ' . $db->escapeIdentifiers($table))->getRowArray()), FILE_APPEND);
+        }
 
         return true;
+    }
+
+    /** @param array $row what SHOW CREATE TABLE gives */
+    private function structure($db, array $row): string
+    {
+        return 'DROP TABLE IF EXISTS ' . $db->escapeIdentifiers($row['Table']) . ";\n" . $row['Create Table'] . ";\n\n";
     }
 
     private function phpDump($db, string $part): void
@@ -159,6 +183,7 @@ class DbBackupService
             fwrite($fh, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n");
 
             $views = [];
+            $empty = $this->emptied($db);
 
             foreach ($db->listTables() as $table) {
                 $row = $db->query('SHOW CREATE TABLE ' . $db->escapeIdentifiers($table))->getRowArray();
@@ -169,7 +194,10 @@ class DbBackupService
                     continue;
                 }
 
-                fwrite($fh, 'DROP TABLE IF EXISTS ' . $db->escapeIdentifiers($table) . ";\n" . $row['Create Table'] . ";\n\n");
+                fwrite($fh, $this->structure($db, $row));
+                if (in_array($table, $empty, true)) {
+                    continue;
+                }
 
                 $query = $db->table($table)->get();
 

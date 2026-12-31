@@ -82,7 +82,7 @@
                 <?= count($backups) ?> backup<?= count($backups) === 1 ? '' : 's' ?>, <?= esc(\App\Libraries\DbBackupService::humanSize(array_sum(array_column($backups, 'size')))) ?> in all, newest first.
             <?php endif; ?>
             Made by "Back up database", and automatically before an import, rollback, refresh or system update.
-            Stored in <span class="mono">writable/backups</span><?= $keep > 0 ? "; when a new one is made, only the newest {$keep} are kept. Download any you want to keep longer" : '' ?>.
+            Stored in <span class="mono">writable/backups</span><?= $keep > 0 ? "; when a new one is made, only the newest {$keep} are kept. Download any you want to keep longer" : '' ?>. The history of the UK greyhounds is not in them: it is loaded again with <span class="mono">php spark dogs:load</span>.
         </p>
         <?php if ($backups === []): ?>
             <p class="muted-cell">No backups yet.</p>
