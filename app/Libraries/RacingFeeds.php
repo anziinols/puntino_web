@@ -2,6 +2,7 @@
 
 namespace App\Libraries;
 
+use CurlHandle;
 use RuntimeException;
 
 /**
@@ -11,7 +12,8 @@ use RuntimeException;
  * Every public method returns an array ready for JSON, or throws RuntimeException
  * whose code is the HTTP status to send back.
  *
- * Ladbrokes is the only feed: PMU, Racing and Sports and Betfair were removed in v0.19.0.
+ * Ladbrokes is the only feed of races and odds: PMU, Racing and Sports and Betfair were removed in v0.19.0. The results of the
+ * UK greyhound board are read once a day, for the history of the dogs (DogHistory).
  */
 class RacingFeeds
 {
@@ -19,7 +21,12 @@ class RacingFeeds
 
     private const LAD_URL = 'https://api.ladbrokes.com.au/affiliates/v1/racing/';
 
+    private const GBGB_URL = 'https://api.gbgb.org.uk/api/results';
+
     private const FEED_CACHE_SECONDS = 60; // Ladbrokes JSON
+
+    /** Pages asked for at the same time: readAll(). */
+    private const TOGETHER = 5;
 
     public const CATEGORIES = ['T', 'H', 'G']; // Thoroughbred, Harness, Greyhound
 
@@ -240,6 +247,29 @@ class RacingFeeds
         ]];
     }
 
+    // ---------------- Results of the UK greyhound board (no key) ----------------
+
+    /**
+     * The meetings of a day in the past with all their races, as the Greyhound Board of Great Britain publishes them. Its terms
+     * allow personal, non-commercial use only and no passing on: https://www.gbgb.org.uk/terms-conditions/
+     *
+     * @return list<array> in the board's own words: trackName, and races with their traps
+     */
+    public function dogMeetings(string $date): array
+    {
+        $label = 'the UK greyhound board';
+        $ids   = [];
+        $page  = 1;
+        do {
+            $list = $this->read(self::GBGB_URL . '?' . http_build_query(['page' => $page, 'itemsPerPage' => 250, 'date' => $date, 'race_type' => 'race']), [], $label);
+            $ids  = array_unique([...$ids, ...array_column($list['items'] ?? [], 'meetingId')]);
+        } while ($page++ < ($list['meta']['pageCount'] ?? 0));
+
+        return array_merge(...$this->readAll(array_map(static fn ($id) => self::GBGB_URL . '/meeting/' . (int) $id, $ids), $label)); // each reply is a list of one meeting
+    }
+
+    // ---------------- What the feed leaves out, or says in its own words ----------------
+
     /**
      * "Surface: dirt" for a thoroughbred race, from the venue table (Config\TrackSurfaces) since the feed has no
      * surface. At a venue with several surfaces the race name decides when it names one ("(Turf)", "Polytrack", or
@@ -346,7 +376,43 @@ class RacingFeeds
             return $j;
         }
 
-        $r = $this->request('GET', $url, array_merge(['Accept: application/json'], $headers));
+        $j = $this->read($url, $headers, $label);
+        cache()->save($key, $j, self::FEED_CACHE_SECONDS);
+
+        return $j;
+    }
+
+    private function read(string $url, array $headers, string $label): array
+    {
+        return $this->decoded($this->request('GET', $url, array_merge(['Accept: application/json'], $headers)), $label);
+    }
+
+    /** The JSON of several pages, a few of them asked for at the same time. All or nothing. */
+    private function readAll(array $urls, string $label): array
+    {
+        $pages = [];
+        foreach (array_chunk($urls, self::TOGETHER) as $some) {
+            $handles = array_map(fn (string $url) => $this->handle('GET', $url, ['Accept: application/json']), $some);
+            $multi   = curl_multi_init();
+            array_walk($handles, static fn ($ch) => curl_multi_add_handle($multi, $ch));
+            do {
+                $state = curl_multi_exec($multi, $running);
+                curl_multi_select($multi);
+            } while ($running && $state === CURLM_OK);
+            while (curl_multi_info_read($multi)) {
+                // so that curl_error() knows what went wrong with each
+            }
+            foreach ($handles as $ch) {
+                $pages[] = $this->decoded($this->reply($ch, curl_multi_getcontent($ch)), $label);
+            }
+        }
+
+        return $pages;
+    }
+
+    /** @param array $r request() */
+    private function decoded(array $r, string $label): array
+    {
         if ($r['error'] !== '') {
             throw new RuntimeException("Could not reach {$label}: " . $r['error'], 502);
         }
@@ -356,12 +422,17 @@ class RacingFeeds
             throw new RuntimeException("{$label} returned HTTP {$r['status']} without valid JSON.", 502);
         }
 
-        cache()->save($key, $j, self::FEED_CACHE_SECONDS);
-
         return $j;
     }
 
     private function request(string $method, string $url, array $headers = [], ?string $body = null): array
+    {
+        $ch = $this->handle($method, $url, $headers, $body);
+
+        return $this->reply($ch, curl_exec($ch));
+    }
+
+    private function handle(string $method, string $url, array $headers, ?string $body = null): CurlHandle
     {
         if (! function_exists('curl_init')) {
             throw new RuntimeException('The PHP cURL extension is not enabled on this server.', 500);
@@ -382,11 +453,12 @@ class RacingFeeds
             curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
         }
 
-        $resp   = curl_exec($ch);
-        $error  = curl_error($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        return $ch;
+    }
 
-        return ['status' => $status, 'body' => $resp === false ? '' : (string) $resp, 'error' => $error];
+    /** @return array{status: int, body: string, error: string} */
+    private function reply(CurlHandle $ch, string|bool|null $body): array
+    {
+        return ['status' => (int) curl_getinfo($ch, CURLINFO_HTTP_CODE), 'body' => (string) $body, 'error' => curl_error($ch)];
     }
 }
