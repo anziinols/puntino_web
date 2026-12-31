@@ -21,6 +21,7 @@
     const meetingBox = $('fgMeetings');
     const status     = $('fgStatus');
     const refresh    = $('fgRefresh');
+    const copyAll    = $('fgCopy');
 
     const asked = new URLSearchParams(location.search);
     const date  = /^\d{4}-\d{2}-\d{2}$/.test(asked.get('date') || '') ? asked.get('date') : new Date().toLocaleDateString('en-CA'); // the meeting's own
@@ -129,6 +130,7 @@
     function draw() {
         drawMeeting();
         const got = race?.got;
+        copyAll.disabled = !got;
         status.textContent = race?.error ? 'Not up to date' : got ? `Updated ${T.timeOf(race.at)}` : race ? 'Loading…' : '';
         if (!got) {
             fill('fgRace', !race ? '<p class="rc-empty">Choose a meeting to see its form guide.</p>' : race.error ? failed(race.error) : '<p class="rc-empty">Loading the form guide…</p>');
@@ -150,16 +152,20 @@
         T.times(root);
     }
 
-    function head({ race: r, status }) {
-        const title = r.title.replace(/^R(\d+) Race \1(?:\s*-\s*|$)/, 'R$1 ').trim(); // "R4 Race 4 - 1200" says it twice
+    const titleOf = r => r.title.replace(/^R(\d+) Race \1(?:\s*-\s*|$)/, 'R$1 ').trim(); // "R4 Race 4 - 1200" says it twice
+    function factsOf({ race: r, status }) {
         const track = meeting?.track && !r.info.some(i => i.startsWith('Track:')) ? `Track: ${meeting.track}` : '';
-        const chips = [r.start && T.timeOf(r.start), r.distance && `${r.distance}m`, status, track, ...r.info].filter(Boolean);
+        return [r.start && T.timeOf(r.start), r.distance && `${r.distance}m`, status, track, ...r.info].filter(Boolean);
+    }
+
+    function head(got) {
+        const { race: r, status } = got;
         return `
             <div class="fg-race-title">
-                <h2>${esc(title)}</h2>
+                <h2>${esc(titleOf(r))}</h2>
                 ${T.CLOSED.test(status) || !r.start ? '' : `<span class="countdown tk-time" data-start="${Date.parse(r.start)}"></span>`}
             </div>
-            <div class="fg-chips">${chips.map(c => `<span class="fg-chip">${esc(c)}</span>`).join('')}</div>`;
+            <div class="fg-chips">${factsOf(got).map(c => `<span class="fg-chip">${esc(c)}</span>`).join('')}</div>`;
     }
 
     // Our tickets: of a race that is still open worked out from the odds of this moment; afterwards those that were saved for it, set
@@ -181,16 +187,18 @@
 
     const safeImg = url => (/^https:\/\//i.test(url || '') ? url : '');
     const silk    = x => (safeImg(x.silk) ? `<img class="fg-silk" src="${esc(x.silk)}" alt="" loading="lazy">` : '');
+    const ageOf   = x => [x.age && `${x.age}yo`, x.sex].filter(Boolean).join(' ');
     const price   = x => (!x.scratched && Number(x.odds) > 1 ? Number(x.odds).toFixed(2) : '');
 
     // Finishing order (first four) and dividends of a race that has run
+    const placedOf = r => r.runners.filter(x => x.position).sort((a, b) => a.position - b.position).slice(0, 4);
     function result(r) {
-        const placed = r.runners.filter(x => x.position).sort((a, b) => a.position - b.position);
+        const placed = placedOf(r);
         if (!placed.length) return '';
         return `
             <div class="fg-result">
                 <h3 class="fg-result-title">Result</h3>
-                <ol class="fg-podium">${placed.slice(0, 4).map(x => `
+                <ol class="fg-podium">${placed.map(x => `
                     <li class="fg-placed fg-placed-${x.position <= 3 ? x.position : 'n'}">
                         <span class="fg-pos">${ordinal(x.position)}</span>${silk(x)}
                         <span class="fg-placed-name"><b>${esc(x.number)}.</b> ${esc(x.name)}</span>
@@ -241,9 +249,8 @@
             </svg>`;
     }
 
-    // Every runner with its form, its chances and our picks. By number, or in finishing order once the race has run
-    function runners(got) {
-        const { race: r, kept, tickets: t } = got;
+    // The runners as they are listed, by number or in finishing order once the race has run, with their chances and our picks by number
+    function field({ race: r, kept, tickets: t }) {
         const ours   = kept || t; // the chances and picks that were saved, not what the last odds would have said
         const chance = Object.fromEntries((ours?.runners || []).map(x => [x.number, x]));
         const picks  = {};
@@ -253,6 +260,13 @@
 
         const ran  = r.runners.some(x => x.position);
         const list = ran ? [...r.runners].sort((a, b) => (a.position || 999) - (b.position || 999) || a.number - b.number) : r.runners;
+        return { list, ran, ours, chance, picks };
+    }
+
+    // Every runner with its form, its chances and our picks
+    function runners(got) {
+        const r = got.race;
+        const { list, ran, ours, chance, picks } = field(got);
         // Greyhounds: the number is the box, so one column has both, unless a reserve runs from another box
         const boxes  = r.discipline === 'G' && list.every(x => !x.barrier || String(x.barrier) === String(x.number));
         const hasBar = !boxes && list.some(x => x.barrier);
@@ -291,7 +305,7 @@
                     <td class="fg-c-num${pick === 'First 3' || pick === 'Banker' ? ' is-gold' : ''}"><b class="tk-num">${esc(x.number)}</b></td>
                     <td class="fg-c-silk">${silk(x)}</td>
                     <td class="fg-c-runner"><span class="fg-horse">${nameOf(x, more)}</span>${pick ? ` <span class="badge ${pick === 'Roughie' ? 'badge-user' : 'badge-pending'}">${pick}</span>` : ''}
-                        <div class="fg-sub">${esc([x.age && `${x.age}yo`, x.sex].filter(Boolean).join(' '))}</div><div class="fg-meta-sm">${meta}</div></td>
+                        <div class="fg-sub">${esc(ageOf(x))}</div><div class="fg-meta-sm">${meta}</div></td>
                     ${hasBar ? `<td class="num fg-bar">${bar(x)}</td>` : ''}${wide.map(([, cls, value]) => `<td class="${cls} fg-hide-m">${value(x)}</td>`).join('')}
                     <td class="num fg-odds">${price(x) || '—'}</td>
                     ${ours ? `<td class="num fg-hide-m">${c ? `${(100 * c.chance).toFixed(1)}%` : '—'}</td><td class="num fg-hide-m fg-first3">${c ? pct(c.first3) : '—'}</td>` : ''}
@@ -307,6 +321,44 @@
                     ${hasBar ? `<th class="num">${barTh}</th>` : ''}${wide.map(([name, cls]) => `<th class="${cls === 'fg-who' ? '' : `${cls} `}fg-hide-m">${name}</th>`).join('')}<th class="num">Odds</th>${ours ? '<th class="num fg-hide-m">Win</th><th class="num fg-hide-m">First 3</th>' : ''}</tr></thead>
                 <tbody>${rows || `<tr><td colspan="${cols}" class="muted-cell">No runners</td></tr>`}</tbody>
             </table></div>`;
+    }
+
+    // --- Everything about the race as text, for Copy all ---
+    // A piece of the tickets as they are drawn. What stands apart there is set apart here, and runner numbers side by side become "3-5-7"
+    function plain(el) {
+        const copy = el.cloneNode(true);
+        copy.querySelectorAll('br').forEach(br => br.replaceWith('. '));
+        copy.querySelectorAll('*').forEach(x => x.before(x.matches('.badge, .tk-age, .tk-why, .tk-state .tk-info') ? ' · ' : x.matches('.tk-num') && x.previousSibling?.classList?.contains('tk-num') ? '-' : ' '));
+        return copy.textContent.replace(/\s+/g, ' ').replace(/ (?=[.,])/g, '').replace(/· (?=·)/g, '').trim();
+    }
+
+    // Also what is folded in or left out on a small screen: every runner's details, and the dividends
+    function asText(got) {
+        const r = got.race;
+        const { list, ran, ours, chance, picks } = field(got);
+        const join   = parts => parts.filter(Boolean).join(' · ');
+        const placed = placedOf(r);
+
+        const runner = x => {
+            const c = chance[x.number];
+            return [
+                `${ran ? `${x.position ? ordinal(x.position) : x.scratched ? 'Scratched' : 'Unplaced'} · ` : ''}${x.number}. ${x.name}${picks[x.number] ? ` (${picks[x.number]})` : ''}${x.scratched && !ran ? ' (scratched)' : ''}`,
+                join([price(x) && `Odds ${price(x)}`, c && `Win ${(100 * c.chance).toFixed(1)}%`, c && `First 3 ${pct(c.first3)}`, !x.scratched && x.barrier && `${r.discipline === 'G' ? 'Box' : 'Barrier'} ${x.barrier}${/^Sr/.test(x.barrier_position) ? ' (2nd row)' : ''}`,
+                    x.form && `Form ${x.form}`, x.jockey && `Jockey ${x.jockey}`, x.trainer && `Trainer ${x.trainer}`, x.weight && `Weight ${x.weight}`, ageOf(x)]),
+                x.comment,
+                ...x.details.map(line => `- ${line}`),
+            ].filter(Boolean).join('\n');
+        };
+
+        return [
+            [plain($('fgMeeting')), $('fgDay').textContent.replace(/^· /, ''), titleOf(r), join(factsOf(got)), status.textContent].join('\n'),
+            placed.length && ['RESULT', ...placed.map(x => join([`${ordinal(x.position)} ${x.number}. ${x.name}`, x.note, price(x)]))].join('\n'),
+            r.dividends.length && ['DIVIDENDS', ...r.dividends.map(d => `${d.label}: ${d.runners} pays ${d.amount}`)].join('\n'),
+            [...$('fgTickets').querySelectorAll('.tk-head, h3, li, p')].map(el => (el.matches('.tk-head') ? plain(el).replace(/^Tickets/, 'TICKETS') : `${el.matches('h3') ? '\n' : el.matches('li') ? '- ' : ''}${plain(el)}`)).join('\n'),
+            r.comment && `ABOUT THE RACE\n${r.comment}`,
+            [`RUNNERS${ran ? ', in finishing order' : ''}`, ours && 'Win and First 3 = its chance, by the odds alone, to win and to finish in the first three.', list.some(x => x.form) && 'Form = its last places, the last run on the right (0 = 10th or worse, x = a break).'].filter(Boolean).join('\n'),
+            ...list.map(runner),
+        ].filter(Boolean).join('\n\n');
     }
 
     // --- Events ---
@@ -341,6 +393,18 @@
     refresh.addEventListener('click', async () => {
         Puntino.busy(refresh, true);
         try { await Promise.all([race && read(), loadMeetings()]); } finally { Puntino.busy(refresh, false); }
+    });
+    let copied; // the timer that gives the button its own text back
+    copyAll.addEventListener('click', async () => {
+        try {
+            await Puntino.copy(asText(race.got));
+            copyAll.textContent = 'Copied ✓';
+        } catch (err) {
+            console.error('[Form guide]', err);
+            copyAll.textContent = 'Not copied';
+        }
+        clearTimeout(copied);
+        copied = setTimeout(() => { copyAll.textContent = 'Copy all'; }, 1800);
     });
     T.onChoice(() => {
         if (race?.got?.kept) read(); // drawn by the server

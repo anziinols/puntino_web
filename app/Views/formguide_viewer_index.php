@@ -28,6 +28,7 @@
     <div class="rc-controls fg-controls">
         <select id="fgMeetings" class="fg-meeting" aria-label="Another meeting of the day" disabled><option>Loading meetings…</option></select>
         <button type="button" id="fgRefresh" class="btn-ghost">↻ Refresh</button>
+        <button type="button" id="fgCopy" class="btn-ghost" title="Copy everything about this race as text" disabled>Copy all</button>
         <span id="fgStatus" class="rc-status">Loading…</span>
         <?= view('tickets_choices') ?>
     </div>

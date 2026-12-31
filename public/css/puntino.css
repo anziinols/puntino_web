@@ -1147,13 +1147,14 @@ body:has(.chat.is-open) .fg-jump { display: none; }
     .fg-head .h-page { font-size: 1.6rem; }
     .fg-place { font-size: .88rem; }
 
-    /* Refresh sits beside the meeting picker */
+    /* Refresh sits beside the meeting picker, Copy all under it */
     .fg-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-bottom: 14px; padding: 14px; }
     .fg-controls > * { min-width: 0; }
     .fg-controls .fg-meeting { width: 100%; }
     .fg-controls .btn-ghost { min-height: 44px; padding: 0 14px; white-space: nowrap; }
-    .fg-controls .rc-status, .fg-controls .tk-choices { grid-column: 1 / -1; margin: 0; }
-    .fg-controls .rc-status { font-size: .8rem; }
+    .fg-controls .tk-choices { grid-column: 1 / -1; margin: 0; }
+    .fg-controls .rc-status { grid-area: 2 / 1; width: auto; margin: 0; font-size: .8rem; }
+    .fg-controls #fgCopy { grid-area: 2 / 2; }
 
     .fg-races { margin-bottom: 18px; }
     .fg-label { flex-basis: 100%; margin: 0 0 2px; }
