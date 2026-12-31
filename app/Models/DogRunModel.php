@@ -24,6 +24,18 @@ class DogRunModel extends Model
         return $this->db->tableExists($this->table) ? $this->builder()->selectMax('race_date')->get()->getRowArray()['race_date'] : null;
     }
 
+    /** The first day with a run after this one; null = there is none. */
+    public function dayAfter(string $day): ?string
+    {
+        return $this->builder()->selectMin('race_date')->where('race_date >', $day)->get()->getRowArray()['race_date'];
+    }
+
+    /** All runs of a day. */
+    public function ofDay(string $day): array
+    {
+        return $this->builder()->where('race_date', $day)->orderBy('race_id')->orderBy('trap')->get()->getResultArray();
+    }
+
     /** Adds runs, all of them or none. One that is already here stays as it is. */
     public function add(array $runs): void
     {
