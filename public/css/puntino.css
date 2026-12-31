@@ -1643,6 +1643,7 @@ p.tk-info { margin: 0; }
 .tk-of { display: block; margin-top: 3px; font-weight: 400; }
 .tk-change { max-width: 90ch; }
 .table-wrap + .tk-change { margin-top: 14px; }
+.tk-own-h { margin: 22px 0 4px; }
 .tk-change strong { color: var(--text); }
 .tk-split { table-layout: fixed; }
 .tk-split th:first-child { width: 26%; }

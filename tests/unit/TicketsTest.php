@@ -5,8 +5,10 @@ use App\Controllers\TicketAlerts;
 use App\Controllers\Tickets;
 use App\Database\Migrations\AddBankersToRaceTickets;
 use App\Database\Migrations\CreateDogRuns;
+use App\Database\Migrations\CreateDogTrial;
 use App\Database\Migrations\CreateRaceTickets;
 use App\Models\DogRunModel;
+use App\Models\DogTrialModel;
 use App\Models\RaceTicketModel;
 use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\SiteURI;
@@ -483,6 +485,32 @@ final class TicketsTest extends CIUnitTestCase
             $this->assertStringContainsString('likelier by our own score than by the odds alone (past test 2.1%). <span class="badge rc-b-closed">Too few yet</span>', $page);
         } finally {
             $history->down();
+            db_connect()->resetDataCache();
+        }
+    }
+
+    /** The trial goes on while the computer is off, so its races show without any saved ticket. */
+    public function testTheAnalysisHasEveryUkRaceOfTheTrialToo(): void
+    {
+        require_once APPPATH . 'Database/Migrations/2026-12-31-000032_CreateDogTrial.php';
+        $this->makeTable();
+        $this->assertStringNotContainsString('Our own 3 for UK greyhounds', $this->page('analysis')); // nothing to show, and no table yet
+        $table = new CreateDogTrial();
+        $table->up();
+        db_connect()->resetDataCache();
+
+        try {
+            $race = static fn (int $id, string $day, int $odds, int $own, int $changed) => ['race_id' => $id, 'race_date' => $day, 'odds_placed' => $odds, 'own_placed' => $own, 'changed' => $changed, 'surer' => .02];
+            (new DogTrialModel())->add([$race(1, '2026-12-31', 3, 3, 0), $race(2, '2026-12-31', 2, 3, 1), $race(3, '2027-01-01', 1, 1, 0), $race(4, '2027-01-01', 2, 1, 1)]);
+            $page = fn (array $query = []) => preg_replace('~\s+~', ' ', $this->page('analysis', $query));
+
+            $this->assertMatchesRegularExpression('~judged afterwards</h3>.*?>25\.0% <small class="muted-cell">1 of 4</small></td> <td data-label="Our own 3">50\.0% <small class="muted-cell">2 of 4</small>~', $page());
+            $this->assertStringContainsString('<strong>2.0%</strong> likelier by our own score', $page());
+            $this->assertStringContainsString('No race with our own 3 has a result here yet', $page()); // none was saved before its start
+            $this->assertStringContainsString('1 of 2</small>', $page(['from' => '2026-12-31', 'to' => '2026-12-31']));
+            $this->assertStringNotContainsString('Our own 3 for UK greyhounds', $page(['discipline' => 'T']));
+        } finally {
+            $table->down();
             db_connect()->resetDataCache();
         }
     }

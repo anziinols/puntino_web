@@ -7,7 +7,7 @@ use App\Libraries\TicketStats;
  * How the saved tickets did, all together, and the patterns in them (tickets_analysis_patterns.php). The races one by one are
  * under the Results tab of the dashboard (tickets_results_list.php).
  *
- * @var array $filters @var bool $saving @var int $pending @var array $stats @var array $patterns @var int $total
+ * @var array $filters @var bool $saving @var int $pending @var array $stats @var array $patterns @var array $trial DogTrial::totals() @var int $total
  */
 
 $strong  = $filters['races'] === 'strong';
@@ -213,12 +213,21 @@ $changes = [
         </table></div>
     </section>
 
+    <?php endif; ?>
+
+    <?php /* Not only with saved races: the trial goes on while the computer is off */ ?>
+    <?php if ($counted > 0 || $trial['all']['races'] > 0): $past = TicketStats::OWN_PAST; ?>
     <section class="an-card">
         <h2 class="an-h">Our own 3 for UK greyhounds <span class="rc-count">on trial</span></h2>
-        <p class="an-sub">Our own 3 add to the odds how each dog ran before, above all whether it finishes better than it starts. Here they are set beside the first 3, which come from the odds alone, in the same races.
-            They change no ticket. Only tickets saved since 31 December 2026 have them.<?php if ($strong): ?> Now only strong races count: choose “All races” above to count them all.<?php endif; ?></p>
-        <?php $own = $stats['own']; $past = TicketStats::OWN_PAST; if ($own['all']['races'] === 0): ?>
-            <p class="muted-cell">No race with our own 3 has a result here yet.</p>
+        <p class="an-sub">Our own 3 add to the odds how each dog ran before, above all whether it finishes better than it starts. Here they are set beside the first 3, which come from the odds alone, in the same races. They change no ticket.</p>
+        <?php foreach ([
+            ['Every UK race, judged afterwards', $trial, 'All races since 31 December 2026, also those that ran while the computer was off: from their starting prices, the same fixed weights and only what was known before the day of the race. A day is added once it is over.', 'The first day is not over yet.'],
+            ['Saved before the start', $stats['own'], 'With the odds of the last two minutes, as the race page showed them. Only races that ran while the computer was on.' . ($strong ? ' Now only strong races count: choose “All races” above to count them all.' : ''), 'No race with our own 3 has a result here yet.'],
+        ] as [$title, $own, $about, $none]): ?>
+        <h3 class="an-label tk-own-h"><?= $title ?></h3>
+        <p class="an-sub"><?= $about ?></p>
+        <?php if ($own['all']['races'] === 0): ?>
+            <p class="muted-cell"><?= $none ?></p>
         <?php else: [$cls, $verdict] = $verdicts[TicketStats::ownVerdict($own)]; $surer = static fn (float $sum, int $races) => number_format(100 * (exp($sum / $races) - 1), 1) . '%'; ?>
             <div class="table-wrap"><table class="table an-group an-stack">
                 <thead><tr><th></th><th>First 3, by the odds</th><th>Our own 3</th><th>Past test</th></tr></thead>
@@ -241,11 +250,14 @@ $changes = [
                     </tr>
                 </tbody>
             </table></div>
-            <p class="an-sub tk-change">The orders in which these races finished were on average <strong><?= $surer($own['surer'], $own['all']['races']) ?></strong> likelier by our own score than by the odds alone (past test <?= $surer($past['surer'], 1) ?>). <span class="badge <?= $cls ?>"><?= $verdict ?></span>
-                This shows after one or two thousand races whether the score works. The hits above need many more: in the past test our own 3 hit once more in <?= round($past['all']['races'] / ($past['all']['own']['hits'] - $past['all']['odds']['hits'])) ?> races.</p>
+            <p class="an-sub tk-change">The orders in which these races finished were on average <strong><?= $surer($own['surer'], $own['all']['races']) ?></strong> likelier by our own score than by the odds alone (past test <?= $surer($past['surer'], 1) ?>). <span class="badge <?= $cls ?>"><?= $verdict ?></span></p>
         <?php endif; ?>
+        <?php endforeach; ?>
+        <p class="an-sub tk-change">The finishing orders show after one or two thousand races whether the score works. The hits need many more: in the past test our own 3 hit once more in <?= round($past['all']['races'] / ($past['all']['own']['hits'] - $past['all']['odds']['hits'])) ?> races.</p>
     </section>
+    <?php endif; ?>
 
+    <?php if ($counted > 0): ?>
     <div class="pt-pair tk-trials">
     <section class="an-card">
         <h2 class="an-h">First 3 by fit <span class="rc-count">on trial</span></h2>

@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\DogTrial;
 use App\Libraries\ExoticChances;
 use App\Libraries\RacingFeeds;
 use App\Libraries\TicketNotifier;
@@ -127,6 +128,7 @@ class Tickets extends BaseController
             'pending'  => $model->ready() ? $model->countDue() : 0,
             'stats'    => $stats,
             'patterns' => $patterns,
+            'trial'    => in_array($filters['discipline'], ['', 'G'], true) ? (new DogTrial())->totals($filters['from'], $filters['to']) : TicketStats::noOwn(),
             'total'    => count($this->listed($rows, $filters)),
         ]);
     }
