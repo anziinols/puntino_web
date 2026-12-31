@@ -153,15 +153,18 @@ On trial since 31 December 2026. It changes no pick and no ticket.
 | `DogScore` | the six indicators, their weights and our own 3 |
 | `TicketService::tickets()` | puts our own 3 beside the tickets of UK greyhound races and saves them with these (`own`) |
 | Form guide and Results tab | the block *Our own 3*: **New** = a dog the odds do not have in the first 3, and what speaks against the one it replaces |
-| Analysis page | *Our own 3 for UK greyhounds*: both threes in the same races, and a verdict |
+| `DogTrial`, table `dog_trial` | judges every UK race since 31 December 2026 once its day is in the history, also those that ran while the computer was off |
+| Analysis page | *Our own 3 for UK greyhounds*: both threes in the same races, and a verdict; every race judged afterwards, and apart from them those saved before the start |
 
 - **On another computer, or after a restore,** the history has to be loaded once: `php spark dogs:load 2025-07-01`. It takes one to two hours. Until then
   nothing shows.
 - **Backups** hold the empty table only: its rows are many times larger than all the rest, and the board does not allow passing them on.
 - **Names** of dogs match the feed in all but 3 of 12,936 cases, distances and traps in all. Handicaps and hurdles have no own 3 where the feed says so.
-- **When the computer was off,** the missing days are added one a minute. When more than the last three days are missing, there are no own 3.
+- **The computer does not have to stay on for the trial.** Races that ran while it was off are judged afterwards, from the starting prices and what was known
+  before their day. For 11 to 30 December this gives 435 against 455 hits in 2,251 races, with the odds of the app it was 436 against 457 in 2,244.
+- **When the computer was off,** the missing days are added one a minute, and judged after that. When more than the last three days are missing, there are no own 3.
 
-**How to judge it.** The verdict on the analysis page goes by the finishing orders. If the score works, it says *Better than expected* after some 800 to
+**How to judge it.** Use *Every UK race, judged afterwards* on the analysis page. Its verdict goes by the finishing orders. If the score works, it says *Better than expected* after some 800 to
 2,000 races, one to three weeks. The hits need far more: one more in 187 races. Change the tickets only when the verdict is good and the hits point the same
 way, after about two months. If it still says *No clear difference* after 5,000 races, drop it. Leave the weights alone meanwhile, or the test starts again.
 
