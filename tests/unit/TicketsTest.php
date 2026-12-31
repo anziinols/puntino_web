@@ -364,7 +364,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertMatchesRegularExpression('~1st <b class="tk-num is-placed">3</b></span>\s*<span class="tk-finish">2nd <b class="tk-num is-placed">1</b></span>\s*<span class="tk-finish">3rd <b class="tk-num is-placed">6</b>~', $html);
         $this->assertStringContainsString('<article class="tk-race is-settled is-', $html);
         $this->assertStringContainsString('</b> for all 3 <span class="badge badge-user">Normal fit</span>', $html);
-        $this->assertMatchesRegularExpression('~Roughies</h3>.*?<b class="tk-num">5</b><span class="tk-pct" title="\d+% by the odds alone">\d+%</span><span class="tk-mark is-miss">.*?Unplaced</span>.*?<b class="tk-num is-placed">6</b><span class="tk-pct"[^>]*>\d+%</span><span class="tk-mark is-hit">.*?<span class="tk-place">3rd</span>\s*<span class="badge badge-user">Normal signs</span>~s', $html);
+        $this->assertMatchesRegularExpression('~Roughies</h3>.*?<b class="tk-num">5</b><span class="tk-pct" title="\d+% without these signs">\d+%</span><span class="tk-mark is-miss">.*?Unplaced</span>.*?<b class="tk-num is-placed">6</b><span class="tk-pct"[^>]*>\d+%</span><span class="tk-mark is-hit">.*?<span class="tk-place">3rd</span>\s*<span class="badge badge-user">Normal signs</span>~s', $html);
         $this->assertStringContainsString('with 3 bets, paid $2.50', $html); // three pairs were enough for 70%
         $this->assertStringContainsString('with 12 bets, paid $80.00', $html);
         $this->assertStringContainsString('with 24 bets, paid $80.00', $this->saved(['bar' => '80']));

@@ -258,15 +258,19 @@
         ours?.bankers.forEach(x => { picks[x.number] = 'Banker'; });
         ours?.roughies.forEach(x => { picks[x.number] = 'Roughie'; });
 
+        const byWhat = ours?.runners.some(x => x.said !== undefined) // UK greyhounds
+            ? 'Win = its chance to win, by the odds. First 3 = to finish in the first three, by the odds and how it ran before.'
+            : 'Win and First 3 = its chance, by the odds alone, to win and to finish in the first three.';
+
         const ran  = r.runners.some(x => x.position);
         const list = ran ? [...r.runners].sort((a, b) => (a.position || 999) - (b.position || 999) || a.number - b.number) : r.runners;
-        return { list, ran, ours, chance, picks };
+        return { list, ran, ours, chance, picks, byWhat };
     }
 
     // Every runner with its form, its chances and our picks
     function runners(got) {
         const r = got.race;
-        const { list, ran, ours, chance, picks } = field(got);
+        const { list, ran, ours, chance, picks, byWhat } = field(got);
         // Greyhounds: the number is the box, so one column has both, unless a reserve runs from another box
         const boxes  = r.discipline === 'G' && list.every(x => !x.barrier || String(x.barrier) === String(x.number));
         const hasBar = !boxes && list.some(x => x.barrier);
@@ -314,7 +318,7 @@
 
         return `
             ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
-            <p class="fg-hint">${ran ? 'Runners in finishing order. ' : ''}Select a runner for details.${ours ? ' Win and First 3 = its chance, by the odds alone, to win and to finish in the first three.' : ''}</p>
+            <p class="fg-hint">${ran ? 'Runners in finishing order. ' : ''}Select a runner for details.${ours ? ` ${byWhat}` : ''}</p>
             ${list.some(x => x.form) ? `${INK}<p class="fg-hint">Form: the last run is on the right, and under each run is its place (0 = 10th or worse, x = a break).&emsp;<span class="fg-key is-worse">Above the line: worse than 5th</span> <span class="fg-key is-better">Below the line: better than 5th</span></p>` : ''}
             <div class="table-wrap fg-wrap"><table class="table fg-runners">
                 <thead><tr>${ran ? '<th class="num">Fin</th>' : ''}<th${boxes ? ' title="Runner number and box">Box' : '>#'}</th><th class="fg-c-silk"><span class="sr-only">Silk</span></th><th>Runner</th>
@@ -335,7 +339,7 @@
     // Also what is folded in or left out on a small screen: every runner's details, and the dividends
     function asText(got) {
         const r = got.race;
-        const { list, ran, ours, chance, picks } = field(got);
+        const { list, ran, ours, chance, picks, byWhat } = field(got);
         const join   = parts => parts.filter(Boolean).join(' · ');
         const placed = placedOf(r);
 
@@ -356,7 +360,7 @@
             r.dividends.length && ['DIVIDENDS', ...r.dividends.map(d => `${d.label}: ${d.runners} pays ${d.amount}`)].join('\n'),
             [...$('fgTickets').querySelectorAll('.tk-head, h3, li, p')].map(el => (el.matches('.tk-head') ? plain(el).replace(/^Tickets/, 'TICKETS') : `${el.matches('h3') ? '\n' : el.matches('li') ? '- ' : ''}${plain(el)}`)).join('\n'),
             r.comment && `ABOUT THE RACE\n${r.comment}`,
-            [`RUNNERS${ran ? ', in finishing order' : ''}`, ours && 'Win and First 3 = its chance, by the odds alone, to win and to finish in the first three.', list.some(x => x.form) && 'Form = its last places, the last run on the right (0 = 10th or worse, x = a break).'].filter(Boolean).join('\n'),
+            [`RUNNERS${ran ? ', in finishing order' : ''}`, ours && byWhat, list.some(x => x.form) && 'Form = its last places, the last run on the right (0 = 10th or worse, x = a break).'].filter(Boolean).join('\n'),
             ...list.map(runner),
         ].filter(Boolean).join('\n\n');
     }
