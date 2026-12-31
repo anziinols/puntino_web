@@ -16,8 +16,8 @@ use Throwable;
 
 /**
  * The races and their tickets: how likely a quinella and a trifecta are in each coming race, worked out from the current odds
- * (ExoticChances), and the tickets most likely to hit. Each race's tickets are saved from its last odds (TicketService) and
- * counted once it has run (TicketStats). They call no AI. Devices that asked for it are told about bankers and strong tickets
+ * (ExoticChances), and the tickets most likely to hit; for UK greyhounds also our own 3 (DogHistory). Each race's tickets are saved
+ * from its last odds (TicketService) and counted once it has run (TicketStats). They call no AI. Devices that asked for it are told about bankers and strong tickets
  * (TicketNotifier; TicketAlerts turns that on and off).
  * GET dashboard           the next races; its script lists them (racing/feed) and marks them by their tickets
  * GET form-guide          a race's form guide with its tickets, opened from there with ?date=&category=&meeting=&race=, which
@@ -68,7 +68,7 @@ class Tickets extends BaseController
         }
 
         $race    = $feed['race'];
-        $tickets = ExoticChances::forRace($race);
+        $tickets = (new TicketService())->tickets($race);
         $late    = $tickets !== null && TicketService::isLate($race, $feed['as_of']);
         if ($late) {
             (new TicketNotifier())->race($id, $race, $tickets);

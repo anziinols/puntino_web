@@ -6,9 +6,9 @@ use App\Models\RaceTicketModel;
 use Throwable;
 
 /**
- * Saves the tickets and bankers of the races and looks up how their races ended, so their hits can be counted
+ * Gives the tickets of the races, saves them with their bankers and looks up how their races ended, so their hits can be counted
  * (TicketStats).
- * It reads and writes the race_tickets table only.
+ * It writes the race_tickets table only.
  *
  * A ticket is saved when its race is read inside the last two minutes: by an open dashboard or form guide, and with no page
  * open by watch(), when the system's scheduler runs php spark tickets:watch every minute. Results are looked up by all of
@@ -41,9 +41,33 @@ class TicketService
     public function __construct(
         private ?RaceTicketModel $tickets = null,
         private ?RacingFeeds $feeds = null,
+        private ?DogHistory $dogs = null,
     ) {
         $this->tickets ??= new RaceTicketModel();
         $this->feeds   ??= new RacingFeeds();
+        $this->dogs    ??= new DogHistory();
+    }
+
+    /**
+     * The tickets of a race: ExoticChances::forRace(), and for UK greyhounds our own 3 as 'own' (DogHistory::ownThree()). Null = it has none.
+     *
+     * @param array $race RacingFeeds::ladbrokesRace()['race']
+     */
+    public function tickets(array $race): ?array
+    {
+        $tickets = ExoticChances::forRace($race);
+        if ($tickets === null) {
+            return null;
+        }
+
+        try {
+            $own = $this->dogs->ownThree($race, $tickets['runners']);
+        } catch (Throwable $e) { // they are on trial: a race never goes without its tickets because of them
+            log_message('error', 'Tickets: no own 3 for {race}: {msg}', ['race' => "{$race['meeting']} {$race['title']}", 'msg' => $e->getMessage()]);
+            $own = null;
+        }
+
+        return $tickets + ($own === null ? [] : ['own' => $own]);
     }
 
     /**
@@ -63,7 +87,7 @@ class TicketService
     /**
      * Saves a race's tickets and bankers, unless better ones are already saved (RaceTicketModel::keep()).
      *
-     * @param array  $tickets ExoticChances::forRace() of $race
+     * @param array  $tickets tickets() of $race
      * @param string $date    the meeting's own date, as the race list gives it
      * @param int    $bar     the bar (ExoticChances::BARS) and the tickets (TicketStats::TICKETS) chosen on the page: they decide
      *                        which bets it called strong
@@ -93,23 +117,24 @@ class TicketService
     }
 
     /**
-     * The bets and bankers of a race, the fit of its first 3, its roughies and the chance that third place goes outside our five
-     * as they are saved, and as TicketStats reads them.
+     * The bets and bankers of a race, the fit of its first 3, its roughies, the chance that third place goes outside our five and
+     * our own 3 as they are saved, and as TicketStats reads them.
      *
-     * @param array $tickets ExoticChances::forRace()
+     * @param array $tickets tickets()
      */
     public static function slim(array $tickets): array
     {
-        $slim = static fn (array $t): array => ['chance' => round($t['chance'], 5)] + $t;
+        $slim    = static fn (array $t): array => ['chance' => round($t['chance'], 5)] + $t;
+        $weighed = static fn (array $x): array => ['said' => round($x['said'], 5)] + $slim($x); // against what the odds alone say
 
         return [
             'quinella' => array_map($slim, $tickets['quinella']['pairs']),
             'trifecta' => array_map($slim, $tickets['trifecta']['tickets']),
             'bankers'  => array_map($slim, $tickets['bankers']),
             'fit'      => ['score' => round($tickets['fit']['score'], 3)] + $tickets['fit'],
-            'roughies' => array_map(static fn (array $x): array => ['said' => round($x['said'], 5)] + $slim($x), $tickets['roughies']),
+            'roughies' => array_map($weighed, $tickets['roughies']),
             'third'    => ['runners' => array_map($slim, $tickets['third']['runners'])] + $slim($tickets['third']),
-        ];
+        ] + (isset($tickets['own']) ? ['own' => ['runners' => array_map($weighed, $tickets['own']['runners'])] + $slim($tickets['own'])] : []);
     }
 
     // ---------------- The background check ----------------
@@ -139,7 +164,7 @@ class TicketService
 
             try {
                 ['race' => $race, 'as_of' => $asOf] = $this->feeds->ladbrokesRace($r['id']);
-                $tickets = self::isLate($race, $asOf) ? ExoticChances::forRace($race) : null;
+                $tickets = self::isLate($race, $asOf) ? $this->tickets($race) : null;
                 if ($tickets === null) {
                     continue;
                 }

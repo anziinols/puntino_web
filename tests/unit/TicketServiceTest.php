@@ -2,6 +2,7 @@
 
 use App\Database\Migrations\AddBankersToRaceTickets;
 use App\Database\Migrations\CreateRaceTickets;
+use App\Libraries\DogHistory;
 use App\Libraries\ExoticChances;
 use App\Libraries\RacingFeeds;
 use App\Libraries\TicketService;
@@ -122,6 +123,28 @@ final class TicketServiceTest extends CIUnitTestCase
         // And with them the chance that third place goes to none of them nor the first 3, here to 6 or 7
         $this->assertSame([6, 7], array_column($third['runners'], 'number'));
         $this->assertSame(array_map(static fn ($p) => round($p, 5), [$shown['third']['chance'], ...array_column($shown['third']['runners'], 'chance')]), [$third['chance'], ...array_column($third['runners'], 'chance')]);
+    }
+
+    public function testOurOwnThreeAreSavedWithTheTicketAndNeverCostOne(): void
+    {
+        $race = self::race(self::STRONG, time() + 60);
+        $own  = ['chance' => .2702549, 'runners' => [['number' => 2, 'chance' => .7513642, 'said' => .6681912, 'new' => true, 'for' => ['steady times'], 'against' => []]], 'out' => [['number' => 1, 'against' => ['steady times']]], 'push' => [1 => -.2315, 2 => .3306]];
+        $with = function (mixed $gives): TicketService {
+            $dogs = $this->createStub(DogHistory::class);
+            $dogs->method('ownThree')->willReturnCallback(static fn () => $gives instanceof Throwable ? throw $gives : $gives);
+
+            return new TicketService(new RaceTicketModel(), $this->createStub(RacingFeeds::class), $dogs);
+        };
+
+        $tickets = $with($own)->tickets($race);
+        $this->assertSame($own, $tickets['own']);
+        $with($own)->save('race-1', $race, null, $tickets, '');
+        $this->assertEquals(['chance' => .27025, 'runners' => [['number' => 2, 'chance' => .75136, 'said' => .66819, 'new' => true, 'for' => ['steady times'], 'against' => []]], 'out' => [['number' => 1, 'against' => ['steady times']]], 'push' => ['1' => -.2315, '2' => .3306]],
+            json_decode($this->row()['tickets'], true)['own']);
+
+        $this->assertEquals(ExoticChances::forRace($race), $with(null)->tickets($race)); // no UK greyhounds
+        $this->assertEquals(ExoticChances::forRace($race), $with(new RuntimeException('no such table'))->tickets($race));
+        $this->assertNull($with($own)->tickets(self::race([1 => 1.6, 2 => 3.2], time() + 60))); // too few runners
     }
 
     public function testTheFitOfTheFirst3IsSavedWithTheTicket(): void

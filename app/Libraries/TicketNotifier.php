@@ -34,7 +34,7 @@ class TicketNotifier
      * Never throws: a ticket that was saved stays saved, whatever happens to its notification.
      *
      * @param array $race    RacingFeeds::ladbrokesRace()['race'], with late odds (TicketService::isLate())
-     * @param array $tickets ExoticChances::forRace() of $race
+     * @param array $tickets TicketService::tickets() of $race
      *
      * @return int messages sent
      */
