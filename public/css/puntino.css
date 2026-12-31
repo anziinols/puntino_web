@@ -1044,6 +1044,30 @@ h1 {
 .fg-silk { width: 30px; height: 30px; object-fit: contain; vertical-align: middle; }
 .fg-form { font-family: Consolas, ui-monospace, monospace; letter-spacing: 1px; color: var(--gold-light); }
 .fg-odds { color: var(--gold-light); font-weight: 700; }
+
+/* A runner's form as a line around 5th place: --worse than that above the middle, --better below it (formChart() in form_guide.js) */
+.fg { --worse: #FF7A66; --middle: #C9D6CD; --better: #3ED685; }
+.fg-ink { position: absolute; width: 0; height: 0; }
+.fg-ink .is-worse { stop-color: var(--worse); }
+.fg-ink .is-middle { stop-color: var(--middle); }
+.fg-ink .is-better { stop-color: var(--better); }
+.fg-chart { display: block; overflow: visible; }
+.fg-runners td.fg-c-form { padding-top: 8px; padding-bottom: 8px; }
+.fg-chart .fg-middle { stroke: rgba(255, 255, 255, .28); }
+.fg-chart .fg-rest { stroke: rgba(255, 255, 255, .12); }
+.fg-chart .fg-area { opacity: .16; }
+.fg-chart .fg-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.fg-chart circle.is-worse { fill: var(--worse); }
+.fg-chart circle.is-middle { fill: var(--middle); }
+.fg-chart circle.is-better { fill: var(--better); }
+.fg-chart text { fill: var(--gold-light); font: 11px Consolas, ui-monospace, monospace; text-anchor: middle; }
+.fg-chart rect { fill: transparent; }
+.fg-runner.scratched .fg-chart { opacity: .4; }
+@container runners (min-width: 1001px) { .fg-chart { width: 124px; height: auto; } }
+.fg-key { margin-right: 12px; white-space: nowrap; }
+.fg-key::before { content: ''; display: inline-block; width: 14px; height: 3px; margin-right: 6px; border-radius: 2px; vertical-align: middle; }
+.fg-key.is-worse::before { background: var(--worse); }
+.fg-key.is-better::before { background: var(--better); }
 .fg-bar { color: #fff; font-weight: 700; }
 .fg-bar small { display: block; color: var(--text-muted); font-size: .72rem; font-weight: 500; white-space: nowrap; }
 .fg-first3 { font-weight: 700; }
@@ -1070,8 +1094,12 @@ h1 {
     .fg-meta-sm { display: grid; gap: 2px; margin-top: 5px; color: var(--text-muted); font-size: .78rem; line-height: 1.4; }
     .fg-meta-sm div { display: flex; flex-wrap: wrap; gap: 2px 10px; }
     .fg-meta-sm i { color: rgba(169, 194, 177, .65); font-style: normal; font-weight: 600; }
-    .fg-meta-sm .fg-form { font-size: .76rem; }
+    .fg-meta-sm .fg-chart { width: 100%; max-width: 124px; height: auto; margin-top: 4px; }
     .table tr.fg-detail td { padding: 12px 12px 14px; }
+}
+@container runners (min-width: 520px) and (max-width: 875px) { /* room for the form beside the name */
+    .fg-runners .fg-c-form { display: table-cell; }
+    .fg-meta-sm div:has(.fg-chart) { display: none; }
 }
 @container runners (max-width: 340px) { .fg-runners .fg-c-silk { display: none; } } /* small phones: room for the name */
 

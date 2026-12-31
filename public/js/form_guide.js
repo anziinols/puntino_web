@@ -212,6 +212,35 @@
         return caret ? `${name.slice(0, cut)}<span class="nowrap">${name.slice(cut)}&nbsp;<span class="fg-caret">▸</span></span>` : name;
     }
 
+    // A runner's form as a line, e.g. "x4230f1": a point for every run, the last one on the right, above the place it finished in.
+    // 5 is the middle: a worse place is above it and red (0 = tenth or worse, drawn as 10), a better one below it and green. The line
+    // runs on past a break (x) and stops at a run without a place (any other letter, such as "f" = fell)
+    const RUN = 10, PLOT = 40, EDGE = 4, MIDDLE = EDGE + PLOT / 2; // the width of a run, the height of the plot and the room around it
+    const INK = `<svg class="fg-ink" aria-hidden="true"><linearGradient id="fgInk" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${MIDDLE - 1.2}" y2="${MIDDLE + 1.2}">
+        <stop class="is-worse"/><stop class="is-middle"/><stop class="is-middle" offset="1"/><stop class="is-better" offset="1"/></linearGradient></svg>`; // the colours of every line on the page
+    function formChart(form) {
+        if (!form) return '—';
+        const width = RUN * Math.max(10, form.length); // the last runs of all runners stand in one line
+        const marks = [...form].map((mark, i) => ({
+            mark, x: width - RUN * (form.length - i - 0.5), y: EDGE + PLOT * (1 - (Number(mark) || 10) / 10),
+            place: /\d/.test(mark) ? Number(mark) || 10 : null, rest: /x/i.test(mark),
+        }));
+        const lines = [[]];
+        marks.forEach(m => { if (m.place) lines.at(-1).push(m); else if (!m.rest) lines.push([]); });
+        const path  = line => line.map(m => `${m.x},${m.y}`).join('L');
+        const drawing = lines.filter(line => line.length > 1).map(line => `
+            <path class="fg-area" fill="url(#fgInk)" d="M${line[0].x},${MIDDLE}L${path(line)}L${line.at(-1).x},${MIDDLE}Z"/><path class="fg-line" stroke="url(#fgInk)" d="M${path(line)}"/>`).join('');
+        const runs  = marks.filter(m => !m.rest);
+        const said  = m => (m.rest ? 'A break from racing' : `${m === runs.at(-1) ? 'Last run' : `${ordinal(runs.length - runs.indexOf(m))} last run`}: ${
+            m.place === 10 ? '10th or worse' : m.place ? ordinal(m.place) : `no place (${m.mark.toUpperCase()})`}`);
+        // As text too, for screen readers and for the chat, which reads the page without its pictures
+        return `<span class="sr-only">${esc(form)}</span><svg class="fg-chart" viewBox="0 0 ${width} ${PLOT + 18}" width="${width}" height="${PLOT + 18}" aria-hidden="true">
+                <path class="fg-middle" d="M0,${MIDDLE}H${width}"/>${marks.filter(m => m.rest).map(m => `<path class="fg-rest" d="M${m.x},${EDGE}V${EDGE + PLOT}"/>`).join('')}${drawing}
+                ${marks.filter(m => m.place).map(m => `<circle class="${m.place > 5 ? 'is-worse' : m.place < 5 ? 'is-better' : 'is-middle'}" cx="${m.x}" cy="${m.y}" r="${m === runs.at(-1) ? 3.5 : 2.2}"/>`).join('')}
+                ${marks.map(m => `<text x="${m.x}" y="${PLOT + 15}">${esc(m.mark)}</text><rect x="${m.x - RUN / 2}" width="${RUN}" height="${PLOT + 18}"><title>${esc(said(m))}</title></rect>`).join('')}
+            </svg>`;
+    }
+
     // Every runner with its form, its chances and our picks. By number, or in finishing order once the race has run
     function runners(got) {
         const { race: r, kept, tickets: t } = got;
@@ -232,10 +261,10 @@
         const bar    = x => (x.scratched || !x.barrier ? '—' : `${esc(x.barrier)}${/^Sr/.test(x.barrier_position) ? '<small>2nd row</small>' : ''}`);
         // The columns that phones leave out: heading, class, what is in it, and whether any runner has something there
         const wide = [
-            ['Form', 'fg-form', x => x.form || '—', true],
-            ['Jockey', 'fg-who', x => x.jockey, list.some(x => x.jockey)],
-            ['Trainer', 'fg-who', x => x.trainer, list.some(x => x.trainer)],
-            ['Wt', 'num', x => x.weight, list.some(x => x.weight)],
+            ['Form', 'fg-c-form', x => formChart(x.form), true],
+            ['Jockey', 'fg-who', x => esc(x.jockey), list.some(x => x.jockey)],
+            ['Trainer', 'fg-who', x => esc(x.trainer), list.some(x => x.trainer)],
+            ['Wt', 'num', x => esc(x.weight), list.some(x => x.weight)],
         ].filter(([, , , any]) => any);
         const cols = wide.length + 4 + (hasBar ? 1 : 0) + (ran ? 1 : 0) + (ours ? 2 : 0);
         // The odds have a column of their own: "Price moves: opened $4.8, now $6 (drifted)" keeps only the rest
@@ -253,8 +282,9 @@
             const small = (label, value) => (value ? `<span><i>${label}</i> ${esc(value)}</span>` : '');
             const meta  = [
                 `${small('Win', c && `${(100 * c.chance).toFixed(1)}%`)}${small('First 3', c && pct(c.first3))}`,
-                `${small('Wt', x.weight)}${x.form ? `<span class="fg-form">${esc(x.form)}</span>` : ''}`,
+                small('Wt', x.weight),
                 `${small('J', x.jockey)}${small('T', x.trainer)}`,
+                x.form && formChart(x.form),
             ].filter(Boolean).map(line => `<div>${line}</div>`).join('');
             return `<tr class="fg-runner${x.scratched ? ' scratched' : ''}${more ? ' has-detail' : ''}${open ? ' open' : ''}${x.position <= 3 && x.position ? ` fg-top-${x.position}` : ''}" data-number="${esc(x.number)}"${more ? ` tabindex="0" aria-expanded="${open}"` : ''}>
                     ${ran ? `<td class="num fg-fin">${x.position ? ordinal(x.position) : x.scratched ? 'Scr' : '—'}</td>` : ''}
@@ -262,7 +292,7 @@
                     <td class="fg-c-silk">${silk(x)}</td>
                     <td class="fg-c-runner"><span class="fg-horse">${nameOf(x, more)}</span>${pick ? ` <span class="badge ${pick === 'Roughie' ? 'badge-user' : 'badge-pending'}">${pick}</span>` : ''}
                         <div class="fg-sub">${esc([x.age && `${x.age}yo`, x.sex].filter(Boolean).join(' '))}</div><div class="fg-meta-sm">${meta}</div></td>
-                    ${hasBar ? `<td class="num fg-bar">${bar(x)}</td>` : ''}${wide.map(([, cls, value]) => `<td class="${cls} fg-hide-m">${esc(value(x))}</td>`).join('')}
+                    ${hasBar ? `<td class="num fg-bar">${bar(x)}</td>` : ''}${wide.map(([, cls, value]) => `<td class="${cls} fg-hide-m">${value(x)}</td>`).join('')}
                     <td class="num fg-odds">${price(x) || '—'}</td>
                     ${ours ? `<td class="num fg-hide-m">${c ? `${(100 * c.chance).toFixed(1)}%` : '—'}</td><td class="num fg-hide-m fg-first3">${c ? pct(c.first3) : '—'}</td>` : ''}
                 </tr>${more ? `<tr class="fg-detail"${open ? '' : ' hidden'}><td colspan="${cols}">${more}</td></tr>` : ''}`;
@@ -271,9 +301,10 @@
         return `
             ${r.comment ? `<div class="fg-comment">${esc(r.comment)}</div>` : ''}
             <p class="fg-hint">${ran ? 'Runners in finishing order. ' : ''}Select a runner for details.${ours ? ' Win and First 3 = its chance, by the odds alone, to win and to finish in the first three.' : ''}</p>
+            ${list.some(x => x.form) ? `${INK}<p class="fg-hint">Form: the last run is on the right, and under each run is its place (0 = 10th or worse, x = a break).&emsp;<span class="fg-key is-worse">Above the line: worse than 5th</span> <span class="fg-key is-better">Below the line: better than 5th</span></p>` : ''}
             <div class="table-wrap fg-wrap"><table class="table fg-runners">
                 <thead><tr>${ran ? '<th class="num">Fin</th>' : ''}<th${boxes ? ' title="Runner number and box">Box' : '>#'}</th><th class="fg-c-silk"><span class="sr-only">Silk</span></th><th>Runner</th>
-                    ${hasBar ? `<th class="num">${barTh}</th>` : ''}${wide.map(([name, cls]) => `<th class="${cls === 'num' ? 'num ' : ''}fg-hide-m">${name}</th>`).join('')}<th class="num">Odds</th>${ours ? '<th class="num fg-hide-m">Win</th><th class="num fg-hide-m">First 3</th>' : ''}</tr></thead>
+                    ${hasBar ? `<th class="num">${barTh}</th>` : ''}${wide.map(([name, cls]) => `<th class="${cls === 'fg-who' ? '' : `${cls} `}fg-hide-m">${name}</th>`).join('')}<th class="num">Odds</th>${ours ? '<th class="num fg-hide-m">Win</th><th class="num fg-hide-m">First 3</th>' : ''}</tr></thead>
                 <tbody>${rows || `<tr><td colspan="${cols}" class="muted-cell">No runners</td></tr>`}</tbody>
             </table></div>`;
     }
