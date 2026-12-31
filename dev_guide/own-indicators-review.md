@@ -12,7 +12,8 @@ Question: many finishers fall outside our three. Which small variable tells who 
 - With five more facts it makes a score of **six indicators**. On 46,311 UK dog races, always predicted forward, it lifts First 3 from **19.2% to 19.7%**
   (z +4.3). It changes a pick in 23% of the races, and in those races First 3 goes from **13.7% to 16.0%**.
 - It is the first indicator in any of our studies that adds **hits** with the same number of bets, not only truer chances.
-- **On trial in the app since 31 December 2026** as *Our own 3*, beside the first 3 by the odds. The tickets do not change (section 9).
+- **The picks and tickets of UK greyhounds go by it since the night of 31 December 2026:** the odds for the winner, the odds and the six for second and third
+  place (section 9).
 - **It is proven for UK dogs only** (18% of the races in the app). For horses, harness and Australian dogs the feeds of the app do not hold the variable.
 
 ## 2. Where the missing finishers are
@@ -144,15 +145,17 @@ repository. If other people use the site, or money is earned with it, ask GBGB f
 
 ## 9. How it is built
 
-On trial since 31 December 2026. It changes no pick and no ticket.
+Since 31 December 2026: first as a trial beside the picks, and from that night on, by the user's choice, as the picks themselves. First 3, bankers, quinella
+and trifecta of UK greyhounds all go by the odds and our own formula together. All other races, and UK ones while the history is missing, go by the odds alone.
 
 | Part | What it does |
 |---|---|
 | Table `dog_runs` | one row per dog and race: place, price, times, and how it ran against what is usual on the course |
 | `DogHistory` | adds the results of a day on the day after, in the background check (`php spark tickets:watch`), and looks up the dogs of a race |
 | `DogScore` | the six indicators, their weights and our own 3 |
-| `TicketService::tickets()` | puts our own 3 beside the tickets of UK greyhound races and saves them with these (`own`) |
-| Form guide and Results tab | the block *Our own 3*: **New** = a dog the odds do not have in the first 3, and what speaks against the one it replaces |
+| `ExoticChances` | the ticket formula: a race can come with a push for its runners, and then every pick goes by it |
+| `TicketService::tickets()` | gives UK greyhound races their push, and saves why with the ticket (`own`). `Config\Puntino::$ownPicks = false` goes back to the odds alone |
+| Form guide and Results tab | the block *Why these 3*: what counted, **New** = a dog the odds alone do not have in the first 3, and what speaks against the one it replaced |
 | `DogTrial`, table `dog_trial` | judges every UK race since 31 December 2026 once its day is in the history, also those that ran while the computer was off |
 | Analysis page | *Our own 3 for UK greyhounds*: both threes in the same races, and a verdict; every race judged afterwards, and apart from them those saved before the start |
 
@@ -165,8 +168,22 @@ On trial since 31 December 2026. It changes no pick and no ticket.
 - **When the computer was off,** the missing days are added one a minute, and judged after that. When more than the last three days are missing, there are no own 3.
 
 **How to judge it.** Use *Every UK race, judged afterwards* on the analysis page. Its verdict goes by the finishing orders. If the score works, it says *Better than expected* after some 800 to
-2,000 races, one to three weeks. The hits need far more: one more in 187 races. Change the tickets only when the verdict is good and the hits point the same
-way, after about two months. If it still says *No clear difference* after 5,000 races, drop it. Leave the weights alone meanwhile, or the test starts again.
+2,000 races, one to three weeks. The hits need far more: one more in 187 races. If it still says *No clear difference* after 5,000 races, or *Worse than
+expected* before, go back to the odds alone. Leave the weights alone meanwhile, or the test starts again.
+
+**The tickets.** Tested before the change on 46,311 races, always predicted forward, as the app builds them and with as many bets:
+
+| All races | Odds alone | Odds and our formula | |
+|---|---|---|---|
+| First 3 | 19.14% | **19.68%** | z +4.4 |
+| Quinella, 3 pairs | 49.52% | **49.78%** | z +2.3 |
+| Quinella, 6 pairs | 71.31% | **71.54%** | z +2.3 |
+| Trifecta, up to 6 bets | 22.22% | **22.80%** | z +4.5 |
+| Trifecta, up to 24 bets | 54.97% | **55.39%** | z +3.3 |
+| Trifecta, up to 60 bets | 73.19% | **73.47%** | z +2.9 |
+| Trifecta that grows, 70% | 72.22% | **72.56%** | z +3.4 |
+
+The chances on the tickets are as true as before: a strong growing trifecta said 77.6% and hit 76.5%, by the odds alone 77.5% and 76.4%.
 
 **Next:** save every finished race of the other kinds (step 1 of `self-improvement-review.md`), and ask for a Topaz key for the Australian dogs.
 
