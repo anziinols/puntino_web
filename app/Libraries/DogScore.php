@@ -8,7 +8,7 @@ namespace App\Libraries;
  * The odds are right about the winner, but not about second and third place. A dog that finishes better than it starts runs into
  * those places more often than its odds say, a fast starter that fades less often. Six such facts push a dog up or down for second
  * and third place, on top of the ticket formula (ExoticChances); its chance of winning stays as it is. Their weights were learned
- * on 59,519 races up to 30 December 2026 and stay as they are during the trial. Always predicting forward, in 46,311 races, all of
+ * on 59,519 races up to 30 December 2026 and stay as they are during the trial. The picks and tickets go by it (TicketService::tickets()). Always predicting forward, in 46,311 races, all of
  * our 3 finished in the first three in 19.7% of the races, those by the odds alone in 19.2%: dev_guide/own-indicators-review.md.
  * Pure: no database (DogHistory has it).
  */
@@ -53,7 +53,7 @@ final class DogScore
      *     chance = that all of our own 3 finish in the first three; runners = these three, likeliest first; their chance = of a
      *     first-three finish, by the odds and the facts, said = the same by the odds alone; new = the odds do not have it in the
      *     first 3, out = whose place it took; for and against = the facts that count, the one that counts most first; push = of
-     *     every runner, for ExoticChances::orders()
+     *     every runner, as ExoticChances takes it
      */
     public static function of(array $race, array $chances, array $runs, array $traps, string $day): array
     {
@@ -75,55 +75,20 @@ final class DogScore
         }
         $push = array_map(static fn ($all) => round(array_sum($all), 4), $push);
 
-        ['best' => $best, 'chance' => $chance, 'in' => $in] = self::trios(ExoticChances::orders($race, $push), array_keys($said));
-        ['in' => $before]                                   = self::trios(ExoticChances::orders($race), array_keys($said));
-
-        // The chance by the odds, moved as far as the push moves it in the ticket formula
-        $odds    = static fn (float $p) => $p / (1 - $p);
-        $moved   = static fn ($n) => $odds($said[$n]) * $odds($in[$n]) / $odds($before[$n]);
-        $words   = static function (array $facts): array {
+        $words = static function (array $facts): array {
             arsort($facts);
 
             return array_keys($facts);
         };
+        $with    = ExoticChances::chances(['push' => $push] + $race);
         $first   = array_slice(array_keys($said), 0, 3);
-        $runners = array_map(static fn ($n) => ['number' => $n, 'chance' => $moved($n) / (1 + $moved($n)), 'said' => $said[$n],
-            'new' => ! in_array($n, $first, true), 'for' => $words($for[$n]), 'against' => $words($against[$n])], $best);
+        $best    = array_slice($with['runners'], 0, 3);
+        $runners = array_map(static fn ($x) => ['number' => $x['number'], 'chance' => $x['first3'], 'said' => $x['said'], 'new' => ! in_array($x['number'], $first, true),
+            'for' => $words($for[$x['number']]), 'against' => $words($against[$x['number']])], $best);
         usort($runners, static fn ($a, $b) => $b['chance'] <=> $a['chance']);
-        $out     = array_map(static fn ($n) => ['number' => $n, 'against' => $words($against[$n])], array_values(array_diff($first, $best)));
+        $out     = array_map(static fn ($n) => ['number' => $n, 'against' => $words($against[$n])], array_values(array_diff($first, array_column($best, 'number'))));
 
-        return ['chance' => $chance, 'runners' => $runners, 'out' => $out, 'push' => $push];
-    }
-
-    /**
-     * Every three of the runners: the likeliest to fill the first three, in any order, the chance of that, and each runner's chance
-     * of being among those who do.
-     *
-     * @param callable         $order   ExoticChances::orders()
-     * @param list<int|string> $numbers
-     *
-     * @return array{best: list<int|string>, chance: float, in: array<int|string, float>}
-     */
-    private static function trios(callable $order, array $numbers): array
-    {
-        $best = ['best' => [], 'chance' => -1.0];
-        $in   = array_fill_keys($numbers, 0.0);
-
-        foreach ($numbers as $i => $x) {
-            foreach (array_slice($numbers, $i + 1, null, true) as $j => $y) {
-                foreach (array_slice($numbers, $j + 1) as $z) {
-                    $chance = $order($x, $y, $z) + $order($x, $z, $y) + $order($y, $x, $z) + $order($y, $z, $x) + $order($z, $x, $y) + $order($z, $y, $x);
-                    foreach ([$x, $y, $z] as $n) {
-                        $in[$n] += $chance;
-                    }
-                    if ($chance > $best['chance']) {
-                        $best = ['best' => [$x, $y, $z], 'chance' => $chance];
-                    }
-                }
-            }
-        }
-
-        return $best + ['in' => $in];
+        return ['chance' => $with['top3'], 'runners' => $runners, 'out' => $out, 'push' => $push];
     }
 
     /**

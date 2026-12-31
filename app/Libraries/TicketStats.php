@@ -5,8 +5,8 @@ namespace App\Libraries;
 /**
  * How the saved tickets and top 3s did (RaceTicketModel), for the Results tab, the form guide and the analysis page. Pure: no database.
  *
- * A ticket hits when the winning quinella or trifecta is on it, dead heats included. A top 3 (the three likeliest runners of a
- * race) hits when all three of them finish in the first three, in any order. Hits are set against the chances given when they
+ * A ticket hits when the winning quinella or trifecta is on it, dead heats included. A top 3 (our first 3: the three likeliest
+ * runners of a race, by the odds or by the odds and our own formula) hits when all three of them finish in the first three, in any order. Hits are set against the chances given when they
  * were saved, so a run of easy races does not look like an improvement. What a ticket paid back counts only where the tote
  * dividends are known. Not counted: races that were abandoned or have no result, and races that lost a runner after their
  * tickets were saved (bets on it are refunded, and the chances no longer hold).
@@ -318,12 +318,13 @@ final class TicketStats
         return ExoticChances::chances(self::fromOdds($row), $first3);
     }
 
-    /** A saved race as ExoticChances takes one, from its saved odds. */
+    /** A saved race as ExoticChances takes one: from its saved odds, and the push of its runners where its picks went by our own formula too. */
     private static function fromOdds(array $row): array
     {
         $odds = json_decode($row['odds'], true);
+        $own  = str_contains($row['tickets'], '"own":') ? json_decode($row['tickets'], true)['own'] : [];
 
-        return ['discipline' => $row['discipline'], 'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'odds' => $o], array_keys($odds), $odds)];
+        return (empty($own['picks']) ? [] : ['push' => $own['push']]) + ['discipline' => $row['discipline'], 'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'odds' => $o], array_keys($odds), $odds)];
     }
 
     /**
@@ -401,7 +402,7 @@ final class TicketStats
      * The runners of a saved race, likeliest first, with their chances and where they finished. The chances are worked out
      * again from the saved odds, but a banker keeps the chance it was saved with.
      *
-     * @return list<array{number: int|string, odds: float, chance: float, first3: float, banker: bool, place: ?int, hit: ?bool}>
+     * @return list<array{number: int|string, odds: float, chance: float, first3: float, said?: float, banker: bool, place: ?int, hit: ?bool}>
      *     hit = it finished in the first three; place and hit are null without a result, or when the race is not counted
      */
     public static function runners(array $row): array
@@ -417,7 +418,7 @@ final class TicketStats
             'banker' => isset($bankers[$x['number']]),
             'place'  => $place = $result['places'][$x['number']] ?? null,
             'hit'    => $result === null ? null : ($place ?? 99) <= 3,
-        ], self::race($row)['runners']);
+        ] + array_intersect_key($x, ['said' => 0]), self::race($row)['runners']);
     }
 
     /** A bet's runners as one key: a quinella in number order ("2-4"), since it wins either way round, a trifecta as it finished ("4-2-6"). */

@@ -78,7 +78,7 @@ final class DogHistoryTest extends CIUnitTestCase
 
     private function own(array $race): ?array
     {
-        return $this->history()->ownThree($race, ExoticChances::forRace($race)['runners']);
+        return $this->history()->ownThree($race);
     }
 
     public function testTheDogsThatRanAreKeptWithTheChancesOfTheirOdds(): void

@@ -468,15 +468,20 @@ final class TicketsTest extends CIUnitTestCase
             $this->assertSame([1, 3, 5], array_values(array_intersect([1, 3, 4, 5, 6], array_column($own['runners'], 'number'))));
             $this->assertSame($own['push'], array_map('floatval', json_decode((new RaceTicketModel())->first()['tickets'], true)['own']['push']));
 
-            $card = fn () => preg_match('~<section class="tk-bet tk-own">(.*?)</section>~s', $this->saved(['races' => 'all']), $m) ? trim(preg_replace('~\s+~', ' ', $m[1])) : '';
-            $this->assertStringContainsString('Our own 3 <span class="badge badge-user">On trial</span> </h3>', $card());
-            $this->assertMatchesRegularExpression('~<li><b class="tk-num">5</b><span class="tk-pct" title="\d+% by the odds alone">\d+%</span> <span class="badge badge-pending">New</span> <span class="tk-why">For: often 2nd or 3rd~', $card());
-            $this->assertStringContainsString('</b> for all 3, with <b class="tk-num">5</b> instead of <b class="tk-num">4</b> (seldom 2nd or 3rd)</p>', $card());
+            // They are the first 3, and every ticket goes by them
+            $row = (new RaceTicketModel())->first();
+            $this->assertSame([1, 3, 5], array_slice(array_column(json_decode(json_encode($race('UK')['tickets']['runners']), true), 'number'), 0, 3));
+            $this->assertSame(4, json_decode($row['tickets'], true)['trifecta'][24]['places'][2][3]); // 4 stands behind 5 now
+
+            $part = fn (string $class) => preg_match('~<section class="tk-bet ' . $class . '">(.*?)</section>~s', $this->saved(['races' => 'all']), $m) ? trim(preg_replace('~\s+~', ' ', $m[1])) : '';
+            $this->assertMatchesRegularExpression('~tk-num">1</b>.*tk-num">3</b>.*tk-num">5</b>~', $part('tk-first3'));
+            $this->assertStringContainsString('Why these 3 <span class="badge badge-user">Odds + our own formula</span>', $part('tk-own'));
+            $this->assertMatchesRegularExpression('~<li><b class="tk-num">5</b><span class="tk-pct" title="\d+% by the odds alone">\d+%</span> <span class="badge badge-pending">New</span> <span class="tk-why">For: often 2nd or 3rd~', $part('tk-own'));
+            $this->assertStringContainsString('The odds alone have <b class="tk-num">4</b> (seldom 2nd or 3rd) instead of <b class="tk-num">5</b>', $part('tk-own'));
 
             (new RaceTicketModel())->where('race_id', self::RACE)->set(['status' => 'resulted', 'check_at' => null, 'result' => '{"places":{"3":1,"5":2,"1":3,"6":4,"4":5},"scratched":[]}'])->update();
-            $this->assertStringContainsString('On trial</span> <span class="badge badge-success">✓ Hit</span></h3>', $card());
-            $this->assertStringContainsString('with <b class="tk-num is-placed">5</b> instead of <b class="tk-num">4</b>', $card());
-            $this->assertStringContainsString('<span class="tk-place">2nd</span>', $card());
+            $this->assertStringContainsString('<span class="badge badge-success">✓ Hit</span>', $part('tk-first3'));
+            $this->assertStringContainsString('instead of <b class="tk-num is-placed">5</b>', $part('tk-own'));
 
             $page = preg_replace('~\s+~', ' ', $this->page('analysis'));
             $this->assertStringContainsString('Our own 3 for UK greyhounds', $page);

@@ -137,11 +137,15 @@ final class TicketServiceTest extends CIUnitTestCase
         };
 
         $tickets = $with($own)->tickets($race);
-        $this->assertSame($own, $tickets['own']);
+        $this->assertSame(['picks' => true] + $own, $tickets['own']);
+        $this->assertEquals(ExoticChances::forRace(['push' => $own['push']] + $race), array_diff_key($tickets, ['own' => 0])); // every pick goes by them
         $with($own)->save('race-1', $race, null, $tickets, '');
-        $this->assertEquals(['chance' => .27025, 'runners' => [['number' => 2, 'chance' => .75136, 'said' => .66819, 'new' => true, 'for' => ['steady times'], 'against' => []]], 'out' => [['number' => 1, 'against' => ['steady times']]], 'push' => ['1' => -.2315, '2' => .3306]],
+        $this->assertEquals(['picks' => true, 'chance' => .27025, 'runners' => [['number' => 2, 'chance' => .75136, 'said' => .66819, 'new' => true, 'for' => ['steady times'], 'against' => []]], 'out' => [['number' => 1, 'against' => ['steady times']]], 'push' => ['1' => -.2315, '2' => .3306]],
             json_decode($this->row()['tickets'], true)['own']);
 
+        config('Puntino')->ownPicks = false; // back to the odds alone, with our own 3 beside them
+        $this->assertEquals(ExoticChances::forRace($race) + ['own' => ['picks' => false] + $own], $with($own)->tickets($race));
+        config('Puntino')->ownPicks = true;
         $this->assertEquals(ExoticChances::forRace($race), $with(null)->tickets($race)); // no UK greyhounds
         $this->assertEquals(ExoticChances::forRace($race), $with(new RuntimeException('no such table'))->tickets($race));
         $this->assertNull($with($own)->tickets(self::race([1 => 1.6, 2 => 3.2], time() + 60))); // too few runners

@@ -49,25 +49,30 @@ class TicketService
     }
 
     /**
-     * The tickets of a race: ExoticChances::forRace(), and for UK greyhounds our own 3 as 'own' (DogHistory::ownThree()). Null = it has none.
+     * The tickets of a race: ExoticChances::forRace(). Those of UK greyhounds go by the odds and by how each dog ran before: 'own' says
+     * why (DogHistory::ownThree(), with picks = true). All others, and these too while the history of the dogs is not here, go by the
+     * odds alone. Null = the race has none.
      *
      * @param array $race RacingFeeds::ladbrokesRace()['race']
      */
     public function tickets(array $race): ?array
     {
-        $tickets = ExoticChances::forRace($race);
-        if ($tickets === null) {
+        if (ExoticChances::unavailableReason($race) !== null) {
             return null;
         }
 
         try {
-            $own = $this->dogs->ownThree($race, $tickets['runners']);
-        } catch (Throwable $e) { // they are on trial: a race never goes without its tickets because of them
+            $own = $this->dogs->ownThree($race);
+        } catch (Throwable $e) { // a race never goes without its tickets because of them
             log_message('error', 'Tickets: no own 3 for {race}: {msg}', ['race' => "{$race['meeting']} {$race['title']}", 'msg' => $e->getMessage()]);
             $own = null;
         }
+        if ($own === null) {
+            return ExoticChances::forRace($race);
+        }
+        $picks = config('Puntino')->ownPicks;
 
-        return $tickets + ($own === null ? [] : ['own' => $own]);
+        return ExoticChances::forRace(($picks ? ['push' => $own['push']] : []) + $race) + ['own' => ['picks' => $picks] + $own];
     }
 
     /**

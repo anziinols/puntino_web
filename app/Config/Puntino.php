@@ -28,6 +28,12 @@ class Puntino extends BaseConfig
      */
     public bool $ticketAlerts = false;
 
+    /**
+     * The picks and tickets of UK greyhounds go by the odds and our own formula together (DogScore). false = by the odds alone, with
+     * our own 3 shown beside them. Saved tickets keep the way they were made.
+     */
+    public bool $ownPicks = true;
+
     /** mysqldump executable. When it is missing or fails, a pure-PHP dump is written instead. */
     public string $backupMysqldumpPath = 'mysqldump';
 }

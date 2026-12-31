@@ -310,6 +310,26 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame(0, TicketStats::build([$with([4 => 1, 7 => 2, 5 => 3], more: ['odds' => json_encode(self::OPEN)])], ['races' => 'strong', 'bar' => 80] + self::CHOICES)['own']['all']['races']);
     }
 
+    /** A race whose picks went by our own formula too is counted with those picks, whatever the odds alone would have had. */
+    public function testASavedRaceKeepsTheWayItsPicksWereMade(): void
+    {
+        $push = [4 => 0, 7 => 0, 2 => -.4, 5 => .4, 8 => 0, 1 => 0];
+        $own  = static fn (array $more) => ['own' => $more + ['chance' => .3, 'push' => $push, 'out' => [['number' => 2, 'against' => []]],
+            'runners' => array_map(static fn ($n) => ['number' => $n, 'chance' => .5, 'said' => .5, 'new' => $n === 5, 'for' => [], 'against' => []], [4, 7, 5])]];
+        $with = static fn (array $more) => self::row([4 => 1, 7 => 2, 5 => 3], ['tickets' => json_encode(json_decode(self::tickets(), true) + $own($more))]);
+
+        [$mixed, $beside] = [$with(['picks' => true]), $with([])]; // the second is from the evening on which they only stood beside the picks
+        $this->assertSame([[4, 7, 5], [4, 7, 2]], array_map(static fn ($r) => array_slice(array_column(TicketStats::runners($r), 'number'), 0, 3), [$mixed, $beside]));
+        $this->assertSame([true, false], array_map(static fn ($r) => TicketStats::score($r, 60, 30)['top3']['hit'], [$mixed, $beside]));
+        $this->assertSame(['123', '1203'], array_map(static fn ($r) => TicketStats::score($r, 60, 30)['top3']['finish'], [$mixed, $beside]));
+        $this->assertArrayHasKey('said', TicketStats::runners($mixed)[0]);
+
+        // Set against the odds alone both say the same
+        [$a, $b] = array_map(static fn ($r) => TicketStats::build([$r], self::CHOICES)['own'], [$mixed, $beside]);
+        $this->assertSame($a, $b);
+        $this->assertSame([0, 1], [$a['all']['odds']['hits'], $a['all']['own']['hits']]);
+    }
+
     public function testOurOwnScoreIsJudgedByTheOrdersInWhichTheRacesFinished(): void
     {
         $own = static fn (int $races, float $each) => ['all' => ['races' => $races], 'surer' => $races * $each, 'spread' => $races * .16 ** 2]; // as wide apart as in the past test

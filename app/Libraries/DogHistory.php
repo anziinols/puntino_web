@@ -6,8 +6,8 @@ use App\Models\DogRunModel;
 
 /**
  * What the UK greyhounds did before: every run since July 2025, from the results of their board (RacingFeeds::dogMeetings()), kept
- * in the table dog_runs. Our own 3 of a race are worked out from it (DogScore). They are on trial since 31 December 2026 and change
- * no pick and no ticket: dev_guide/own-indicators-review.md.
+ * in the table dog_runs. Our own 3 of a race are worked out from it (DogScore): the picks and tickets of UK greyhounds go by them
+ * (TicketService::tickets()). dev_guide/own-indicators-review.md.
  *
  * The background check (php spark tickets:watch) adds each day once it is over. The days before that have to be loaded once, with
  * php spark dogs:load 2025-07-01: until then, and when the last days are missing, there are no own 3.
@@ -46,12 +46,11 @@ class DogHistory
     /**
      * Our own 3 of a race; null for all but flat greyhound races in the UK, and while the history is not here.
      *
-     * @param array       $race    RacingFeeds::ladbrokesRace()['race']
-     * @param list<array> $chances ExoticChances::forRace()['runners'] of it
+     * @param array $race RacingFeeds::ladbrokesRace()['race'], one that has tickets
      *
      * @return array|null DogScore::of()
      */
-    public function ownThree(array $race, array $chances): ?array
+    public function ownThree(array $race): ?array
     {
         if ($race['discipline'] !== 'G' || ($race['country'] ?? '') !== 'UK' || preg_match('/\bhcp\b|handicap|hurdle/i', $race['title'])) {
             return null;
@@ -61,6 +60,8 @@ class DogHistory
         if ($last === null || strtotime($day) - strtotime($last) > self::FRESH) {
             return null;
         }
+
+        $chances = ExoticChances::chances($race)['runners'];
 
         $dogs = array_map(self::letters(...), array_column($chances, 'name', 'number'));
         $runs = $this->runs->before(array_values($dogs), $day);

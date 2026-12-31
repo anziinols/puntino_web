@@ -54,9 +54,9 @@ final class Roughies
      * @param list<array> $chances the same runners, likeliest first, as ExoticChances gives them
      *
      * @return list<array{number: int|string, chance: float, said: float, mark: string, for: list<string>, against: list<string>}>
-     *     best first; chance = of a finish in the first three, by the odds and the signs; said = the same by the odds alone,
-     *     which the mark and the hits are set against; mark = good, normal or poor signs; for and against = the signs that
-     *     count, the one that counts most first
+     *     best first; chance = of a finish in the first three, by the odds and the signs; said = the same without the signs (by
+     *     the odds, for UK greyhounds by the odds and our own formula), which the mark and the hits are set against; mark = good,
+     *     normal or poor signs; for and against = the signs that count, the one that counts most first
      */
     public static function of(array $race, array $runners, array $chances): array
     {
