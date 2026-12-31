@@ -271,6 +271,52 @@ final class TicketStatsTest extends CIUnitTestCase
         ];
     }
 
+    public function testOurOwnThreeAreCountedBesideTheFirst3OfTheOdds(): void
+    {
+        // The first 3 by the odds are 4, 7 and 2. Our own have 5 instead of 2
+        $push = [4 => 0, 7 => .05, 2 => -.1, 5 => .2, 8 => 0, 1 => -.2];
+        $with = static fn (array $places, array $ours = [4, 5, 7], array $more = []) => self::row($places, $more + ['tickets' => json_encode(json_decode(self::tickets(), true) + ['own' => [
+            'chance' => .3, 'push' => $push, 'runners' => array_map(static fn ($n) => ['number' => $n, 'chance' => .5, 'said' => .5, 'new' => $n === 5, 'for' => [], 'against' => []], $ours),
+            'out'    => in_array(5, $ours, true) ? [['number' => 2, 'against' => []]] : []]])]);
+        $rows = [
+            $with([4 => 1, 7 => 2, 5 => 3]),            // ours are right, the odds had two of them
+            $with([7 => 1, 4 => 2, 2 => 3]),            // the other way round
+            $with([5 => 1, 8 => 2, 1 => 3]),            // ours had one, the odds none
+            $with([4 => 1, 7 => 2, 2 => 3], [7, 2, 4]), // the same three
+            self::row([4 => 1, 7 => 2, 5 => 3]),        // no UK greyhounds
+            $with([], more: ['status' => null, 'result' => null]),
+            $with([], more: ['result' => json_encode(['places' => [4 => 1, 7 => 2, 5 => 3], 'scratched' => [8]])]),
+        ];
+        $own = TicketStats::build($rows, self::CHOICES)['own'];
+
+        $this->assertSame(['races' => 4, 'odds' => ['hits' => 2, 'placed' => 8], 'own' => ['hits' => 2, 'placed' => 9]], $own['all']);
+        $this->assertSame(['races' => 3, 'odds' => ['hits' => 1, 'placed' => 5], 'own' => ['hits' => 1, 'placed' => 6]], $own['changed']);
+
+        // How much likelier our own score made these orders than the odds did
+        $race   = ['discipline' => 'G', 'runners' => array_map(static fn ($n, $o) => ['number' => $n, 'odds' => $o], array_keys(self::CLEAR), self::CLEAR)];
+        $surer  = static fn (int ...$order) => log(ExoticChances::orders($race, $push)(...$order) / ExoticChances::orders($race)(...$order));
+        $orders = [$surer(4, 7, 5), $surer(7, 4, 2), $surer(5, 8, 1), $surer(4, 7, 2)];
+        $this->assertEqualsWithDelta([array_sum($orders), array_sum(array_map(static fn ($x) => $x ** 2, $orders))], [$own['surer'], $own['spread']], 1e-9);
+        $this->assertGreaterThan(0, $orders[0]);
+        $this->assertLessThan(0, $orders[1]);
+
+        // After a dead heat every order that won counts
+        $heat = TicketStats::build([$with([4 => 1, 7 => 2, 5 => 3, 2 => 3])], self::CHOICES)['own'];
+        $both = static fn (callable $order) => $order(4, 7, 5) + $order(4, 7, 2);
+        $this->assertEqualsWithDelta(log($both(ExoticChances::orders($race, $push)) / $both(ExoticChances::orders($race))), $heat['surer'], 1e-9);
+        $this->assertSame([3, 3], [$heat['all']['odds']['placed'], $heat['all']['own']['placed']]);
+
+        // Only the races the page is about: here those with a strong ticket or first 3
+        $this->assertSame(0, TicketStats::build([$with([4 => 1, 7 => 2, 5 => 3], more: ['odds' => json_encode(self::OPEN)])], ['races' => 'strong', 'bar' => 80] + self::CHOICES)['own']['all']['races']);
+    }
+
+    public function testOurOwnScoreIsJudgedByTheOrdersInWhichTheRacesFinished(): void
+    {
+        $own = static fn (int $races, float $each) => ['all' => ['races' => $races], 'surer' => $races * $each, 'spread' => $races * .16 ** 2]; // as wide apart as in the past test
+
+        $this->assertSame(['few', 'same', 'better', 'worse'], [TicketStats::ownVerdict($own(29, .2)), TicketStats::ownVerdict($own(300, .02)), TicketStats::ownVerdict($own(700, .02)), TicketStats::ownVerdict($own(700, -.02))]);
+    }
+
     public function testThirdPlaceOutsideOurFiveIsCountedAgainstItsChance(): void
     {
         $with = static fn (array $places) => self::row($places, ['tickets' => json_encode(json_decode(self::tickets(), true) + self::rough())]);
@@ -439,6 +485,7 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame(['period' => [], 'fit' => []], $stats['groups']);
         ['races' => $races, 'in' => $in, 'held' => $held, 'signs' => $signs, 'third' => $third] = $stats['roughies'];
         $this->assertSame([0, 0, 0, [], 0], [$races, $in, $held, $signs, $third['races']]);
+        $this->assertSame([0, 0, 'few'], [$stats['own']['all']['races'], $stats['own']['changed']['races'], TicketStats::ownVerdict($stats['own'])]);
         $this->assertSame('few', TicketStats::change(...$stats['halves']['t24']));
     }
 

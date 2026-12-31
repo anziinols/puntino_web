@@ -71,10 +71,24 @@ final class TicketStats
         'named' => [1570, 2442],
     ];
 
+    /**
+     * Our own 3 of UK greyhound races (DogScore) and the first 3 by the odds in the same races of December 2025 to December 2026,
+     * with weights learned on earlier days only: races, how often all 3 finished in the first three, and how many of the 3 did;
+     * changed = the races in which the two differ.
+     */
+    public const OWN_PAST = [
+        'all'     => ['races' => 46311, 'odds' => ['hits' => 8870, 'placed' => 91509], 'own' => ['hits' => 9117, 'placed' => 91987]],
+        'changed' => ['races' => 10858, 'odds' => ['hits' => 1489, 'placed' => 20267], 'own' => ['hits' => 1736, 'placed' => 20745]],
+        'surer'   => .0206, // surer(), per race
+    ];
+
     /** Races needed before hits are judged against the chances given: with fewer, luck decides. */
     public const MIN_RACES = 30;
 
     private const NOTHING = ['races' => 0, 'hits' => 0, 'expected' => 0.0, 'variance' => 0.0, 'paidRaces' => 0, 'staked' => 0, 'back' => 0.0];
+
+    /** The odds against our own 3 so far: as OWN_PAST. */
+    private const NO_RACES = ['races' => 0, 'odds' => ['hits' => 0, 'placed' => 0], 'own' => ['hits' => 0, 'placed' => 0]];
 
     /**
      * Totals of the saved races. Every total has: races, hits, expected (the hits its chances promised) and their variance,
@@ -91,14 +105,15 @@ final class TicketStats
      * @return array{
      *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
      *     groups: array<string, list<array<string, string|array>>>, roughies: array{races: int, in: int, held: int, signs: array<string, array>, third: array},
-     *     counted: list<array{0: array, 1: array}>
+     *     own: array{all: array, changed: array, surer: float, spread: float}, counted: list<array{0: array, 1: array}>
      * } waiting and left = the races listed() with these choices that have no result yet, or are not counted; tickets = by
      *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, by ticket shown(); groups = by
      *     period (newest first), each with its label and a total by ticket shown(), and for 'top3' by fit (best first); roughies =
      *     of the races listed() that were saved with them: how many had one in the first three (in), in how many the top 3 and
      *     the roughies held the whole first three (held), by their signs (SIGNS) a total that counts every roughie, and a total of
-     *     third place going outside our five (third); counted = every race with a result that counts, whatever the choices, and
-     *     its score(), for TicketPatterns
+     *     third place going outside our five (third); own = of the races listed() that were saved with our own 3: as OWN_PAST, surer
+     *     and spread being the sums of surer() and of its squares; counted = every race with a result that counts, whatever the
+     *     choices, and its score(), for TicketPatterns
      */
     public static function build(array $rows, array $f): array
     {
@@ -109,6 +124,7 @@ final class TicketStats
         $counted = [];
         $waiting = $left = 0;
         $rough   = ['races' => 0, 'in' => 0, 'held' => 0, 'signs' => [], 'third' => self::NOTHING];
+        $own     = ['all' => self::NO_RACES, 'changed' => self::NO_RACES, 'surer' => 0.0, 'spread' => 0.0];
         $dates   = array_column($rows, 'race_date');
         $days    = $dates === [] ? 0 : (strtotime(max($dates)) - strtotime(min($dates))) / DAY;
 
@@ -140,6 +156,9 @@ final class TicketStats
             if (! empty($saved['roughies']) && self::listed($row, $f)) { // none = saved without them
                 self::addRoughies($rough, $saved, self::result($row)['places'], $score['top3']);
             }
+            if (isset($saved['own']) && self::listed($row, $f)) { // UK greyhounds
+                self::addOwn($own, $row, $saved['own'], $score['top3']['placed']);
+            }
         }
 
         array_walk($groups, static fn (&$rows) => ksort($rows));
@@ -152,6 +171,7 @@ final class TicketStats
             'halves'   => array_map(self::halves(...), $scores),
             'groups'   => array_map(array_values(...), $groups),
             'roughies' => ['signs' => array_intersect_key(array_replace(self::SIGNS, $rough['signs']), $rough['signs'])] + $rough,
+            'own'      => $own,
             'counted'  => $counted,
         ];
     }
@@ -470,6 +490,48 @@ final class TicketStats
         $total['in']   += $in > 0 ? 1 : 0;
         $total['held'] += $top3['placed'] + $in >= 3 ? 1 : 0;
         self::add($total['third'], ['hit' => $top3['third'] !== [], 'chance' => $saved['third']['chance']]);
+    }
+
+    /**
+     * Counts our own 3 of a race beside its first 3 by the odds.
+     *
+     * @param array $own    'own' of the row's tickets
+     * @param int   $placed how many of the first 3 by the odds finished in the first three
+     */
+    private static function addOwn(array &$total, array $row, array $own, int $placed): void
+    {
+        $places = self::result($row)['places'];
+        $placed = ['odds' => $placed, 'own' => count(array_filter($own['runners'], static fn ($x) => ($places[$x['number']] ?? 99) <= 3))];
+
+        foreach ($own['out'] === [] ? ['all'] : ['all', 'changed'] as $in) {
+            $total[$in]['races']++;
+            foreach ($placed as $whose => $n) {
+                $total[$in][$whose]['hits']   += $n === 3 ? 1 : 0;
+                $total[$in][$whose]['placed'] += $n;
+            }
+        }
+        $surer            = self::surer($row, $own['push'], $places);
+        $total['surer']  += $surer;
+        $total['spread'] += $surer ** 2;
+    }
+
+    /**
+     * How much likelier our own score made the order in which a race finished than the odds did, as a natural logarithm: .02 = 2%
+     * likelier. It says after far fewer races than the hits do whether the score is any good.
+     */
+    private static function surer(array $row, array $push, array $places): float
+    {
+        $race    = self::fromOdds($row);
+        $orders  = self::winners($places)['trifecta']; // more than one after a dead heat
+        $chances = static fn (callable $order) => array_sum(array_map(static fn ($x) => $order(...$x), $orders));
+
+        return log($chances(ExoticChances::orders($race, $push)) / $chances(ExoticChances::orders($race)));
+    }
+
+    /** Is our own score better than the odds alone, by the orders in which the races finished? Answers as verdict(). */
+    public static function ownVerdict(array $own): string
+    {
+        return self::judge($own['all']['races'], $own['surer'], $own['spread']);
     }
 
     /** @param array $s one entry of score(), or its hit and chance only */
