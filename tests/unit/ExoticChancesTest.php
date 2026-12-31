@@ -121,6 +121,37 @@ final class ExoticChancesTest extends CIUnitTestCase
         $this->assertEqualsWithDelta(exp(.4), $second($pushed, 4) / $second($pushed, 2) / ($second($plain, 4) / $second($plain, 2)), 1e-9);
     }
 
+    /** With a push the first 3, the bankers and every ticket go by the odds and the push together. */
+    public function testEveryPickGoesByThePushOfARace(): void
+    {
+        $race  = self::race([1 => .30, 2 => .22, 3 => .19, 4 => .17, 5 => .12]);
+        $plain = ExoticChances::forRace($race);
+        $push  = [1 => 0, 2 => .1, 3 => -.3, 4 => .3, 5 => 0];
+        $with  = ExoticChances::forRace(['push' => $push] + $race);
+        $order = ExoticChances::orders($race, $push);
+
+        $this->assertSame([[1, 2, 3, 4, 5], [1, 2, 4, 3, 5]], [array_column($plain['runners'], 'number'), array_column($with['runners'], 'number')]); // 4 comes in for 3
+        $this->assertGreaterThan(ExoticChances::orders($race)(1, 2, 4), $order(1, 2, 4));
+        $this->assertEqualsWithDelta($order(1, 2, 4) + $order(1, 4, 2) + $order(2, 1, 4) + $order(2, 4, 1) + $order(4, 1, 2) + $order(4, 2, 1), $with['top3'], 1e-9);
+        $byNumber = static fn (array $t, string $what) => array_column($t['runners'], $what, 'number');
+        foreach ([1, 2, 3, 4, 5] as $n) {
+            $this->assertEqualsWithDelta($byNumber($plain, 'chance')[$n], $byNumber($with, 'chance')[$n], 1e-12); // the winner stays with the odds
+            $this->assertEqualsWithDelta($byNumber($plain, 'first3')[$n], $byNumber($with, 'said')[$n], 1e-12);
+        }
+        $this->assertGreaterThan($byNumber($plain, 'first3')[4], $byNumber($with, 'first3')[4]);
+        $this->assertLessThan($byNumber($plain, 'first3')[3], $byNumber($with, 'first3')[3]);
+        $this->assertArrayNotHasKey('said', $plain['runners'][0]);
+
+        // Each ticket has the chance of its orders, first by the odds and then by strength for second and third
+        foreach ($with['trifecta']['tickets'] as $size => $ticket) {
+            $orders = array_map(static fn ($o) => array_map('intval', explode('-', $o)), self::orders($ticket['places']));
+            $this->assertCount($ticket['bets'], $orders);
+            $this->assertEqualsWithDelta(array_sum(array_map(static fn ($o) => $order(...$o), $orders)), $ticket['chance'], 1e-9);
+        }
+        $this->assertSame([1, 4, 2, 5, 3], $with['trifecta']['tickets'][6]['places'][2]); // 4 is now the strongest for second and third, 3 the weakest
+        $this->assertEqualsWithDelta(array_sum(array_map(static fn ($z) => $order(1, 4, $z) + $order(4, 1, $z), [2, 3, 5])), array_column($with['quinella']['pairs'], 'chance', null)[array_search([1, 4], array_column($with['quinella']['pairs'], 'runners'), true)], 1e-9);
+    }
+
     public function testATicketIsOneBetWithinItsSize(): void
     {
         $t = ExoticChances::forRace(self::race([1 => .30, 2 => .20, 3 => .15, 4 => .12, 5 => .09, 6 => .07, 7 => .04, 8 => .03], 'T'))['trifecta']['tickets'];

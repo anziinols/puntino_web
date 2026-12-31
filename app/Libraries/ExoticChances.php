@@ -3,8 +3,11 @@
 namespace App\Libraries;
 
 /**
- * Quinella and trifecta chances of a race, worked out from its win odds alone, the tickets most likely to hit, and its
- * bankers: the runners very likely to finish in the first three.
+ * Quinella and trifecta chances of a race, worked out from its win odds, the tickets most likely to hit, and its bankers: the
+ * runners very likely to finish in the first three. A race can come with a push for some runners, from facts the odds do not
+ * hold ('push': runner number => how far up or down for second and third place, as a natural logarithm of its strength there).
+ * Then the first 3, the bankers and every ticket go by the odds and these facts together; the chance of winning stays that of the
+ * odds. Only UK greyhounds have one so far (DogScore).
  * Pure: no AI, no database, and no form but for the fit of the first 3 (FirstThreeFit) and the roughies (Roughies). Used only
  * for the tickets.
  *
@@ -52,7 +55,7 @@ final class ExoticChances
      * @param array $race RacingFeeds::ladbrokesRace()['race']
      *
      * @return array{
-     *     runners: list<array{number: int|string, name: string, odds: float, chance: float, first3: float}>,
+     *     runners: list<array{number: int|string, name: string, odds: float, chance: float, first3: float, said?: float}>,
      *     bankers: list<array{number: int|string, chance: float}>,
      *     top3: float,
      *     quinella: array{pairs: list<array{runners: list<int|string>, chance: float}>},
@@ -62,7 +65,8 @@ final class ExoticChances
      *     third: array{chance: float, runners: list<array{number: int|string, chance: float}>}
      * }|null runners likeliest first, with their chances of winning (chance) and of a first-three finish (first3), which is
      *     also a banker's chance; top3 = the chance that all of the three likeliest finish in the first three, in any order
-     *     (what TicketStats counts as a hit); tickets by the most bets they may hold; fit = how well the race card backs these
+     *     (what TicketStats counts as a hit); with a push the three likeliest are those most likely to fill the first three together,
+     *     and said = the first3 by the odds alone; tickets by the most bets they may hold; fit = how well the race card backs these
      *     three (FirstThreeFit); roughies = the two best of the others (Roughies). Only these two are not worked out from the
      *     odds alone. third = the chance that third place goes outside our five, the first 3 and the roughies, and the runners
      *     likeliest to take it, each with its own chance of finishing exactly third (none in a race of five)
@@ -72,16 +76,17 @@ final class ExoticChances
         if (self::unavailableReason($race) !== null) {
             return null;
         }
-        ['order' => $order, 'three' => $three, 'chances' => $chances] = $model = self::model($race);
+        ['order' => $order, 'chances' => $chances] = $model = self::model($race);
         $bankers = array_values(array_filter($chances['runners'], static fn ($x) => $x['first3'] >= self::BANKER));
 
-        // Every three of the likeliest runners; the first of them is our first 3
+        // Every three of the likeliest runners; the first of them is our first 3. The fit is judged on top of the odds alone
         $trios  = [];
+        $odds   = self::orders($race);
         $likely = array_slice($order, 0, FirstThreeFit::RUNNERS);
         foreach ($likely as $i => $x) {
             foreach (array_slice($likely, $i + 1, null, true) as $j => $y) {
                 foreach (array_slice($likely, $j + 1) as $z) {
-                    $trios[] = ['runners' => [$x, $y, $z], 'chance' => self::anyOrder($three, [$x, $y, $z])];
+                    $trios[] = ['runners' => [$x, $y, $z], 'chance' => self::anyOrder($odds, [$x, $y, $z])];
                 }
             }
         }
@@ -98,7 +103,7 @@ final class ExoticChances
     }
 
     /**
-     * Only the top3, quinella and trifecta of forRace(), for a race that has tickets: what follows from its odds alone. With its
+     * Only the top3, quinella and trifecta of forRace(), for a race that has tickets: what follows from its odds and its push. With its
      * roughies given also the third.
      */
     public static function tickets(array $race, array $roughies = []): array
@@ -111,7 +116,7 @@ final class ExoticChances
     /** The quinella and trifecta of forRace(). */
     private static function bets(array $model): array
     {
-        ['order' => $order, 'two' => $two, 'thirdUpTo' => $thirdUpTo] = $model;
+        ['order' => $order, 'two' => $two] = $model;
 
         $pairs = [];
         foreach ($order as $i => $x) {
@@ -127,7 +132,7 @@ final class ExoticChances
 
         return [
             'quinella' => ['pairs' => array_slice($pairs, 0, min(max(self::PAIRS), intdiv(count($pairs), 2)))],
-            'trifecta' => ['tickets' => self::trifectas($order, $thirdUpTo, $most)],
+            'trifecta' => ['tickets' => self::trifectas($model, $most)],
         ];
     }
 
@@ -145,14 +150,13 @@ final class ExoticChances
     /**
      * The chance of a finishing order: a function that takes the numbers of the first, the second and the third. For a race that has tickets.
      *
-     * @param array<int|string, float> $push runner number => how far to push it up or down for second and third place, as a natural
-     *     logarithm (DogScore). Its chance of winning stays as it is
+     * @param array<int|string, float> $push the push to use, whatever the race comes with. None = by the odds alone
      *
      * @return callable(int|string, int|string, int|string): float
      */
     public static function orders(array $race, array $push = []): callable
     {
-        return self::model($race, false, $push)['three'];
+        return self::model(['push' => $push] + $race, false)['three'];
     }
 
     /** Why a race has no ticket, for people; null when it has one. */
@@ -173,15 +177,13 @@ final class ExoticChances
     }
 
     /**
-     * What everything is worked out from: the runner numbers, likeliest first; the chance of two runners as first and second,
-     * of three as first, second and third, and of two as first and second with one of the likeliest so many third; and what
-     * chances() gives.
+     * What everything is worked out from: the runner numbers, our first 3 and then the others, each by their chance of winning; the
+     * numbers by their strength for each place; the strengths for third place; the chance of two runners as first and second, and
+     * of three as first, second and third; and what chances() gives.
      *
-     * @param array $push orders()
-     *
-     * @return array{order: list<int|string>, two: callable, three: callable, thirdUpTo: callable, chances: array}
+     * @return array{order: list<int|string>, places: list<list<int|string>>, strengths: array<int|string, float>, two: callable, three: callable, chances: array}
      */
-    private static function model(array $race, bool $first3 = true, array $push = []): array
+    private static function model(array $race, bool $first3 = true): array
     {
         $runners = self::running($race);
         $market  = MarketOdds::chances($runners);
@@ -194,7 +196,7 @@ final class ExoticChances
         $win  = array_map(static fn ($w) => $w / $sum, $win);
         $w2   = array_map(static fn ($w) => $w ** $second, $win);
         $w3   = array_map(static fn ($w) => $w ** $third, $win);
-        foreach ($push as $n => $by) {
+        foreach ($push = $race['push'] ?? [] as $n => $by) {
             $w2[$n] *= exp($by);
             $w3[$n] *= exp($by);
         }
@@ -205,20 +207,67 @@ final class ExoticChances
         $two   = static fn ($x, $y) => $win[$x] * $w2[$y] / ($sum2 - $w2[$x]);
         $three = static fn ($x, $y, $z) => $two($x, $y) * $w3[$z] / ($sum3 - $w3[$x] - $w3[$y]);
 
-        // The same with any other of the $c likeliest third, $x and $y being among those
-        $likely = [];
-        foreach ($order as $i => $n) {
-            $likely[$i + 1] = ($likely[$i] ?? 0) + $w3[$n];
+        // The runners by their strength for each place: the same order for all three without a push
+        $by     = static function (array $strengths) use ($order): array {
+            usort($order, static fn ($a, $b) => $strengths[$b] <=> $strengths[$a]); // equal ones stay as they are
+
+            return $order;
+        };
+        $places = $push === [] ? [$order, $order, $order] : [$order, $by($w2), $by($w3)];
+        $said   = $first3 ? self::firstThree($market, self::FIRST_THREE[$race['discipline']]) : [];
+        $chance = $said;
+        if ($push !== []) {
+            ['best' => $best, 'in' => $in] = self::trios($three, $order);
+            $order  = [...$best, ...array_values(array_diff($order, $best))];
+            $chance = $first3 ? self::moved($said, self::trios(self::orders($race), $order)['in'], $in) : [];
         }
-        $thirdUpTo = static fn ($x, $y, int $c) => $two($x, $y) * ($likely[$c] - $w3[$x] - $w3[$y]) / ($sum3 - $w3[$x] - $w3[$y]);
-
         $byNumber = array_column($runners, null, 'number');
-        $places   = $first3 ? self::firstThree($market, self::FIRST_THREE[$race['discipline']]) : [];
 
-        return ['order' => $order, 'two' => $two, 'three' => $three, 'thirdUpTo' => $thirdUpTo, 'chances' => [
-            'runners' => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n], 'first3' => $places[$n] ?? null], $order),
+        return ['order' => $order, 'places' => $places, 'strengths' => $w3, 'two' => $two, 'three' => $three, 'chances' => [
+            'runners' => array_map(static fn ($n) => ['number' => $n, 'name' => (string) ($byNumber[$n]['name'] ?? ''), 'odds' => (float) $byNumber[$n]['odds'], 'chance' => $win[$n], 'first3' => $chance[$n] ?? null]
+                + ($push === [] || ! $first3 ? [] : ['said' => $said[$n]]), $order),
             'top3'    => self::anyOrder($three, array_slice($order, 0, 3)),
         ]];
+    }
+
+    /**
+     * Of every three of the runners: those most likely to fill the first three, in any order, and each runner's chance of being
+     * among the ones that do.
+     *
+     * @return array{best: list<int|string>, in: array<int|string, float>} best in the order of $numbers
+     */
+    private static function trios(callable $three, array $numbers): array
+    {
+        $best = [];
+        $most = -1.0;
+        $in   = array_fill_keys($numbers, 0.0);
+        foreach ($numbers as $i => $x) {
+            foreach (array_slice($numbers, $i + 1, null, true) as $j => $y) {
+                foreach (array_slice($numbers, $j + 1) as $z) {
+                    $chance = self::anyOrder($three, [$x, $y, $z]);
+                    foreach ([$x, $y, $z] as $n) {
+                        $in[$n] += $chance;
+                    }
+                    if ($chance > $most) {
+                        [$best, $most] = [[$x, $y, $z], $chance];
+                    }
+                }
+            }
+        }
+
+        return ['best' => $best, 'in' => $in];
+    }
+
+    /** The chances of a first-three finish by the odds, moved as far as the push moves them in the ticket formula. */
+    private static function moved(array $said, array $before, array $after): array
+    {
+        $odds = static fn (float $p) => $p / (1 - $p);
+        foreach ($said as $n => $p) {
+            $x        = $odds($p) * $odds($after[$n]) / $odds($before[$n]);
+            $said[$n] = $x / (1 + $x);
+        }
+
+        return $said;
     }
 
     /** The chance that these three runners finish first, second and third, in any order. */
@@ -288,26 +337,33 @@ final class ExoticChances
      * the best $c for third (each place has the runners of the one before, so it holds a × (b − 1) × (c − 2) orders). It hits
      * nearly as often as the same number of single orders, which would have to be entered one by one.
      *
-     * @param list<int|string>                               $order     runners, likeliest first
-     * @param callable(int|string, int|string, int): float $thirdUpTo model()
-     * @param array<int, int>                                $most      size => the most bets it may hold in this race
+     * @param array           $model model()
+     * @param array<int, int> $most  size => the most bets it may hold in this race
      *
      * @return array<int, array{places: list<list<int|string>>, bets: int, chance: float}> by size
      */
-    private static function trifectas(array $order, callable $thirdUpTo, array $most): array
+    private static function trifectas(array $model, array $most): array
     {
+        ['places' => [$first, $second, $third], 'strengths' => $strengths, 'two' => $two] = $model;
+
         $best = array_fill_keys(array_keys($most), ['places' => [], 'bets' => 0, 'chance' => 0.0]);
-        $n    = count($order);
+        $n    = count($first);
+        $all  = array_sum($strengths);
 
         for ($a = 1; $a <= $n; $a++) {
-            for ($b = max($a, 2); $b <= $n; $b++) {
+            $one    = array_slice($first, 0, $a);
+            $others = array_values(array_diff($second, $one));
+            for ($b = max($a, 2); $b <= $n && $a * ($b - 1) <= max($most); $b++) {
+                $both = [...$one, ...array_slice($others, 0, $b - $a)];
+                $rest = array_values(array_diff($third, $both));
                 for ($c = max($b, 3); $c <= $n && $a * ($b - 1) * ($c - 2) <= max($most); $c++) {
                     $bets   = $a * ($b - 1) * ($c - 2);
-                    $places = [array_slice($order, 0, $a), array_slice($order, 0, $b), array_slice($order, 0, $c)];
+                    $places = [$one, $both, [...$both, ...array_slice($rest, 0, $c - $b)]];
+                    $on     = array_sum(array_map(static fn ($z) => $strengths[$z], $places[2]));
                     $chance = 0.0;
-                    foreach ($places[0] as $x) {
-                        foreach ($places[1] as $y) {
-                            $chance += $x === $y ? 0 : $thirdUpTo($x, $y, $c);
+                    foreach ($one as $x) {
+                        foreach ($both as $y) {
+                            $chance += $x === $y ? 0 : $two($x, $y) * ($on - $strengths[$x] - $strengths[$y]) / ($all - $strengths[$x] - $strengths[$y]);
                         }
                     }
                     foreach ($most as $size => $limit) {
