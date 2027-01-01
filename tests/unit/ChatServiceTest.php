@@ -51,6 +51,22 @@ final class ChatServiceTest extends CIUnitTestCase
         $this->assertStringContainsString('race_id for the tools is abc', ChatService::pagePart(['url' => '/form-guide', 'title' => 'Ascot R4', 'text' => 'Runners', 'race' => 'abc']));
     }
 
+    public function testTheLineWithThePicksIsTakenOffTheAnswer(): void
+    {
+        $runners = [1 => 'One', 2 => 'Two', 3 => 'Three', 11 => 'Eleven'];
+        $take    = static fn (string $answer) => ChatService::takePicks($answer, $runners);
+
+        $this->assertSame(["Two is best.", [2, 11, 1]], $take("Two is best.\n\nPICKS: 2, 11, 1"));
+        $this->assertSame(['Two is best.', [2, 11, 1]], $take("Two is best.\n- **Picks:** 2 (Two), 11 (Eleven) and 1 (One)."));
+        $this->assertSame(['Text', [1, 2, 3]], $take("PICKS: 3, 2, 1\nText\nPICKS: 1, 2, 3")); // the last counts
+        $this->assertSame(['Text', null], $take("Text\nPICKS: 1, 2, 9")); // 9 does not run
+        $this->assertSame(['Text', null], $take("Text\nPICKS: 1, 2, 2"));
+        $this->assertSame(['My picks are 1, 2 and 3.', null], $take('My picks are 1, 2 and 3.')); // not the line
+        $this->assertSame(['My picks: 2 Two, 1 One, 3 Three.', [2, 1, 3]], $take('PICKS: 2, 1, 3')); // never an empty answer
+        $this->assertSame(['Text', null], ChatService::takePicks("Text\nPICKS: 1, 2, 3", [])); // closed
+        $this->assertSame('', ChatService::picksPart([]));
+    }
+
     public function testAdminPageTextIsNeverSent(): void
     {
         $base = rtrim((string) parse_url(site_url('/'), PHP_URL_PATH), '/');

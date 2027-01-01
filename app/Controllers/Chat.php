@@ -4,6 +4,8 @@ namespace App\Controllers;
 
 use App\Libraries\ChatService;
 use App\Libraries\ChatTools;
+use App\Libraries\ExoticChances;
+use App\Libraries\RacingFeeds;
 use App\Models\AuditLogModel;
 use App\Models\RaceChatModel;
 use InvalidArgumentException;
@@ -13,6 +15,7 @@ use Throwable;
  * The AI chat on every page (ChatService). Racing data only.
  * POST chat            ask a question (JSON: question, history, page {url, title, text}). On the form guide also race, the id of the
  *                      race: its chat is saved with it, and what was said before is taken from there instead of from the browser.
+ *                      While that race is open the AI gives its own top 3 with every answer, saved to be set against ours (analysis).
  *                      With id, a name the browser makes up for the question, the reply is kept for an hour, and it is finished even
  *                      when the browser is gone: phones cut the connection when another app comes to the front
  * GET chat/answer?id=  the reply to that question: the same as POST chat gave, or running = it is still being answered (JSON)
@@ -95,7 +98,7 @@ class Chat extends BaseController
      * Asks the AI and saves the chat of a race.
      *
      * @return array{0: int, 1: array} the status and the body of the reply: error, or answer, model, at (when it came), took
-     *     (milliseconds), and on the form guide saved: who asked; null = it could not be saved
+     *     (milliseconds), and on the form guide saved: who asked, and the AI's own top 3; null = it could not be saved
      */
     private function answered(array $body): array
     {
@@ -111,7 +114,7 @@ class Chat extends BaseController
             $started = hrtime(true);
             $result  = (new ChatService())->ask(
                 new ChatTools(),
-                self::page((array) ($body['page'] ?? [])) + ['race' => $race],
+                self::page((array) ($body['page'] ?? [])) + ['race' => $race, 'runners' => $saving ? self::openRunners($race) : []],
                 $saving ? $chats->messages($race) : (array) ($body['history'] ?? []),
                 (string) ($body['question'] ?? ''),
             );
@@ -139,7 +142,23 @@ class Chat extends BaseController
         return is_string($id) && preg_match('/^[0-9a-f-]{36}$/i', $id) ? strtolower($id) : null;
     }
 
-    /** @return array{by: ?string}|null who asked; null = it could not be saved: the page still shows the answer */
+    /**
+     * The runners of a race that the AI can give its picks for, name by number. Empty = it can no longer be bet on, so its result may
+     * be known; it has too few runners for tickets; or the feed does not answer.
+     */
+    private static function openRunners(string $id): array
+    {
+        try {
+            $race = (new RacingFeeds())->ladbrokesRace($id)['race'];
+        } catch (Throwable) {
+            return [];
+        }
+        $runners = array_column(array_filter($race['runners'], static fn ($r) => empty($r['scratched'])), 'name', 'number');
+
+        return strcasecmp($race['status'], 'Open') === 0 && count($runners) >= ExoticChances::MIN_RUNNERS ? $runners : [];
+    }
+
+    /** @return array{by: ?string, picks: ?list<int>}|null who asked, and the AI's own top 3; null = it could not be saved: the page still shows the answer */
     private function save(string $race, string $question, array $result, int $took): ?array
     {
         try {
@@ -150,9 +169,10 @@ class Chat extends BaseController
                 'answer'   => $result['answer'],
                 'model'    => mb_substr($result['model'], 0, 150),
                 'took_ms'  => $took,
+                'picks'    => $result['picks'] === null ? null : json_encode($result['picks']),
             ]);
 
-            return ['by' => session()->get('name')];
+            return ['by' => session()->get('name'), 'picks' => $result['picks']];
         } catch (Throwable $e) {
             log_message('error', 'AI chat: an answer about race {race} was not saved: {msg}', ['race' => $race, 'msg' => $e->getMessage()]);
 

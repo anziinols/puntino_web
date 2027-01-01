@@ -1539,6 +1539,7 @@ button.is-busy::before {
 .chat-dock:has(.chat-panel) > .rc-empty { display: none; }
 .chat-panel.is-docked { position: static; width: auto; height: auto; max-height: min(680px, 80vh); border-radius: var(--radius); box-shadow: none; animation: none; }
 .chat-panel.is-docked #chatClose { display: none; }
+.chat-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 8px 0 0 !important; color: var(--gold-light); font-size: .85rem; font-weight: 600; }
 .chat-off { margin: 0; padding: 12px 14px; color: var(--text-muted); font-size: .85rem; border-top: 1px solid rgba(233, 185, 73, .2); }
 
 @media (max-width: 520px) {

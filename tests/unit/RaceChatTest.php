@@ -31,6 +31,9 @@ final class RaceChatTest extends CIUnitTestCase
 
     private bool $saving = true;
 
+    /** What the model answers; null = "Answer 1", "Answer 2" and so on. */
+    private ?string $says = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -39,6 +42,8 @@ final class RaceChatTest extends CIUnitTestCase
         $forge->addPrimaryKey('id')->createTable('users');
         db_connect()->table('users')->insertBatch([['id' => self::ANN, 'name' => 'Ann'], ['id' => self::BEN, 'name' => 'Ben']]);
         $this->migrate(true);
+        $this->feed(self::RACE);
+        $this->feed(self::OTHER);
 
         $keys = $this->createStub(OpenRouterKeyService::class);
         $keys->method('exists')->willReturn(true);
@@ -48,7 +53,7 @@ final class RaceChatTest extends CIUnitTestCase
         $ai->method('chat')->willReturnCallback(function ($feature, $messages) {
             $this->sent[] = $messages;
 
-            return ['content' => 'Answer ' . count($this->sent), 'toolCalls' => [], 'finish' => 'stop', 'reasoning' => '', 'model' => 'fake/model', 'usage' => [], 'id' => ''];
+            return ['content' => $this->says ?? 'Answer ' . count($this->sent), 'toolCalls' => [], 'finish' => 'stop', 'reasoning' => '', 'model' => 'fake/model', 'usage' => [], 'id' => ''];
         });
         Services::injectMock('openRouterKey', $keys);
         Services::injectMock('aiSettings', $settings);
@@ -77,6 +82,15 @@ final class RaceChatTest extends CIUnitTestCase
         }
         $this->saving = $up;
         db_connect()->resetDataCache(); // the tests share one connection, which remembers its tables
+    }
+
+    /** Puts the feed's reply for a race in the (mock) cache: the real feed is never asked. Runner 4 is scratched. */
+    private function feed(string $race, string $status = 'Final', int $runners = 7): void
+    {
+        cache()->save('racing_feed_' . md5('https://api.ladbrokes.com.au/affiliates/v1/racing/events/' . $race), ['data' => [
+            'race'    => ['type' => 'T', 'status' => $status, 'advertised_start' => time() + 600, 'meeting_name' => 'Ascot', 'race_number' => 4, 'description' => 'Cup'],
+            'runners' => array_map(static fn ($n) => ['entrant_id' => "e{$n}", 'runner_number' => $n, 'name' => "Runner {$n}", 'odds' => ['fixed_win' => 2 + $n], 'is_scratched' => $n === 4], range(1, $runners)),
+        ]], 60);
     }
 
     private function ask(string $question, ?string $race = self::RACE, string $user = self::ANN, array $history = [], array $more = []): array
@@ -151,6 +165,38 @@ final class RaceChatTest extends CIUnitTestCase
         $this->assertArrayHasKey('error', $this->ask('Hello', 'x'));
         $this->assertArrayHasKey('error', $this->open('x'));
         $this->assertSame([], $this->sent);
+    }
+
+    public function testTheAiGivesItsOwnTopThreeWhileTheRaceIsOpen(): void
+    {
+        $this->feed(self::RACE, 'Open');
+        $this->says = "Runner 5 looks best.\n\n**PICKS: 5, 1, 7**";
+        $reply      = $this->ask('Who wins?');
+
+        $this->assertSame(['Runner 5 looks best.', [5, 1, 7]], [$reply['answer'], $reply['saved']['picks']]);
+        $this->assertStringContainsString('1 Runner 1, 2 Runner 2, 3 Runner 3, 5 Runner 5', $this->sent[0][0]['content']);
+        $this->assertSame([null, [5, 1, 7]], array_map(static fn ($m) => $m['picks'] ?? null, $this->open()['messages']));
+
+        $this->says = 'No view.'; // the picks before stay
+        $this->assertNull($this->ask('And the track?')['saved']['picks']);
+        $this->assertSame([5, 1, 7], (new RaceChatModel())->picks()[self::RACE]['picks']);
+
+        $this->says = "Changed my mind.\nPICKS: 2, 1, 7";
+        $this->ask('Sure?');
+        $this->assertSame([self::RACE => [2, 1, 7]], array_column(array_map(static fn ($p, $id) => ['id' => $id] + $p, $picks = (new RaceChatModel())->picks(), array_keys($picks)), 'picks', 'id'));
+    }
+
+    public function testPicksAfterTheRaceDoNotCount(): void
+    {
+        $this->says = "It was won by 5.\nPICKS: 5, 1, 7";
+
+        foreach (['Final' => 7, 'Closed' => 7, 'Open' => 5] as $status => $runners) { // 5 with one scratched: too few for tickets
+            $this->feed(self::RACE, $status, $runners);
+            $reply = $this->ask('Who won?');
+            $this->assertSame(['It was won by 5.', null], [$reply['answer'], $reply['saved']['picks']]);
+            $this->assertStringNotContainsString('PICKS:', end($this->sent)[0]['content']);
+        }
+        $this->assertSame([], (new RaceChatModel())->picks());
     }
 
     public function testAReplyIsKeptForTheOneWhoAsked(): void
