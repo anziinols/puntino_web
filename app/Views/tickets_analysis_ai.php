@@ -23,12 +23,13 @@ $verdicts = [
 $whose  = ['ai' => 'AI picks', 'ours' => 'Our first 3'];
 $share  = static fn (array $t, string $who, string $what) => $t['races'] === 0 ? '—' : round(100 * $t[$who][$what] / $t['races']) . '% <small class="muted-cell">' . number_format($t[$who][$what]) . ' of ' . number_format($t['races']) . '</small>';
 $placed = static fn (array $t, string $who) => $t['races'] === 0 ? '—' : number_format($t[$who]['placed'] / $t['races'], 2);
+$others = static fn (array $t) => $t['given'] === 0 ? '—' : round(100 * $t['in'] / $t['given']) . '% <small class="muted-cell">' . number_format($t['in']) . ' of ' . number_format($t['given']) . '</small>';
 $nums   = static fn (array $three, array $places) => implode('', array_map(static fn ($n) => '<b class="tk-num' . (isset($places[$n]) ? ' is-placed' : '') . '">' . esc($n) . '</b>', $three));
 $before = static fn (int $minutes) => $minutes < 1 ? 'at the start' : ($minutes < 120 ? "{$minutes} min before" : round($minutes / 60) . ' hours before');
 ?>
 <section class="an-card" id="aiPicks">
     <h2 class="an-h">AI picks against our first 3 <span class="rc-count"><?= $count($all['races'], 'race') ?></span></h2>
-    <p class="an-sub">In the chat of the form guide the AI gives its own top 3 until the race is closed. Here its last picks are set beside our first 3, in the same races, so that easy or hard races count for both alike.
+    <p class="an-sub">In the chat of the form guide the AI gives its own top 3, dangers and roughies until the race is closed. Here its last picks are set beside our first 3, in the same races, so that easy or hard races count for both alike.
         Ours are from the odds of the last two minutes, the AI's from whenever it was asked: asked early, it knew older odds.<?php if ($strong): ?> Now only strong races count: choose “All races” above to count them all.<?php endif; ?></p>
 
     <?php if ($all['races'] === 0): ?>
@@ -47,8 +48,17 @@ $before = static fn (int $minutes) => $minutes < 1 ? 'at the start' : ($minutes 
                     <th scope="row" class="an-name">Of the 3, came in</th>
                     <?php foreach ($whose as $who => $label): ?><td data-label="<?= $label ?>"><?= $placed($all, $who) ?></td><?php endforeach; ?>
                 </tr>
+                <?php foreach (['dangers' => 'Dangers that came in', 'roughies' => 'Roughies that came in'] as $what => $name): if ($ai[$what]['ai']['given'] === 0) { continue; } ?>
+                    <tr>
+                        <th scope="row" class="an-name"><?= $name ?></th>
+                        <?php foreach ($whose as $who => $label): ?><td data-label="<?= $label ?>"><?= $others($ai[$what][$who]) ?></td><?php endforeach; ?>
+                    </tr>
+                <?php endforeach; ?>
             </tbody>
         </table></div>
+        <?php if ($ai['dangers']['ai']['given'] + $ai['roughies']['ai']['given'] > 0): ?>
+            <p class="an-sub tk-change">Dangers and roughies are counted one by one, each that finished in the first three, in the races where the AI named any. Its roughies are runners at long odds, ours the two likeliest after our first 3 at any price, so ours should come in more often. We name no dangers.</p>
+        <?php endif; ?>
         <p class="an-sub tk-change"><span class="badge <?= $cls ?>"><?= $verdict ?></span>
             Judged by how many of each three came in, from <?= TicketStats::MIN_RACES ?> races on, and only when the gap is too big for luck. The two had the same three in <?= number_format($all['races'] - $ai['changed']['races']) ?> of <?= $count($all['races'], 'race') ?>: only the others can tell them apart.
             <?= $ai['waiting'] ? $count($ai['waiting'], 'race') . ' waiting for a result.' : '' ?>

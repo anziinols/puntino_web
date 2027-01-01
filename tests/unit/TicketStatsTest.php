@@ -566,7 +566,19 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame([1, 1], [$got['changed']['ai']['hits'], $got['changed']['ours']['hits']]);
         $this->assertSame(['a/one' => 2, 'b/two' => 1], array_map(static fn ($t) => $t['races'], $got['models']));
         $this->assertSame([0, 2, 'few'], [$got['lead'], $got['spread'], TicketStats::aiVerdict($got)]);
+        $this->assertSame([0, 0], [$got['dangers']['ai']['given'], $got['roughies']['ours']['given']]); // from before it was asked for them
         $this->assertSame([12, ['ai' => 3, 'ours' => 2], $ai], [$got['races'][1]['before'], $got['races'][1]['placed'], $got['races'][1]['ai']]);
+
+        // Its dangers and roughies, one by one; ours beside its roughies only in the races where it gave any. Ours are 5 and 8 here
+        $rough = ['tickets' => json_encode(json_decode(self::tickets(), true) + self::rough())];
+        $won   = [5 => 1, $ours[0] => 2, 1 => 3];
+        $got   = TicketStats::againstAi([$race('both', $won, $rough), $race('danger', $won, $rough), $race('gone', $won, $rough)], [
+            'both'   => ['dangers' => [5], 'roughies' => [1, 8]] + $pick($ours),
+            'danger' => ['dangers' => [8, 5], 'roughies' => []] + $pick($ours),
+            'gone'   => ['dangers' => [99], 'roughies' => [99]] + $pick($ours), // scratched before our tickets were saved
+        ], $all);
+        $this->assertSame(['ai' => ['in' => 2, 'given' => 3], 'ours' => ['in' => 0, 'given' => 0]], $got['dangers']);
+        $this->assertSame(['ai' => ['in' => 1, 'given' => 2], 'ours' => ['in' => 1, 'given' => 2]], $got['roughies']);
 
         $verdict = static fn (int $races, int $lead, int $spread) => TicketStats::aiVerdict(['all' => ['races' => $races], 'lead' => $lead, 'spread' => $spread]);
         $this->assertSame(['same', 'same', 'better', 'worse'], [$verdict(40, 0, 0), $verdict(40, 5, 20), $verdict(40, 20, 20), $verdict(40, -20, 20)]);

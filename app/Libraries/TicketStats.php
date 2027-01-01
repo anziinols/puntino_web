@@ -623,17 +623,19 @@ final class TicketStats
      * @param array<string, array> $picks RaceChatModel::picks()
      * @param array                $f     as for build(): only races listed() with these choices
      *
-     * @return array{waiting: int, left: int, all: array, changed: array, models: array<string, array>, lead: int, spread: int, races: list<array>}
+     * @return array{waiting: int, left: int, all: array, changed: array, models: array<string, array>, dangers: array, roughies: array, lead: int, spread: int, races: list<array>}
      *     waiting = races with picks of both and no result yet; left = not counted, also when one of the AI's picks was scratched before
      *     our tickets were saved; all, changed (the two threes differ) and models (by AI model, most races first) = races, and for 'ai'
-     *     and 'ours' the sums of threeDid(); lead = how many more of its picks came in than of ours, spread = the same race by race,
+     *     and 'ours' the sums of threeDid(); dangers and roughies = of the other runners the AI gave, and for roughies also of ours in the same
+     *     races, how many finished in the first three (in) and how many there were (given); lead = how many more of its picks came in than of ours, spread = the same race by race,
      *     squared; races = one by one, newest first: the row, the two threes, where everyone finished who was in the first three, how many
      *     of each came in, the model, and how long before the start (minutes) it was asked
      */
     public static function againstAi(array $rows, array $picks, array $f): array
     {
         $none  = ['races' => 0, 'ai' => self::NO_THREE, 'ours' => self::NO_THREE];
-        $total = ['waiting' => 0, 'left' => 0, 'all' => $none, 'changed' => $none, 'models' => [], 'lead' => 0, 'spread' => 0, 'races' => []];
+        $other = ['ai' => ['in' => 0, 'given' => 0], 'ours' => ['in' => 0, 'given' => 0]];
+        $total = ['waiting' => 0, 'left' => 0, 'all' => $none, 'changed' => $none, 'models' => [], 'dangers' => $other, 'roughies' => $other, 'lead' => 0, 'spread' => 0, 'races' => []];
 
         foreach ($rows as $row) {
             $ai = $picks[strtolower($row['race_id'])] ?? null;
@@ -641,7 +643,8 @@ final class TicketStats
                 continue;
             }
             $result = self::result($row);
-            if ($result === null || array_diff($ai['picks'], array_keys(json_decode($row['odds'], true))) !== []) {
+            $ran    = array_keys(json_decode($row['odds'], true));
+            if ($result === null || array_diff($ai['picks'], $ran) !== []) {
                 $row['status'] === null ? $total['waiting']++ : $total['left']++;
                 continue;
             }
@@ -653,6 +656,15 @@ final class TicketStats
             self::addThrees($total['models'][$ai['model']], $did);
             if (array_diff($threes['ai'], $threes['ours']) !== []) {
                 self::addThrees($total['changed'], $did);
+            }
+
+            $ours = array_column(json_decode($row['tickets'], true)['roughies'] ?? [], 'number');
+            foreach (['dangers' => [], 'roughies' => $ours] as $what => $beside) {
+                $given = array_intersect($ai[$what] ?? [], $ran);
+                foreach ($given === [] ? [] : ['ai' => $given, 'ours' => $beside] as $whose => $numbers) {
+                    $total[$what][$whose]['given'] += count($numbers);
+                    $total[$what][$whose]['in']    += count(array_filter($numbers, static fn ($n) => ($result['places'][$n] ?? 99) <= 3));
+                }
             }
 
             $lead             = $did['ai']['placed'] - $did['ours']['placed'];
