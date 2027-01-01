@@ -513,4 +513,35 @@ final class TicketStatsTest extends CIUnitTestCase
     {
         $this->assertSame(['9-10', '9-10', '10-9-2'], [TicketStats::combination('quinella', ['10', '9']), TicketStats::combination('quinella', [9, 10]), TicketStats::combination('trifecta', [10, 9, 2])]);
     }
+
+    public function testTheAisPicksAreSetAgainstOurFirst3InTheSameRaces(): void
+    {
+        $race = static fn (string $id, array $places, array $more = []) => self::row($places, $more + ['race_id' => $id, 'race_start' => '2026-12-27 03:00:00', 'meeting' => 'Sandown', 'race_title' => 'R5']);
+        $ours = array_column(array_slice(TicketStats::race($race('x', []))['runners'], 0, 3), 'number');
+        $rest = array_values(array_diff(array_keys(self::CLEAR), $ours));
+        $ai   = [$rest[0], $ours[0], $ours[1]]; // one of them is not ours
+        $pick = static fn (array $three, string $model = 'a/one') => ['picks' => $three, 'model' => $model, 'at' => '2026-12-27 02:48:00'];
+        $rows = [
+            $race('same', array_combine($ours, [1, 2, 3])),
+            $race('theirs', array_combine($ai, [1, 2, 3])),
+            $race('ours', array_combine($ours, [2, 1, 3]) + [$rest[0] => 4]),
+            $race('open', [], ['status' => null, 'result' => null]),
+            $race('gone', array_combine($ours, [1, 2, 3])), // one of the AI's picks was no longer in the race
+            $race('none', array_combine($ours, [1, 2, 3])),
+        ];
+        $picks = ['same' => $pick($ours), 'theirs' => $pick($ai), 'ours' => $pick($ai, 'b/two'), 'open' => $pick($ai), 'gone' => $pick([99, $ours[0], $ours[1]])];
+        $all   = ['races' => 'all', 'bar' => 70, 'first3' => 30, 'quinella' => 'qgrow', 'trifecta' => 'tgrow'];
+        $got   = TicketStats::againstAi($rows, $picks, $all);
+
+        $this->assertSame([1, 1, 3, 2], [$got['waiting'], $got['left'], $got['all']['races'], $got['changed']['races']]);
+        $this->assertSame(['hits' => 2, 'quinella' => 3, 'winner' => 3, 'first' => 2, 'placed' => 8], $got['all']['ai']);
+        $this->assertSame(['hits' => 2, 'quinella' => 2, 'winner' => 2, 'first' => 1, 'placed' => 8], $got['all']['ours']);
+        $this->assertSame([1, 1], [$got['changed']['ai']['hits'], $got['changed']['ours']['hits']]);
+        $this->assertSame(['a/one' => 2, 'b/two' => 1], array_map(static fn ($t) => $t['races'], $got['models']));
+        $this->assertSame([0, 2, 'few'], [$got['lead'], $got['spread'], TicketStats::aiVerdict($got)]);
+        $this->assertSame([12, ['ai' => 3, 'ours' => 2], $ai], [$got['races'][1]['before'], $got['races'][1]['placed'], $got['races'][1]['ai']]);
+
+        $verdict = static fn (int $races, int $lead, int $spread) => TicketStats::aiVerdict(['all' => ['races' => $races], 'lead' => $lead, 'spread' => $spread]);
+        $this->assertSame(['same', 'same', 'better', 'worse'], [$verdict(40, 0, 0), $verdict(40, 5, 20), $verdict(40, 20, 20), $verdict(40, -20, 20)]);
+    }
 }

@@ -11,6 +11,7 @@ use App\Libraries\TicketService;
 use App\Libraries\TicketStats;
 use App\Libraries\WebPush;
 use App\Models\PushSubscriptionModel;
+use App\Models\RaceChatModel;
 use App\Models\RaceTicketModel;
 use RuntimeException;
 use Throwable;
@@ -29,7 +30,7 @@ use Throwable;
  *                         the tickets that were saved for it, set against the result
  * GET tickets/saved       the Results tab of the dashboard: the saved races one by one, with their results (JSON with the cards as HTML; filters
  *                         in the query string; bar and trifecta can be 'all')
- * GET analysis            how the saved tickets did, all together, and the patterns in them (TicketPatterns; filters in the
+ * GET analysis            how the saved tickets did, all together, the patterns in them (TicketPatterns), and the AI's picks beside ours (filters in the
  *                         query string: without a bar all races count, and quinella and trifecta can be 'all')
  * POST tickets/settle     look for the results of saved tickets, a few at a time (JSON)
  */
@@ -113,6 +114,7 @@ class Tickets extends BaseController
     public function analysis()
     {
         $model   = new RaceTicketModel();
+        $chats   = new RaceChatModel();
         $filters = $this->filters();
         if ($this->oneOf('bar', ExoticChances::BARS, 0) === 0) {
             $filters['races'] = 'all'; // no bar: every race counts
@@ -129,6 +131,7 @@ class Tickets extends BaseController
             'stats'    => $stats,
             'patterns' => $patterns,
             'trial'    => in_array($filters['discipline'], ['', 'G'], true) ? (new DogTrial())->totals($filters['from'], $filters['to']) : TicketStats::noOwn(),
+            'ai'       => TicketStats::againstAi($rows, $chats->ready() ? $chats->picks() : [], $filters),
             'total'    => count($this->listed($rows, $filters)),
         ]);
     }

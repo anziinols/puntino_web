@@ -87,6 +87,9 @@ final class TicketStats
 
     private const NOTHING = ['races' => 0, 'hits' => 0, 'expected' => 0.0, 'variance' => 0.0, 'paidRaces' => 0, 'staked' => 0, 'back' => 0.0];
 
+    /** Nothing added up yet of what three picks did: threeDid(). */
+    private const NO_THREE = ['hits' => 0, 'quinella' => 0, 'winner' => 0, 'first' => 0, 'placed' => 0];
+
     /** The odds against our own 3 so far: as OWN_PAST. */
     private const NO_RACES = ['races' => 0, 'odds' => ['hits' => 0, 'placed' => 0], 'own' => ['hits' => 0, 'placed' => 0]];
 
@@ -545,6 +548,93 @@ final class TicketStats
     public static function ownVerdict(array $own): string
     {
         return self::judge($own['all']['races'], $own['surer'], $own['spread']);
+    }
+
+    /**
+     * The AI's own top 3 (given in the chat of a race while it was open) beside our first 3, in the same races. Ours are those saved
+     * with the tickets, from the last odds; the AI's are its last ones, from whenever it was asked.
+     *
+     * @param list<array>          $rows  RaceTicketModel::saved()
+     * @param array<string, array> $picks RaceChatModel::picks()
+     * @param array                $f     as for build(): only races listed() with these choices
+     *
+     * @return array{waiting: int, left: int, all: array, changed: array, models: array<string, array>, lead: int, spread: int, races: list<array>}
+     *     waiting = races with picks of both and no result yet; left = not counted, also when one of the AI's picks was scratched before
+     *     our tickets were saved; all, changed (the two threes differ) and models (by AI model, most races first) = races, and for 'ai'
+     *     and 'ours' the sums of threeDid(); lead = how many more of its picks came in than of ours, spread = the same race by race,
+     *     squared; races = one by one, newest first: the row, the two threes, where everyone finished who was in the first three, how many
+     *     of each came in, the model, and how long before the start (minutes) it was asked
+     */
+    public static function againstAi(array $rows, array $picks, array $f): array
+    {
+        $none  = ['races' => 0, 'ai' => self::NO_THREE, 'ours' => self::NO_THREE];
+        $total = ['waiting' => 0, 'left' => 0, 'all' => $none, 'changed' => $none, 'models' => [], 'lead' => 0, 'spread' => 0, 'races' => []];
+
+        foreach ($rows as $row) {
+            $ai = $picks[strtolower($row['race_id'])] ?? null;
+            if ($ai === null || ! self::listed($row, $f)) {
+                continue;
+            }
+            $result = self::result($row);
+            if ($result === null || array_diff($ai['picks'], array_keys(json_decode($row['odds'], true))) !== []) {
+                $row['status'] === null ? $total['waiting']++ : $total['left']++;
+                continue;
+            }
+            $threes = ['ai' => $ai['picks'], 'ours' => array_column(array_slice(self::race($row, false)['runners'], 0, 3), 'number')];
+            $did    = array_map(static fn ($three) => self::threeDid($three, $result['places']), $threes);
+
+            $total['models'][$ai['model']] ??= $none;
+            self::addThrees($total['all'], $did);
+            self::addThrees($total['models'][$ai['model']], $did);
+            if (array_diff($threes['ai'], $threes['ours']) !== []) {
+                self::addThrees($total['changed'], $did);
+            }
+
+            $lead             = $did['ai']['placed'] - $did['ours']['placed'];
+            $total['lead']   += $lead;
+            $total['spread'] += $lead ** 2;
+            $total['races'][] = ['row' => $row, 'places' => array_filter($result['places'], static fn ($place) => $place <= 3), 'model' => $ai['model'],
+                'placed' => array_map(static fn ($what) => $what['placed'], $did),
+                'before' => intdiv(strtotime($row['race_start']) - strtotime($ai['at']), MINUTE)] + $threes;
+        }
+        uasort($total['models'], static fn ($a, $b) => $b['races'] <=> $a['races']);
+
+        return $total;
+    }
+
+    /** Counts a race in which both threes were given. $did = threeDid() of 'ai' and of 'ours'. */
+    private static function addThrees(array &$total, array $did): void
+    {
+        $total['races']++;
+        foreach ($did as $whose => $what) {
+            foreach ($what as $key => $n) {
+                $total[$whose][$key] += $n;
+            }
+        }
+    }
+
+    /** Do the AI's picks come in more often than ours, by more than luck explains? better = the AI's, worse = ours; else as verdict(). */
+    public static function aiVerdict(array $ai): string
+    {
+        return self::judge($ai['all']['races'], $ai['lead'], max(1, $ai['spread'])); // 0 = the same in every race: no difference
+    }
+
+    /**
+     * What three picks did, likeliest first: hits = 1 when all three finished in the first three, quinella = 1 when the winning
+     * quinella was among them, winner = 1 when the winner was, first = 1 when the first of them won, placed = how many of them
+     * finished in the first three.
+     *
+     * @param array<int|string, int> $places the finishing places
+     *
+     * @return array{hits: int, quinella: int, winner: int, first: int, placed: int}
+     */
+    private static function threeDid(array $three, array $places): array
+    {
+        $took   = array_map(static fn ($n) => $places[$n] ?? 99, $three);
+        $placed = count(array_filter($took, static fn ($place) => $place <= 3));
+        $pairs  = array_filter(self::winners($places)['quinella'], static fn ($pair) => array_diff($pair, $three) === []);
+
+        return ['hits' => (int) ($placed === 3), 'quinella' => (int) ($pairs !== []), 'winner' => (int) in_array(1, $took, true), 'first' => (int) ($took[0] === 1), 'placed' => $placed];
     }
 
     /** @param array $s one entry of score(), or its hit and chance only */

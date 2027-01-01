@@ -1657,6 +1657,12 @@ p.tk-info { margin: 0; }
 .tk-own-h { margin: 22px 0 4px; }
 .fg-ai .tk-head .btn-ghost { margin-left: auto; }
 .fg-ai .tk-sum .tk-num + .tk-num { margin-left: 4px; }
+.ai-three { display: inline-flex; gap: 4px; }
+.ai-three .tk-num:not(.is-placed) { opacity: .6; }
+.ai-races { margin-top: 18px; }
+.ai-races summary { color: var(--text-muted); font-size: .9rem; font-weight: 600; cursor: pointer; }
+.ai-races summary:hover { color: var(--gold); }
+.ai-races .table-wrap { margin-top: 10px; }
 .tk-change strong { color: var(--text); }
 .tk-split { table-layout: fixed; }
 .tk-split th:first-child { width: 26%; }

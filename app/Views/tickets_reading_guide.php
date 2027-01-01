@@ -25,7 +25,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         The first 3, the bankers, the quinella and the trifecta all go by both. <strong>Why these 3</strong> says what counted; <strong>New</strong> marks a dog that the odds alone do not have in the first 3.
         For all other races nothing we tested brings more hits than the odds, so there the odds decide.</p>
     <p class="an-rule"><strong>AI picks.</strong> Until the race is closed, the AI gives its own top 3 with every answer in the chat below the runners, or when you ask for them under the tickets. They come from its view of the race and from what was said in the chat, so they can change as you talk: the last ones count.
-        They change no ticket of ours.</p>
+        They change no ticket of ours. The <a class="link" href="<?= site_url('analysis') ?>#aiPicks">Analysis page</a> sets them against our first 3 in the same races, to show which does better.</p>
 </details>
 
 <details class="rc-raw">

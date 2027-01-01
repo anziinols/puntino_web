@@ -7,7 +7,7 @@ use App\Libraries\TicketStats;
  * How the saved tickets did, all together, and the patterns in them (tickets_analysis_patterns.php). The races one by one are
  * under the Results tab of the dashboard (tickets_results_list.php).
  *
- * @var array $filters @var bool $saving @var int $pending @var array $stats @var array $patterns @var array $trial DogTrial::totals() @var int $total
+ * @var array $filters @var bool $saving @var int $pending @var array $stats @var array $patterns @var array $trial DogTrial::totals() @var array $ai TicketStats::againstAi() @var int $total
  */
 
 $strong  = $filters['races'] === 'strong';
@@ -193,6 +193,8 @@ $changes = [
             </tbody>
         </table></div>
     </section>
+
+    <?= view('tickets_analysis_ai', ['ai' => $ai, 'strong' => $strong, 'count' => $count]) ?>
 
     <section class="an-card">
         <h2 class="an-h">Are they getting better?</h2>
