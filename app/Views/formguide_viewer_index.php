@@ -39,6 +39,7 @@
     <div id="fgRace"><p class="rc-empty">Loading the form guide…</p></div>
     <div id="fgResult"></div>
     <div id="fgTickets"></div>
+    <div id="fgAi"></div>
     <div id="fgRunners"></div>
 
     <?php /* The panel of templates/chat_widget.php, put here by chat.js while it is not opened beside the page */ ?>

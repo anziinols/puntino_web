@@ -10,7 +10,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
 ?>
 <details class="rc-raw">
     <summary>How to read the tickets</summary>
-    <p class="an-rule">The tickets are worked out from the win odds, for UK greyhounds from the odds and our own formula together. No AI is used.
+    <p class="an-rule">The tickets are worked out from the win odds, for UK greyhounds from the odds and our own formula together. No AI is used for them.
         A ticket is <strong>strong</strong> when its own chance reaches the bar you choose under Ticket choices. One that <strong>grows with the race</strong> is the smallest that gets there: <?= implode(' or ', ExoticChances::PAIRS) ?> pairs for the quinella, up to <?= implode(', ', array_slice(ExoticChances::TRIFECTA_BETS, 0, -1)) ?> or <?= max(ExoticChances::TRIFECTA_BETS) ?> bets for the trifecta. If none does, you see the biggest.
         A higher bar means fewer races and more hits (table below). With <strong>All races</strong> there is no bar: tickets grow up to <?= ExoticChances::BAR ?>% and none is called strong.</p>
     <p class="an-rule">The <strong>first 3</strong> are our three likeliest runners. They are a hit when all 3 of them finish in the first three, in any order, and strong when the chance of that reaches a bar of its own.
@@ -24,6 +24,8 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         whether it finishes better than it starts, how often it was 2nd or 3rd, how many runs it has, how steady its times are, how long ago it last ran, and how its trap does on this course.
         The first 3, the bankers, the quinella and the trifecta all go by both. <strong>Why these 3</strong> says what counted; <strong>New</strong> marks a dog that the odds alone do not have in the first 3.
         For all other races nothing we tested brings more hits than the odds, so there the odds decide.</p>
+    <p class="an-rule"><strong>AI picks.</strong> Until the race is closed, the AI gives its own top 3 with every answer in the chat below the runners, or when you ask for them under the tickets. They come from its view of the race and from what was said in the chat, so they can change as you talk: the last ones count.
+        They change no ticket of ours.</p>
 </details>
 
 <details class="rc-raw">

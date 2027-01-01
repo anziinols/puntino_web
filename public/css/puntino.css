@@ -1260,6 +1260,7 @@ textarea.sys-input { resize: vertical; }
 
 .badge-applied, .badge-success { background: rgba(15, 165, 82, .18); color: #BFF0D2; }
 .badge-pending { background: rgba(233, 185, 73, .14); color: var(--gold-light); }
+.badge-ai      { background: rgba(110, 170, 255, .2); color: #CFE2FF; }
 .badge-error   { background: rgba(220, 80, 60, .18); color: #FFD4CC; }
 
 .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: .88em; }
@@ -1654,6 +1655,8 @@ p.tk-info { margin: 0; }
 .tk-change { max-width: 90ch; }
 .table-wrap + .tk-change { margin-top: 14px; }
 .tk-own-h { margin: 22px 0 4px; }
+.fg-ai .tk-head .btn-ghost { margin-left: auto; }
+.fg-ai .tk-sum .tk-num + .tk-num { margin-left: 4px; }
 .tk-change strong { color: var(--text); }
 .tk-split { table-layout: fixed; }
 .tk-split th:first-child { width: 26%; }

@@ -179,17 +179,21 @@
     }
 
     // --- Waiting ---
-    // What is being waited for: an answer, or the saved chat of a race. Another race or a new conversation takes its place, so
+    // What is being waited for: an 'answer', or the saved 'chat' of a race. Another race or a new conversation takes its place, so
     // what comes in after that is not shown where it does not belong
     let busy = null;
-    function start() {
+    const changed = () => { if (dock) Puntino.formGuide?.chatChanged(); }; // the form guide shows the AI's picks too
+    function start(what) {
         panel.classList.add('is-busy');
-        return busy = {};
+        busy = { what };
+        changed();
+        return busy;
     }
     function stop(mine) {
         if (mine !== busy) return;
         busy = null;
         panel.classList.remove('is-busy');
+        changed();
     }
 
     async function request(url, options = {}) {
@@ -279,7 +283,7 @@
             history = [];
             render();
         } else if (busy) return;
-        const mine = start();
+        const mine = start('chat');
         try {
             // A question that was being answered when the page was left. Once it is done the chat below has it
             const asked = waiting.get();
@@ -343,7 +347,7 @@
 
     // Shows a question and waits for its answer. sent = the request it went with; null = it was asked before the page was opened
     async function follow(asked, sent) {
-        const mine = start(), key = waiting.key();
+        const mine = start('answer'), key = waiting.key();
         if (suggest) suggest.hidden = true;
         const question = { role: 'user', content: asked.question, page: asked.page, at: asked.at };
         const bubble   = add(question);
@@ -401,7 +405,7 @@
         if (b) ask(b.textContent);
     });
 
-    Puntino.chat = dock && { load, messages: () => history };
+    Puntino.chat = dock && { load, ask, canAsk: !!form, messages: () => history, waiting: () => busy?.what };
     if (dock) toggle(false);
     render();
     if (dock && Puntino.formGuide?.raceId()) load(Puntino.formGuide.raceId()); // opened before this script was here
