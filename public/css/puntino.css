@@ -1530,6 +1530,12 @@ button.is-busy::before {
     background: var(--gold); color: var(--ink); font-size: 1rem;
 }
 .chat-form.is-busy .chat-send { opacity: .5; cursor: wait; }
+/* On the form guide the panel is part of the page (#chatDock) until it is opened beside it */
+.chat-dock { margin-top: 28px; }
+.chat-dock:has(.chat-panel) > .rc-empty { display: none; }
+.chat-panel.is-docked { position: static; width: auto; height: auto; max-height: min(680px, 80vh); border-radius: var(--radius); box-shadow: none; animation: none; }
+.chat-panel.is-docked #chatClose { display: none; }
+.chat-by { display: block; margin-top: 3px; font-size: .72rem; opacity: .7; text-align: right; }
 .chat-off { margin: 0; padding: 12px 14px; color: var(--text-muted); font-size: .85rem; border-top: 1px solid rgba(233, 185, 73, .2); }
 
 @media (max-width: 520px) {

@@ -42,7 +42,7 @@ class Ai extends BaseConfig
         'chat' => [
             'label'        => 'AI chat',
             'description'  => 'A chat window on every page that answers questions about the racing data: the page the user is on, '
-                . 'and the racing feed (meetings, race cards, results). It reads the feed through tools, so choose a model that supports tool calling.',
+                . 'and the racing feed (meetings, race cards, results). On the form guide it is part of the page and saved with the race. It reads the feed through tools, so choose a model that supports tool calling.',
             'where'        => 'Chat button (bottom right) on every page',
             'configurable' => true,
             'defaultPrompt' => <<<'TXT'

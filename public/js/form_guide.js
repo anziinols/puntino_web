@@ -4,6 +4,7 @@
  * The race card, the odds and the tickets come together from tickets/race (app/Controllers/Tickets.php), which saves the tickets when
  * the odds are from the last two minutes. They are read again on their own: as the start nears, and after it until the result is in.
  * The other races of the meeting, and the other meetings of the day, come from racing/feed.
+ * The chat about the race is drawn and loaded by chat.js, which asks here what is on the page.
  * How the tickets are drawn, and what is strong, is in race_tickets.js.
  */
 (() => {
@@ -83,6 +84,7 @@
         history.replaceState(history.state, '', `?${params}`);
         draw();
         read();
+        Puntino.chat?.load(id);
     }
 
     async function read() {
@@ -365,6 +367,16 @@
         ].filter(Boolean).join('\n\n');
     }
 
+    // For the chat (chat.js, which is loaded after this): which race it is about, and the page as text, with how to read it at the end
+    Puntino.formGuide = {
+        raceId: () => race?.id,
+        text: () => (race?.got ? [asText(race.got), ...[$('tkChoices').querySelector('summary'), ...root.querySelectorAll('.rc-raw')].map(plain)].join('\n\n') : ''),
+    };
+    const chatText = () => {
+        const messages = Puntino.chat?.messages() ?? [];
+        return messages.length ? `\n\nCHAT\n${messages.map(m => `${m.role === 'user' ? 'Question' : 'Answer'}: ${m.content}`).join('\n\n')}` : '';
+    };
+
     // --- Events ---
     function toggle(tr) {
         const more = tr.nextElementSibling, number = tr.dataset.number;
@@ -396,12 +408,12 @@
     });
     refresh.addEventListener('click', async () => {
         Puntino.busy(refresh, true);
-        try { await Promise.all([race && read(), loadMeetings()]); } finally { Puntino.busy(refresh, false); }
+        try { await Promise.all([race && read(), loadMeetings(), race && Puntino.chat?.load(race.id)]); } finally { Puntino.busy(refresh, false); }
     });
     let copied; // the timer that gives the button its own text back
     copyAll.addEventListener('click', async () => {
         try {
-            await Puntino.copy(asText(race.got));
+            await Puntino.copy(asText(race.got) + chatText());
             copyAll.textContent = 'Copied ✓';
         } catch (err) {
             console.error('[Form guide]', err);

@@ -2,7 +2,7 @@
 
 /**
  * The form guide of a race with its tickets. Opened from the dashboard or its Results tab with ?date=&category=&meeting=&race=;
- * everything on it is loaded by public/js/form_guide.js, which reads those.
+ * everything on it is loaded by public/js/form_guide.js, which reads those. The AI chat is part of it, saved with the race.
  */
 ?>
 <?= $this->extend('templates/main_template') ?>
@@ -40,6 +40,11 @@
     <div id="fgResult"></div>
     <div id="fgTickets"></div>
     <div id="fgRunners"></div>
+
+    <?php /* The panel of templates/chat_widget.php, put here by chat.js while it is not opened beside the page */ ?>
+    <section id="chatDock" class="chat-dock" data-chat-ignore>
+        <p class="rc-empty">The chat about this race is open beside the page. Close it there to have it here again.</p>
+    </section>
 
     <?= view('tickets_reading_guide') ?>
 
