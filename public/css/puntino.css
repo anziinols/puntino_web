@@ -1498,11 +1498,15 @@ button.is-busy::before {
 .chat-md pre code { background: none; padding: 0; }
 .chat-md blockquote { margin: 4px 0 6px; padding-left: 10px; border-left: 3px solid rgba(233, 185, 73, .4); color: var(--text-muted); }
 .chat-md hr { border: 0; border-top: 1px solid rgba(255, 255, 255, .15); margin: 8px 0; }
-.chat-copy {
-    display: block; margin: 8px 0 0 auto; padding: 2px 9px; border-radius: 999px; cursor: pointer;
-    border: 1px solid rgba(233, 185, 73, .4); background: transparent; color: var(--gold-light); font: inherit; font-size: .75rem;
-}
-.chat-copy:hover, .chat-copy:focus-visible { background: rgba(233, 185, 73, .14); }
+/* Under a message: its facts, and buttons that are an icon only */
+.chat-foot { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin-top: 4px; white-space: normal; }
+.chat-foot small { flex: 1; min-width: 0; font-size: .72rem; line-height: 1.35; opacity: .75; overflow-wrap: anywhere; }
+.chat-tool { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -2px 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; opacity: .75; }
+.chat-tool:last-child { margin-right: -6px; }
+.chat-tool:hover, .chat-tool:focus-visible { background: rgba(128, 128, 128, .22); opacity: 1; }
+.chat-tool svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chat-panel.is-busy .chat-tool-rerun { opacity: .3; cursor: wait; }
+.chat-msg-user.is-failed { opacity: .75; }
 
 .chat-dots { display: inline-flex; gap: 4px; }
 .chat-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); animation: chat-dot 1s infinite ease-in-out; }
@@ -1529,13 +1533,12 @@ button.is-busy::before {
     width: 42px; border: 0; border-radius: 12px; cursor: pointer;
     background: var(--gold); color: var(--ink); font-size: 1rem;
 }
-.chat-form.is-busy .chat-send { opacity: .5; cursor: wait; }
+.chat-panel.is-busy .chat-send { opacity: .5; cursor: wait; }
 /* On the form guide the panel is part of the page (#chatDock) until it is opened beside it */
 .chat-dock { margin-top: 28px; }
 .chat-dock:has(.chat-panel) > .rc-empty { display: none; }
 .chat-panel.is-docked { position: static; width: auto; height: auto; max-height: min(680px, 80vh); border-radius: var(--radius); box-shadow: none; animation: none; }
 .chat-panel.is-docked #chatClose { display: none; }
-.chat-by { display: block; margin-top: 3px; font-size: .72rem; opacity: .7; text-align: right; }
 .chat-off { margin: 0; padding: 12px 14px; color: var(--text-muted); font-size: .85rem; border-top: 1px solid rgba(233, 185, 73, .2); }
 
 @media (max-width: 520px) {

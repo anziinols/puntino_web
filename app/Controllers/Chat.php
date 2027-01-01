@@ -35,12 +35,14 @@ class Chat extends BaseController
         $saving = $race !== '' && $chats->ready();
 
         try {
-            $result = (new ChatService())->ask(
+            $started = hrtime(true);
+            $result  = (new ChatService())->ask(
                 new ChatTools(),
                 self::page((array) ($body['page'] ?? [])) + ['race' => $race],
                 $saving ? $chats->messages($race) : (array) ($body['history'] ?? []),
                 (string) ($body['question'] ?? ''),
             );
+            $took = intdiv(hrtime(true) - $started, 1_000_000);
         } catch (InvalidArgumentException $e) {
             return $this->reply(422, ['error' => $e->getMessage()]);
         } catch (Throwable $e) {
@@ -54,8 +56,8 @@ class Chat extends BaseController
             . ($result['cost'] !== null ? ', $' . round($result['cost'], 6) : '')
             . ($result['tools'] ? ', data read: ' . implode(', ', array_unique($result['tools'])) : '') . '.');
 
-        return $this->reply(200, ['answer' => $result['answer'], 'model' => $result['model']]
-            + ($saving ? ['saved' => $this->save($race, trim((string) $body['question']), $result)] : []));
+        return $this->reply(200, ['answer' => $result['answer'], 'model' => $result['model'], 'at' => gmdate('c'), 'took' => $took]
+            + ($saving ? ['saved' => $this->save($race, trim((string) $body['question']), $result, $took)] : []));
     }
 
     public function race()
@@ -97,8 +99,8 @@ class Chat extends BaseController
         return is_string($id) && preg_match('/^[0-9a-f-]{36}$/i', $id) ? strtolower($id) : null;
     }
 
-    /** @return array{by: ?string, at: string}|null who asked and when; null = it could not be saved: the page still shows the answer */
-    private function save(string $race, string $question, array $result): ?array
+    /** @return array{by: ?string}|null who asked; null = it could not be saved: the page still shows the answer */
+    private function save(string $race, string $question, array $result, int $took): ?array
     {
         try {
             (new RaceChatModel())->insert([
@@ -107,9 +109,10 @@ class Chat extends BaseController
                 'question' => $question,
                 'answer'   => $result['answer'],
                 'model'    => mb_substr($result['model'], 0, 150),
+                'took_ms'  => $took,
             ]);
 
-            return ['by' => session()->get('name'), 'at' => gmdate('c')];
+            return ['by' => session()->get('name')];
         } catch (Throwable $e) {
             log_message('error', 'AI chat: an answer about race {race} was not saved: {msg}', ['race' => $race, 'msg' => $e->getMessage()]);
 

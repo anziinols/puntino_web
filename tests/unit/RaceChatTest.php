@@ -1,6 +1,7 @@
 <?php
 
 use App\Controllers\Chat;
+use App\Database\Migrations\AddPicksAndTimeToRaceChats;
 use App\Database\Migrations\CreateRaceChats;
 use App\Libraries\AiSettingsService;
 use App\Libraries\OpenRouterKeyService;
@@ -68,7 +69,12 @@ final class RaceChatTest extends CIUnitTestCase
     private function migrate(bool $up): void
     {
         require_once APPPATH . 'Database/Migrations/2027-01-01-000033_CreateRaceChats.php';
+        require_once APPPATH . 'Database/Migrations/2027-01-01-000034_AddPicksAndTimeToRaceChats.php';
         $up ? (new CreateRaceChats())->up() : (new CreateRaceChats())->down();
+        db_connect()->resetDataCache();
+        if ($up) {
+            (new AddPicksAndTimeToRaceChats())->up();
+        }
         $this->saving = $up;
         db_connect()->resetDataCache(); // the tests share one connection, which remembers its tables
     }
@@ -103,6 +109,7 @@ final class RaceChatTest extends CIUnitTestCase
         $this->assertSame(['user', 'assistant', 'user', 'assistant'], array_column($chat['messages'], 'role'));
         $this->assertSame(['Ann', 'Ben'], array_column($chat['messages'], 'by'));
         $this->assertEqualsWithDelta(time(), strtotime($chat['messages'][0]['at']), 5);
+        $this->assertSame(['fake/model', true], [$chat['messages'][1]['model'], is_int($chat['messages'][1]['took'])]);
         $this->assertSame(['Another race', 'Answer 3'], array_column($this->open(self::OTHER)['messages'], 'content'));
     }
 
@@ -159,7 +166,8 @@ final class RaceChatTest extends CIUnitTestCase
 
     public function testAnAnswerThatCannotBeSavedIsStillShown(): void
     {
-        Database::forge()->dropColumn('race_chats', 'model');
+        $table = db_connect()->prefixTable('race_chats');
+        db_connect()->query("CREATE TRIGGER full BEFORE INSERT ON {$table} BEGIN SELECT RAISE(ABORT, 'full'); END");
 
         $reply = $this->ask('Hello');
         $this->assertSame('Answer 1', $reply['answer']);

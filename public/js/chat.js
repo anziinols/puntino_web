@@ -7,7 +7,7 @@
  * The form guide has a chat of its own for every race, saved on the server with the race. There the panel is part of the page
  * (#chatDock) until the button opens it beside the page, form_guide.js says which race is shown (Puntino.chat.load()), and the
  * assistant gets everything about it, also what is folded in (Puntino.formGuide.text()).
- * Answers are Markdown, shown as HTML with marked and DOMPurify (public/js/lib), each with a Copy button.
+ * Answers are Markdown, shown as HTML with marked and DOMPurify (public/js/lib).
  */
 (() => {
     const box = document.getElementById('chat');
@@ -21,7 +21,7 @@
     const suggest = document.getElementById('chatSuggest');
     const about   = document.getElementById('chatAbout');
     const dock    = document.getElementById('chatDock'); // only on the form guide
-    const URL_    = box.dataset.chatUrl;
+    const { chatUrl: CHAT_URL, raceUrl: RACE_URL } = box.dataset;
     const SHARE   = box.dataset.sharePage === '1';
     const KEY     = 'puntino.chat';
     const HISTORY = 10;
@@ -31,6 +31,7 @@
     if (!dock) { try { history = JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch { history = []; } }
     const save = () => { if (dock) return; try { sessionStorage.setItem(KEY, JSON.stringify(history.slice(-40))); } catch { /* storage full or off */ } };
 
+    // --- Drawing ---
     // Answers are Markdown: marked converts them, DOMPurify keeps only text formatting. No images: loading
     // one would call an outside address chosen by the answer.
     const MD_TAGS = ['p', 'br', 'hr', 'strong', 'em', 'del', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li', 'a',
@@ -51,25 +52,38 @@
         return body;
     }
 
-    function copyButton(text, body) {
+    const ICONS = {
+        copy:  '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v1"/>',
+        done:  '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+        fail:  '<path d="M6 6l12 12M18 6L6 18"/>',
+        rerun: '<path d="M20 11a8 8 0 0 0-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4L20 15M20 20v-5h-5"/>',
+    };
+    function iconButton(icon, label, onClick) {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = 'chat-copy';
-        b.title = 'Copy this answer';
-        b.textContent = 'Copy';
+        b.className = `chat-tool chat-tool-${icon}`;
+        const show = (name, text) => {
+            b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+            b.title = text;
+            b.setAttribute('aria-label', text);
+        };
+        show(icon, label);
+        b.addEventListener('click', () => onClick(show));
+        return b;
+    }
+    function copyButton(label, text, html = () => '') {
         let timer;
-        b.addEventListener('click', async () => {
+        return iconButton('copy', label, async show => {
             try {
-                await Puntino.copy(text, body.innerHTML); // its Markdown for plain text fields
-                b.textContent = 'Copied ✓';
+                await Puntino.copy(text, html()); // an answer as its Markdown for plain text fields
+                show('done', 'Copied');
             } catch (err) {
                 console.error('[Chat Error]', err);
-                b.textContent = 'Could not copy';
+                show('fail', 'Could not copy');
             }
             clearTimeout(timer);
-            timer = setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+            timer = setTimeout(() => show('copy', label), 1800);
         });
-        return b;
     }
 
     // Shows the newest message from its first line: a long answer is read from the top, a short one ends up at the bottom
@@ -78,55 +92,71 @@
         if (last) log.scrollTop += last.getBoundingClientRect().top - log.getBoundingClientRect().top - 10;
     }
 
-    // Under a saved question: who asked it, and when
-    function signed(bubble, { by, at }) {
-        if (!at) return;
-        const line = document.createElement('small');
-        line.className = 'chat-by';
-        line.textContent = [by, new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ');
+    // The line under a message: who asked and when, or the model, how long it took and when it was done; and the buttons
+    const clock = at => at && new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const spent = ms => (!ms && ms !== 0 ? '' : ms < 59950 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(Math.round(ms / 1000) / 60)} min ${Math.round(ms / 1000) % 60} s`);
+    function foot(bubble, facts, ...buttons) {
+        bubble.querySelector('.chat-foot')?.remove();
+        const line = document.createElement('div');
+        line.className = 'chat-foot';
+        const text = document.createElement('small');
+        text.textContent = facts.filter(Boolean).join(' · ');
+        line.append(text, ...buttons.filter(Boolean));
         bubble.append(line);
     }
+    function footOfQuestion(bubble, { content, by, at }) {
+        foot(bubble, [by, clock(at)], copyButton('Copy this question', content), form && iconButton('rerun', 'Ask again', () => {
+            if (busy) return;
+            if (bubble.classList.contains('is-failed')) { bubble.nextElementSibling?.remove(); bubble.remove(); } // with its error
+            ask(content);
+        }));
+    }
 
-    function add(role, text, by = {}) {
+    /** @param m { role, content, at, by of a question; model and took (ms) of an answer } */
+    function add(m) {
         const div = document.createElement('div');
-        div.className = `chat-msg chat-msg-${role === 'user' ? 'user' : 'bot'}`;
-        if (role === 'user') {
-            div.textContent = text;
-            signed(div, by);
+        div.className = `chat-msg chat-msg-${m.role === 'user' ? 'user' : 'bot'}`;
+        if (m.role === 'user') {
+            div.textContent = m.content;
+            footOfQuestion(div, m);
         } else {
-            const body = md(text);
+            const body = md(m.content);
             div.appendChild(body);
-            if (text) div.appendChild(copyButton(text, body));
+            foot(div, [m.model, spent(m.took), clock(m.at)], copyButton('Copy this answer', m.content, () => body.innerHTML));
         }
         log.appendChild(div);
         showNewest();
         return div;
     }
 
-    function addError(message) {
-        const div = add('bot', '');
-        div.classList.add('chat-msg-error');
-        div.textContent = message;
+    function addNote(text, cls) {
+        const div = document.createElement('div');
+        div.className = `chat-msg chat-msg-bot ${cls}`;
+        div.textContent = text;
+        log.appendChild(div);
         showNewest();
+        return div;
     }
+    const addError = message => addNote(message, 'chat-msg-error');
 
     function render() {
         log.querySelectorAll('.chat-msg:not(.chat-hello)').forEach(n => n.remove());
-        history.forEach(m => add(m.role, m.content, m));
+        history.forEach(add);
         if (suggest) suggest.hidden = history.length > 0;
     }
 
+    // --- Waiting ---
     // What is being waited for: an answer, or the saved chat of a race. Another race or a new conversation takes its place, so
     // what comes in after that is not shown where it does not belong
     let busy = null;
     function start() {
-        form?.classList.add('is-busy');
+        panel.classList.add('is-busy');
         return busy = {};
     }
     function stop(mine) {
         if (mine !== busy) return;
         busy = null;
-        form?.classList.remove('is-busy');
+        panel.classList.remove('is-busy');
     }
 
     async function request(url, options = {}) {
@@ -137,6 +167,7 @@
         return data;
     }
 
+    // --- The panel ---
     const isOpen = () => box.classList.contains('is-open');
     function toggle(open) {
         if (dock) {
@@ -171,10 +202,10 @@
         } else if (busy) return;
         const mine = start();
         try {
-            const data = await request(`${box.dataset.raceUrl}?${new URLSearchParams({ id })}`);
+            const data = await request(`${RACE_URL}?${new URLSearchParams({ id })}`);
             if (mine !== busy) return;
             history = data.messages;
-            if (!data.saving) about.textContent = 'Not saved yet: an admin needs to run the new migration under System → Migrations';
+            if (!data.saving) about.textContent = 'Not saved yet: an admin needs to run the new migrations under System → Migrations';
             render();
         } catch (err) {
             console.error('[Chat Error]', err);
@@ -207,6 +238,7 @@
         return info;
     }
 
+    // --- Asking ---
     async function ask(question) {
         question = question.trim();
         if (!question || busy || !form) return;
@@ -215,16 +247,15 @@
         if (suggest) suggest.hidden = true;
 
         const earlier = history.slice(-HISTORY);
-        const page = pageInfo();
-        const bubble = add('user', question);
-        history.push({ role: 'user', content: question, page: page.title });
-        save();
-        const wait = add('bot', '');
+        const page    = pageInfo();
+        const said    = { role: 'user', content: question, page: page.title, at: new Date().toISOString() };
+        const bubble  = add(said);
+        const wait    = addNote('', 'chat-msg-wait');
         wait.innerHTML = '<span class="chat-dots"><i></i><i></i><i></i></span>';
         showNewest();
 
         try {
-            const data = await request(URL_, {
+            const data = await request(CHAT_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...Puntino.csrfHeaders() },
                 body: JSON.stringify({ question, history: earlier, page, ...(asked && { race: asked }) }),
@@ -234,21 +265,19 @@
                 return;
             }
             wait.remove();
-            if (data.saved) {
-                Object.assign(history.at(-1), data.saved);
-                signed(bubble, data.saved);
-            }
-            add('bot', data.answer);
-            history.push({ role: 'assistant', content: data.answer });
+            if (data.saved) said.by = data.saved.by;
+            footOfQuestion(bubble, said);
+            const answer = { role: 'assistant', content: data.answer, model: data.model, took: data.took, at: data.at };
+            add(answer);
+            history.push(said, answer); // an unanswered question is not sent again as context
             save();
             if (data.saved === null) addError('This answer could not be saved: it is gone once you leave the page.');
         } catch (err) {
             console.error('[Chat Error]', err);
             if (mine !== busy) return;
             wait.remove();
+            bubble.classList.add('is-failed');
             addError(err.message);
-            history.pop();          // the unanswered question is not sent again as context
-            save();
         } finally {
             const here = mine === busy && (isOpen() || panel.contains(document.activeElement)); // not when the user went on reading the page
             stop(mine);

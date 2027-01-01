@@ -27,7 +27,7 @@ $racePage  = trim(uri_string(), '/') === 'form-guide';
                 <small id="chatAbout"><?= $about ?></small>
             </div>
             <?php if (! $racePage): // a saved chat is not started over ?>
-                <button type="button" class="chat-icon" id="chatClear" title="New conversation" aria-label="New conversation">↺</button>
+                <button type="button" class="chat-icon" id="chatClear" title="New conversation" aria-label="New conversation">＋</button>
             <?php endif; ?>
             <button type="button" class="chat-icon" id="chatClose" title="Close" aria-label="Close chat">✕</button>
         </header>
