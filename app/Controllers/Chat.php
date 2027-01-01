@@ -54,7 +54,7 @@ class Chat extends BaseController
      */
     public static function page(array $page): array
     {
-        $str  = static fn ($v, int $max) => is_string($v) ? mb_substr(trim($v), 0, $max) : '';
+        $str  = static fn ($v, ?int $max = null) => is_string($v) ? mb_substr(trim($v), 0, $max) : '';
         $url  = $str($page['url'] ?? '', 300);
         $path = trim((string) parse_url($url, PHP_URL_PATH), '/');
         $base = trim((string) parse_url(site_url('/'), PHP_URL_PATH), '/');
@@ -64,7 +64,7 @@ class Chat extends BaseController
         return [
             'url'   => '/' . $path,
             'title' => $str($page['title'] ?? '', 150),
-            'text'  => preg_match('#^admin(/|$)#', $path) ? '' : $str($page['text'] ?? '', config('Ai')->chatPageChars),
+            'text'  => preg_match('#^admin(/|$)#', $path) ? '' : $str($page['text'] ?? ''),
         ];
     }
 

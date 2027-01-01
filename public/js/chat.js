@@ -19,7 +19,6 @@
     const URL_    = box.dataset.chatUrl;
     const SHARE   = box.dataset.sharePage === '1';
     const KEY     = 'puntino.chat';
-    const PAGE_CHARS = 15000;
     const HISTORY = 10;
 
     let history = [];
@@ -128,7 +127,7 @@
                 return value ? `${label}: ${value}` : '';
             }).filter(Boolean);
         const text = (copy.innerText || copy.textContent || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
-        info.text = ((fields.length ? 'Fields: ' + fields.join('; ') + '\n' : '') + text).slice(0, PAGE_CHARS);
+        info.text = (fields.length ? 'Fields: ' + fields.join('; ') + '\n' : '') + text;
         return info;
     }
 

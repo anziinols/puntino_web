@@ -34,7 +34,7 @@ $adminPage = (bool) preg_match('#^admin(/|$)#', trim(uri_string(), '/'));
             <p class="chat-off"><?= esc($chatOff) ?></p>
         <?php else: ?>
             <form class="chat-form" id="chatForm">
-                <textarea id="chatInput" rows="1" maxlength="1000" placeholder="Ask about races and results…" aria-label="Your question" required></textarea>
+                <textarea id="chatInput" rows="1" placeholder="Ask about races and results…" aria-label="Your question" required></textarea>
                 <button type="submit" class="chat-send" aria-label="Send">➤</button>
             </form>
         <?php endif; ?>

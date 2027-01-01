@@ -24,11 +24,12 @@ final class ChatServiceTest extends CIUnitTestCase
         $this->assertSame([['role' => 'assistant', 'content' => 'two'], ['role' => 'user', 'content' => 'three']], $history);
     }
 
-    public function testHistoryCutsLongMessages(): void
+    public function testLongMessagesAndPagesArePassedOnWhole(): void
     {
-        $history = ChatService::history([['role' => 'user', 'content' => str_repeat('a', 9000)]], 10);
+        $long = str_repeat('a', 90000);
 
-        $this->assertSame(ChatService::MAX_MESSAGE, mb_strlen($history[0]['content']));
+        $this->assertSame($long, ChatService::history([['role' => 'user', 'content' => $long]], 10)[0]['content']);
+        $this->assertSame($long, Chat::page(['url' => '/analysis', 'title' => 'Analysis', 'text' => $long])['text']);
     }
 
     public function testHistoryMarksThePageAQuestionWasAskedOn(): void

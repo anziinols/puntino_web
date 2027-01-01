@@ -9,16 +9,12 @@ use RuntimeException;
  * AI chat (feature key: chat), shown on every page. It answers from racing data only:
  * - the page the user is on (its visible text, sent by the browser), except on admin pages;
  * - tools the model can call to read the racing feed (ChatTools). Users, the audit log and settings are never offered.
+ * Questions, earlier messages and the page are passed on whole, however long they are.
  * Nothing is stored: the browser keeps the conversation.
  */
 class ChatService
 {
     public const FEATURE = 'chat';
-
-    /** Longest question accepted, and longest earlier message passed back to the model. */
-    public const MAX_QUESTION = 1000;
-
-    public const MAX_MESSAGE = 4000;
 
     /** Added to an answer the model could not finish, even when asked again with more room than Ai::$chatMaxTokens. */
     public const CUT_OFF = '**This answer was cut off before the end.** Ask for a shorter answer, or about fewer races at a time.';
@@ -53,9 +49,6 @@ class ChatService
 
         if ($question === '') {
             throw new InvalidArgumentException('Type a question first.');
-        }
-        if (mb_strlen($question) > self::MAX_QUESTION) {
-            throw new InvalidArgumentException('That question is too long. Keep it under ' . self::MAX_QUESTION . ' characters.');
         }
         if (($reason = self::unavailableReason()) !== null) {
             throw new InvalidArgumentException($reason);
@@ -170,7 +163,7 @@ class ChatService
     }
 
     /**
-     * Earlier messages from the browser, checked: only user/assistant text, each cut short, the newest $keep.
+     * Earlier messages from the browser, checked: only user/assistant text, the newest $keep.
      * A question is marked with the page it was asked on.
      */
     public static function history(array $history, int $keep): array
@@ -183,7 +176,7 @@ class ChatService
             $text = trim($m['content']);
             $page = $m['role'] === 'user' && is_string($m['page'] ?? null) ? mb_substr(trim($m['page']), 0, 200) : '';
             if ($text !== '') {
-                $out[] = ['role' => $m['role'], 'content' => ($page !== '' ? "[Asked on the page: {$page}]\n" : '') . mb_substr($text, 0, self::MAX_MESSAGE)];
+                $out[] = ['role' => $m['role'], 'content' => ($page !== '' ? "[Asked on the page: {$page}]\n" : '') . $text];
             }
         }
 

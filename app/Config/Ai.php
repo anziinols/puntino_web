@@ -77,9 +77,6 @@ class Ai extends BaseConfig
     /** Rounds of tool calls the chat model may make for one question before it must answer. */
     public int $chatToolRounds = 6;
 
-    /** Most characters of the page's visible text sent with a question. */
-    public int $chatPageChars = 15000;
-
     /** Context files a configurable feature may have. */
     public int $contextMaxFiles = 10;
 
