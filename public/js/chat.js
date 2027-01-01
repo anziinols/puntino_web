@@ -130,21 +130,26 @@
         }));
     }
 
-    // Under an answer: the AI's own top 3, given with it while the race was open
-    function picked(bubble, picks) {
+    // Under an answer: the AI's own top 3, dangers and roughies, given with it while the race was open
+    function picked(bubble, { picks, dangers, roughies }) {
         if (!picks) return;
         const line = document.createElement('p');
         line.className = 'chat-picks';
-        line.append('AI picks ', ...picks.map(n => {
-            const number = document.createElement('b');
-            number.className = 'tk-num';
-            number.textContent = n;
-            return number;
-        }));
+        [['AI picks', picks], ['Dangers', dangers], ['Roughies', roughies]].forEach(([what, numbers]) => {
+            if (!numbers?.length) return;
+            const part = document.createElement('span');
+            part.append(`${what} `, ...numbers.map(n => {
+                const number = document.createElement('b');
+                number.className = 'tk-num';
+                number.textContent = n;
+                return number;
+            }));
+            line.append(part, ' ');
+        });
         bubble.append(line);
     }
 
-    /** @param m { role, content, at, by of a question; model, took (ms) and picks of an answer } */
+    /** @param m { role, content, at, by of a question; model, took (ms), picks, dangers and roughies of an answer } */
     function add(m) {
         const div = document.createElement('div');
         div.className = `chat-msg chat-msg-${m.role === 'user' ? 'user' : 'bot'}`;
@@ -154,7 +159,7 @@
         } else {
             const body = md(m.content);
             div.appendChild(body);
-            picked(div, m.picks);
+            picked(div, m);
             foot(div, [m.model, spent(m.took), clock(m.at)], copyButton('Copy this answer', m.content, () => body.innerHTML));
         }
         log.appendChild(div);
@@ -364,9 +369,10 @@
                 return load(race);
             }
             wait.remove();
-            if (data.saved) question.by = data.saved.by;
+            const { by, ...picks } = data.saved || {};
+            question.by = by;
             footOfQuestion(bubble, question);
-            const answer = { role: 'assistant', content: data.answer, model: data.model, took: data.took, at: data.at, picks: data.saved?.picks };
+            const answer = { role: 'assistant', content: data.answer, model: data.model, took: data.took, at: data.at, ...picks };
             add(answer);
             history.push(question, answer);
             save();

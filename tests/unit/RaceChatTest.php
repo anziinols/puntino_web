@@ -1,6 +1,7 @@
 <?php
 
 use App\Controllers\Chat;
+use App\Database\Migrations\AddDangersAndRoughiesToRaceChats;
 use App\Database\Migrations\AddPicksAndTimeToRaceChats;
 use App\Database\Migrations\CreateRaceChats;
 use App\Libraries\AiSettingsService;
@@ -75,10 +76,12 @@ final class RaceChatTest extends CIUnitTestCase
     {
         require_once APPPATH . 'Database/Migrations/2027-01-01-000033_CreateRaceChats.php';
         require_once APPPATH . 'Database/Migrations/2027-01-01-000034_AddPicksAndTimeToRaceChats.php';
+        require_once APPPATH . 'Database/Migrations/2027-01-02-000035_AddDangersAndRoughiesToRaceChats.php';
         $up ? (new CreateRaceChats())->up() : (new CreateRaceChats())->down();
         db_connect()->resetDataCache();
         if ($up) {
             (new AddPicksAndTimeToRaceChats())->up();
+            (new AddDangersAndRoughiesToRaceChats())->up();
         }
         $this->saving = $up;
         db_connect()->resetDataCache(); // the tests share one connection, which remembers its tables
@@ -167,23 +170,30 @@ final class RaceChatTest extends CIUnitTestCase
         $this->assertSame([], $this->sent);
     }
 
-    public function testTheAiGivesItsOwnTopThreeWhileTheRaceIsOpen(): void
+    public function testTheAiGivesItsOwnPicksWhileTheRaceIsOpen(): void
     {
         $this->feed(self::RACE, 'Open');
-        $this->says = "Runner 5 looks best.\n\n**PICKS: 5, 1, 7**";
+        $this->says = "Runner 5 looks best.\n\n**PICKS: 5, 1, 7**\n**DANGERS: 2**\n**ROUGHIES: 6, 3**";
         $reply      = $this->ask('Who wins?');
 
-        $this->assertSame(['Runner 5 looks best.', [5, 1, 7]], [$reply['answer'], $reply['saved']['picks']]);
+        $given      = ['picks' => [5, 1, 7], 'dangers' => [2], 'roughies' => [6, 3]];
+        $this->assertSame(['Runner 5 looks best.', ['by' => 'Ann'] + $given], [$reply['answer'], $reply['saved']]);
         $this->assertStringContainsString('1 Runner 1, 2 Runner 2, 3 Runner 3, 5 Runner 5', $this->sent[0][0]['content']);
-        $this->assertSame([null, [5, 1, 7]], array_map(static fn ($m) => $m['picks'] ?? null, $this->open()['messages']));
+        $this->assertSame([[], $given], array_map(static fn ($m) => array_intersect_key($m, $given), $this->open()['messages']));
 
         $this->says = 'No view.'; // the picks before stay
         $this->assertNull($this->ask('And the track?')['saved']['picks']);
-        $this->assertSame([5, 1, 7], (new RaceChatModel())->picks()[self::RACE]['picks']);
+        $this->assertSame($given, array_intersect_key((new RaceChatModel())->picks()[self::RACE], $given));
 
         $this->says = "Changed my mind.\nPICKS: 2, 1, 7";
         $this->ask('Sure?');
         $this->assertSame([self::RACE => [2, 1, 7]], array_column(array_map(static fn ($p, $id) => ['id' => $id] + $p, $picks = (new RaceChatModel())->picks(), array_keys($picks)), 'picks', 'id'));
+        $this->assertSame([[], []], [$picks[self::RACE]['dangers'], $picks[self::RACE]['roughies']]); // those of the earlier answer went with it
+
+        // Picks from before it was asked for dangers and roughies
+        db_connect()->table('race_chats')->update(['dangers' => null, 'roughies' => null]);
+        $old = (new RaceChatModel())->picks()[self::RACE];
+        $this->assertSame([[2, 1, 7], null, null], [$old['picks'], $old['dangers'], $this->open()['messages'][5]['roughies']]);
     }
 
     public function testPicksAfterTheRaceDoNotCount(): void

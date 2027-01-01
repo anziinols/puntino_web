@@ -40,11 +40,11 @@ class ChatService
     /**
      * @param array      $page    ['url' => path, 'title' => string, 'text' => visible page text ('' when not sent), 'race' => the
      *                            race id when it is a form guide, whose chat is kept with the race, 'runners' => name by number
-     *                            while that race is open: the AI then gives its own top 3 with the answer]
+     *                            while that race is open: the AI then gives its own picks with the answer]
      * @param array      $history earlier messages, oldest first: [['role' => 'user'|'assistant', 'content' => string, 'page' => ?string], ...]
      *
-     * @return array{answer: string, picks: ?list<int>, model: string, tokens: int, cost: ?float, tools: list<string>} picks = the
-     *     numbers of the AI's own top 3, likeliest first; null = not asked for, or it gave none
+     * @return array{answer: string, picks: ?array{picks: list<int>, dangers: list<int>, roughies: list<int>}, model: string, tokens: int, cost: ?float, tools: list<string>}
+     *     picks = takePicks(); null = not asked for, or it gave none
      */
     public function ask(ChatTools $tools, array $page, array $history, string $question): array
     {
@@ -172,8 +172,11 @@ class ChatService
                 . "<<<PAGE\n" . $text . "\nPAGE>>>";
     }
 
+    /** The most dangers, and the most roughies, that the AI can name beside its top 3. */
+    private const OTHERS = 2;
+
     /**
-     * Asks for the AI's own top 3 in a race that is still open, on a line that takePicks() reads. Last of the instructions, after the
+     * Asks for the AI's own picks in a race that is still open, on lines that takePicks() reads. Last of the instructions, after the
      * long text of the page, so that it is not lost.
      *
      * @param array<int, string> $runners name by number; empty = no picks
@@ -188,34 +191,63 @@ class ChatService
         return <<<TXT
 
 
-            This race is still open, so give your own top 3 with every answer, whatever the question. End the answer with one last line in exactly this form:
+            This race is still open, so give your own picks with every answer, whatever the question. End the answer with three last lines in exactly this form:
             PICKS: number, number, number
-            They are the numbers of the three runners you think are the likeliest to finish in the first three, the likeliest first. They are saved and later
-            set against the app's own first 3, to see which does better. So make up your own mind, from the race card, the odds and this chat: do not take over the
-            app's first 3 because they are on the page, and do not differ only to be different. Do not explain or mention the line itself: it is taken
-            off your answer, and the page shows your picks beside it.
+            DANGERS: number, number
+            ROUGHIES: number, number
+            PICKS are the three runners you think are the likeliest to finish in the first three, the likeliest first.
+            DANGERS are one or two other runners that could beat them, the biggest threat first.
+            ROUGHIES are one or two other runners at long odds that still have a real chance of finishing in the first three, the best first.
+            No runner stands on two lines. When no runner fits, write none after DANGERS: or ROUGHIES:.
+            They are saved and later set against the app's own first 3 and roughies, to see which does better. So make up your own mind, from the race card, the odds
+            and this chat: do not take over the app's first 3 or roughies because they are on the page, and do not differ only to be different. Do not explain or
+            mention the lines themselves: they are taken off your answer, and the page shows your picks beside it.
             The runners: {$names}.
             TXT;
     }
 
     /**
-     * Takes the line with the AI's top 3 off an answer. Three numbers that are not three runners of the race are no picks.
+     * Takes the lines with the AI's own picks off an answer. Three numbers that are not three runners of the race are no picks, and then
+     * its dangers and roughies do not count either. Those are read right under its top 3 only: an answer can have a part "Dangers:" of its own.
      *
-     * @param array<int, string> $runners name by number; empty = the race is closed: the line goes, but nothing counts
+     * @param array<int, string> $runners name by number; empty = the race is closed: the lines go, but nothing counts
      *
-     * @return array{0: string, 1: ?list<int>} the answer without the line, and the picks
+     * @return array{0: string, 1: ?array{picks: list<int>, dangers: list<int>, roughies: list<int>}} the answer without the lines, and
+     *     the top 3, likeliest first, with up to OTHERS dangers and as many roughies; no runner is in two of them
      */
     public static function takePicks(string $answer, array $runners): array
     {
-        $line = '/^\W*PICKS\W*:[^\d\n]*(\d+)[^\d\n]+(\d+)[^\d\n]+(\d+)[^\d\n]*$/miu';
-        if (! preg_match_all($line, $answer, $found, PREG_SET_ORDER)) {
+        $lines = '/^\W*PICKS\W*:[^\d\n]*(\d+)[^\d\n]+(\d+)[^\d\n]+(\d+)[^\d\n]*$((?:\s*^\W*(?:DANGER|ROUGH)\w*\W*:.*$){0,2})(?:\s*^\W+$)?/miu'; // at the end a line without words: they can come in a code block
+        if (! preg_match_all($lines, $answer, $found, PREG_SET_ORDER)) {
             return [$answer, null];
         }
-        $picks = array_map(intval(...), array_slice(end($found), 1));
-        $picks = count(array_intersect_key($runners, array_flip($picks))) === 3 ? $picks : null;
-        $text  = trim(preg_replace($line, '', $answer));
+        $last  = end($found);
+        $three = array_map(intval(...), array_slice($last, 1, 3));
+        $picks = count(array_intersect_key($runners, array_flip($three))) === 3 ? ['picks' => $three] : null;
+        foreach ($picks === null ? [] : ['dangers' => 'DANGER', 'roughies' => 'ROUGH'] as $key => $word) {
+            $line        = preg_match("/^\W*{$word}\w*\W*:(.*)$/miu", $last[4], $m) ? $m[1] : '';
+            $picks[$key] = array_slice(array_values(array_diff(self::numbers($line, $runners), ...array_values($picks))), 0, self::OTHERS);
+        }
 
-        return [$text !== '' ? $text : ($picks === null ? $answer : 'My picks: ' . implode(', ', array_map(static fn ($n) => "{$n} {$runners[$n]}", $picks)) . '.'), $picks];
+        $text = trim(preg_replace($lines, '', $answer));
+        if ($text === '') { // never an empty answer
+            $names = static fn (array $numbers) => implode(', ', array_map(static fn ($n) => "{$n} {$runners[$n]}", $numbers)) . '.';
+            $text  = $picks === null ? $answer : 'My picks: ' . $names($picks['picks']) . ($picks['dangers'] ? ' Dangers: ' . $names($picks['dangers']) : '') . ($picks['roughies'] ? ' Roughies: ' . $names($picks['roughies']) : '');
+        }
+
+        return [$text, $picks];
+    }
+
+    /**
+     * The runners on a line such as "4, 8", "4 (Four, $12.00) and 8" or "none": the number that each part begins with.
+     *
+     * @return list<int> each one once
+     */
+    private static function numbers(string $line, array $runners): array
+    {
+        $numbers = array_map(static fn ($part) => preg_match('/^[\s*_#(\[]*(\d{1,2})(?!\d|\.\d)/', $part, $m) ? (int) $m[1] : 0, preg_split('/[,;&\/]|\band\b/iu', $line));
+
+        return array_values(array_unique(array_filter($numbers, static fn ($n) => isset($runners[$n]))));
     }
 
     /**

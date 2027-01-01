@@ -51,19 +51,27 @@ final class ChatServiceTest extends CIUnitTestCase
         $this->assertStringContainsString('race_id for the tools is abc', ChatService::pagePart(['url' => '/form-guide', 'title' => 'Ascot R4', 'text' => 'Runners', 'race' => 'abc']));
     }
 
-    public function testTheLineWithThePicksIsTakenOffTheAnswer(): void
+    public function testTheLinesWithThePicksAreTakenOffTheAnswer(): void
     {
-        $runners = [1 => 'One', 2 => 'Two', 3 => 'Three', 11 => 'Eleven'];
-        $take    = static fn (string $answer) => ChatService::takePicks($answer, $runners);
+        $runners = [1 => 'One', 2 => 'Two', 3 => 'Three', 4 => 'Four', 5 => 'Five', 8 => 'Eight', 11 => 'Eleven'];
+        $take    = static function (string $answer) use ($runners): array {
+            [$text, $picks] = ChatService::takePicks($answer, $runners);
 
-        $this->assertSame(["Two is best.", [2, 11, 1]], $take("Two is best.\n\nPICKS: 2, 11, 1"));
-        $this->assertSame(['Two is best.', [2, 11, 1]], $take("Two is best.\n- **Picks:** 2 (Two), 11 (Eleven) and 1 (One)."));
-        $this->assertSame(['Text', [1, 2, 3]], $take("PICKS: 3, 2, 1\nText\nPICKS: 1, 2, 3")); // the last counts
-        $this->assertSame(['Text', null], $take("Text\nPICKS: 1, 2, 9")); // 9 does not run
+            return [$text, ...($picks === null ? [null] : array_values($picks))];
+        };
+
+        $this->assertSame(['Two is best.', [2, 11, 1], [3, 4], [8]], $take("Two is best.\n\nPICKS: 2, 11, 1\nDANGERS: 3, 4\nROUGHIES: 8"));
+        $this->assertSame(['Two is best.', [2, 11, 1], [3, 4], [8, 5]], $take("Two is best.\n- **Picks:** 2 (Two), 11 (Eleven) and 1 (One).\n- **Dangers:** 3 (Three, $12.00) and 4. Four\n\n- **Roughies:** #8 Eight; 5 Five")); // with names and prices
+        $this->assertSame(['Text', [1, 2, 3], [], [4]], $take("Text\n```\nPICKS: 1, 2, 3\nROUGHIES: 4\nDANGERS: none\n```")); // in any order, and in a code block
+        $this->assertSame(['Text', [1, 2, 3], [], []], $take("PICKS: 3, 2, 1\nDANGERS: 4\nText\nPICKS: 1, 2, 3")); // the last count
+        $this->assertSame(['Text', [1, 2, 3], [4, 5], [8]], $take("Text\nPICKS: 1, 2, 3\nDANGERS: 3, 4, 4, 9, 5, 11\nROUGHIES: 4, 8")); // each runner once, two at most, and 9 does not run
+        $this->assertSame(['Text', null], $take("Text\nPICKS: 1, 2, 9\nDANGERS: 4")); // without a top 3 the others do not count either
         $this->assertSame(['Text', null], $take("Text\nPICKS: 1, 2, 2"));
         $this->assertSame(['My picks are 1, 2 and 3.', null], $take('My picks are 1, 2 and 3.')); // not the line
-        $this->assertSame(['My picks: 2 Two, 1 One, 3 Three.', [2, 1, 3]], $take('PICKS: 2, 1, 3')); // never an empty answer
-        $this->assertSame(['Text', null], ChatService::takePicks("Text\nPICKS: 1, 2, 3", [])); // closed
+        $this->assertSame(["Dangers: 4 could spoil it.\n\nIt is close.", [1, 2, 3], [], []], $take("Dangers: 4 could spoil it.\n\nIt is close.\nPICKS: 1, 2, 3")); // a part of the answer itself stays
+        $this->assertSame(['My picks: 2 Two, 1 One, 3 Three.', [2, 1, 3], [], []], $take('PICKS: 2, 1, 3')); // never an empty answer
+        $this->assertSame('My picks: 2 Two, 1 One, 3 Three. Dangers: 4 Four. Roughies: 8 Eight, 5 Five.', $take("PICKS: 2, 1, 3\nDANGERS: 4\nROUGHIES: 8, 5")[0]);
+        $this->assertSame(['Text', null], ChatService::takePicks("Text\nPICKS: 1, 2, 3\nDANGERS: 4\nROUGHIES: 5", [])); // closed
         $this->assertSame('', ChatService::picksPart([]));
     }
 
