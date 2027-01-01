@@ -122,8 +122,7 @@ class TicketService
     }
 
     /**
-     * The bets and bankers of a race, the fit of its first 3, its roughies, the chance that third place goes outside our five and
-     * our own 3 as they are saved, and as TicketStats reads them.
+     * The bets and bankers of a race, the fit of its first 3, its roughies, what goes outside our five and our own 3 as they are saved, and as TicketStats reads them.
      *
      * @param array $tickets tickets()
      */
@@ -138,7 +137,11 @@ class TicketService
             'bankers'  => array_map($slim, $tickets['bankers']),
             'fit'      => ['score' => round($tickets['fit']['score'], 3)] + $tickets['fit'],
             'roughies' => array_map($weighed, $tickets['roughies']),
-            'third'    => ['runners' => array_map($slim, $tickets['third']['runners'])] + $slim($tickets['third']),
+            'outside'  => [
+                'any'     => round($tickets['outside']['any'], 5),
+                'places'  => array_map(static fn (array $p): array => ['runners' => array_map($slim, $p['runners'])] + $slim($p), $tickets['outside']['places']),
+                'runners' => array_map($weighed, $tickets['outside']['runners']),
+            ],
         ] + (isset($tickets['own']) ? ['own' => ['runners' => array_map($weighed, $tickets['own']['runners'])] + $slim($tickets['own'])] : []);
     }
 

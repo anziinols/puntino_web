@@ -4,7 +4,7 @@ namespace App\Libraries;
 
 /**
  * The roughies of a race: the two runners outside our first 3 with the best chance of finishing in the first three, and the
- * signs on the race card that speak for and against them. They change no pick, no ticket and no other chance. On trial since
+ * signs on the race card that speak for and against them and the other runners outside our first 3. They change no pick, no ticket and no other chance. On trial since
  * 29 December 2026: saved with each ticket, so that they can be judged on new races (TicketStats, the analysis page).
  *
  * The odds are fair to outsiders on the whole, but a little too kind to some (few runs, just back from a break, a wide gate)
@@ -15,7 +15,7 @@ namespace App\Libraries;
  */
 final class Roughies
 {
-    /** Roughies given for each race. */
+    /** The roughies are the best so many of of(). */
     public const COUNT = 2;
 
     /** With good signs the chance is at least this many times the one from the odds, with poor signs less than this many times. */
@@ -54,25 +54,25 @@ final class Roughies
      * @param list<array> $chances the same runners, likeliest first, as ExoticChances gives them
      *
      * @return list<array{number: int|string, chance: float, said: float, mark: string, for: list<string>, against: list<string>}>
-     *     best first; chance = of a finish in the first three, by the odds and the signs; said = the same without the signs (by
+     *     every runner outside our first 3, best first, the roughies before the others; chance = of a finish in the first three, by the odds and the signs; said = the same without the signs (by
      *     the odds, for UK greyhounds by the odds and our own formula), which the mark and the hits are set against; mark = good,
      *     normal or poor signs; for and against = the signs that count, the one that counts most first
      */
     public static function of(array $race, array $runners, array $chances): array
     {
-        $signs    = self::signs($race, $runners);
-        $roughies = [];
+        $signs  = self::signs($race, $runners);
+        $others = [];
 
         foreach (array_slice($chances, 3) as ['number' => $number, 'first3' => $said]) {
             ['weight' => $weight, 'for' => $for, 'against' => $against] = $signs[$number];
 
-            $chance     = 1 / (1 + (1 / $said - 1) * exp(-$weight));
-            $mark       = $chance >= self::GOOD * $said ? 'good' : ($chance < self::POOR * $said ? 'poor' : 'normal');
-            $roughies[] = ['number' => $number, 'chance' => $chance, 'said' => $said, 'mark' => $mark, 'for' => $for, 'against' => $against];
+            $chance   = 1 / (1 + (1 / $said - 1) * exp(-$weight));
+            $mark     = $chance >= self::GOOD * $said ? 'good' : ($chance < self::POOR * $said ? 'poor' : 'normal');
+            $others[] = ['number' => $number, 'chance' => $chance, 'said' => $said, 'mark' => $mark, 'for' => $for, 'against' => $against];
         }
-        usort($roughies, static fn ($a, $b) => $b['chance'] <=> $a['chance']);
+        usort($others, static fn ($a, $b) => $b['chance'] <=> $a['chance']);
 
-        return array_slice($roughies, 0, self::COUNT);
+        return $others;
     }
 
     /**

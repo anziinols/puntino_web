@@ -20,6 +20,9 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     <p class="an-rule"><strong>On trial</strong>, from the race card on top of the odds: the <strong>fit</strong> says how well starts, placings, prize money, breaks, running style and draw back our first 3. Trust them more with a good fit and less with a poor one.
         The <strong>roughies</strong> are the two other runners with the best chance of finishing in the first three, by the odds and such signs together (the list of runners has the chances by the odds alone). At the same odds, trust the one with good signs more and the one with poor signs less.
         Neither changes a pick or a ticket.</p>
+    <p class="an-rule"><strong>Outside our five.</strong> Our five are the first 3 and the roughies. For first, second and third place you see how likely it is that another runner takes it, and which two most likely, each with its chance of finishing exactly there.
+        These chances tell well in which races it happens, but hardly which runner it will be: the two named are mostly the next two in the odds. Under them stands what the race card says for and against them.
+        After the race each place says whether it happened.</p>
     <p class="an-rule"><strong>UK greyhounds: odds and our own formula.</strong> The odds are right about the winner, but less so about second and third place. So for those places our own formula adds how each dog ran before:
         whether it finishes better than it starts, how often it was 2nd or 3rd, how many runs it has, how steady its times are, how long ago it last ran, and how its trap does on this course.
         The first 3, the bankers, the quinella and the trifecta all go by both. <strong>Why these 3</strong> says what counted; <strong>New</strong> marks a dog that the odds alone do not have in the first 3.
@@ -58,4 +61,6 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
     <p class="an-sub"><b>Third place outside our five</b> in the same races: <?= $past(TicketStats::THIRD_PAST['all']) ?>. By the chance the card gave it:
         <?= implode(', ', array_map(static fn ($chance, $p) => $past($p) . " with {$chance}", array_keys(TicketStats::THIRD_PAST['by']), TicketStats::THIRD_PAST['by'])) ?>.
         Where it happened, one of the two runners named was third in <?= $past(TicketStats::THIRD_PAST['named']) ?>.</p>
+    <?php ['places' => [$first, $second], 'any' => $any] = TicketStats::OUTSIDE_PAST; ?>
+    <p class="an-sub"><b>First and second place outside the five shortest prices</b> in the same races: <?= $past($first) ?> and <?= $past($second) ?>. At least one of the first three: <?= $past($any) ?>.</p>
 </details>

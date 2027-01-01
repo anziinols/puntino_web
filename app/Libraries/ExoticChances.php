@@ -46,7 +46,7 @@ final class ExoticChances
     public const PAIRS         = [3, 6];
     public const TRIFECTA_BETS = [6, 12, 24, 60];
 
-    /** Runners named as the likeliest to take third place from outside our five: third(). */
+    /** Runners named for each place as the likeliest to take it from outside our five: places(). */
     private const NAMED = 2;
 
     /**
@@ -62,14 +62,16 @@ final class ExoticChances
      *     trifecta: array{tickets: array<int, array{places: list<list<int|string>>, bets: int, chance: float}>},
      *     fit: array{mark: string, score: float},
      *     roughies: list<array{number: int|string, chance: float, said: float, mark: string, for: list<string>, against: list<string>}>,
-     *     third: array{chance: float, runners: list<array{number: int|string, chance: float}>}
+     *     outside: array{any: float, places: list<array{chance: float, runners: list<array{number: int|string, chance: float}>}>, runners: list<array>}
      * }|null runners likeliest first, with their chances of winning (chance) and of a first-three finish (first3), which is
      *     also a banker's chance; top3 = the chance that all of the three likeliest finish in the first three, in any order
      *     (what TicketStats counts as a hit); with a push the three likeliest are those most likely to fill the first three together,
      *     and said = the first3 by the odds alone; tickets by the most bets they may hold; fit = how well the race card backs these
      *     three (FirstThreeFit); roughies = the two best of the others (Roughies). Only these two are not worked out from the
-     *     odds alone. third = the chance that third place goes outside our five, the first 3 and the roughies, and the runners
-     *     likeliest to take it, each with its own chance of finishing exactly third (none in a race of five)
+     *     odds alone. outside = what goes outside our five, the first 3 and the roughies: for first, second and third place the chance
+     *     of it and the runners likeliest to take that place, each with its own chance of finishing exactly there (places), the chance
+     *     that at least one of the three places does (any), and every runner that is none of the five, as the roughies are given
+     *     (runners). In a race of five there is none
      */
     public static function forRace(array $race): ?array
     {
@@ -92,25 +94,29 @@ final class ExoticChances
         }
 
         $running  = array_values(self::running($race));
-        $roughies = Roughies::of($race, $running, $chances['runners']);
+        $others   = Roughies::of($race, $running, $chances['runners']);
+        $roughies = array_slice($others, 0, Roughies::COUNT);
 
         return $chances + [
             'bankers'  => array_map(static fn ($x) => ['number' => $x['number'], 'chance' => $x['first3']], $bankers),
             'fit'      => FirstThreeFit::of($running, $trios),
             'roughies' => $roughies,
-            'third'    => self::third($model, $roughies),
+            'outside'  => self::places($model, $roughies) + ['runners' => array_slice($others, Roughies::COUNT)],
         ] + self::bets($model);
     }
 
-    /**
-     * Only the top3, quinella and trifecta of forRace(), for a race that has tickets: what follows from its odds and its push. With its
-     * roughies given also the third.
-     */
-    public static function tickets(array $race, array $roughies = []): array
+    /** Only the top3, quinella and trifecta of forRace(), for a race that has tickets: what follows from its odds and its push. */
+    public static function tickets(array $race): array
     {
         $model = self::model($race, false);
 
-        return ['top3' => $model['chances']['top3']] + self::bets($model) + ($roughies === [] ? [] : ['third' => self::third($model, $roughies)]);
+        return ['top3' => $model['chances']['top3']] + self::bets($model);
+    }
+
+    /** Only the outside of forRace(), for a race that has tickets and these roughies, and without its runners: they need the race card. */
+    public static function outside(array $race, array $roughies): array
+    {
+        return self::places(self::model($race, false), $roughies);
     }
 
     /** The quinella and trifecta of forRace(). */
@@ -279,26 +285,47 @@ final class ExoticChances
     }
 
     /**
-     * The third of forRace(). The odds tell well in which races third place goes outside our five, but hardly to whom:
-     * dev_guide/quinella-trifecta-review.md, section 16.
+     * The any and the places of outside in forRace(). The odds tell well in which races a place goes outside our five, but hardly
+     * to whom: dev_guide/quinella-trifecta-review.md, section 16.
      */
-    private static function third(array $model, array $roughies): array
+    private static function places(array $model, array $roughies): array
     {
-        ['order' => $order, 'three' => $three] = $model;
+        ['order' => $order, 'strengths' => $strengths, 'two' => $two] = $model;
 
-        $runners = [];
-        foreach (array_diff(array_slice($order, 3), array_column($roughies, 'number')) as $z) {
-            $chance = 0.0;
-            foreach ($order as $x) {
-                foreach ($order as $y) {
-                    $chance += $x === $y || $x === $z || $y === $z ? 0 : $three($x, $y, $z);
+        $others = array_diff(array_slice($order, 3), array_column($roughies, 'number'));
+        $places = array_fill(0, 3, $none = array_fill_keys($others, 0.0)); // for each place the chance of each of them
+        $all    = array_sum($strengths);
+        $ours   = $all - array_sum(array_intersect_key($strengths, $none));
+        $within = 0.0; // the chance that all three stay with our five
+        foreach ($order as $x) {
+            foreach ($order as $y) {
+                if ($x === $y) {
+                    continue;
+                }
+                $chance = $two($x, $y);
+                $taken  = $strengths[$x] + $strengths[$y];
+                $each   = $chance / ($all - $taken); // what one unit of strength gets of third place behind these two, as in model()
+                if (isset($none[$x])) {
+                    $places[0][$x] += $chance;
+                }
+                if (isset($none[$y])) {
+                    $places[1][$y] += $chance;
+                }
+                if (! isset($none[$x]) && ! isset($none[$y])) {
+                    $within += $each * ($ours - $taken);
+                }
+                foreach ($others as $z) {
+                    $places[2][$z] += $z === $x || $z === $y ? 0 : $each * $strengths[$z];
                 }
             }
-            $runners[] = ['number' => $z, 'chance' => $chance];
         }
-        usort($runners, static fn ($a, $b) => $b['chance'] <=> $a['chance']);
 
-        return ['chance' => (float) array_sum(array_column($runners, 'chance')), 'runners' => array_slice($runners, 0, self::NAMED)];
+        return ['any' => $others === [] ? 0.0 : 1 - $within, 'places' => array_map(static function (array $chances): array {
+            arsort($chances); // equal ones stay as they are: the likelier winner first
+            $named = array_slice($chances, 0, self::NAMED, true);
+
+            return ['chance' => (float) array_sum($chances), 'runners' => array_map(static fn ($n, $p) => ['number' => $n, 'chance' => $p], array_keys($named), $named)];
+        }, $places)];
     }
 
     /** The runners still in the race. */

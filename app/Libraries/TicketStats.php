@@ -63,13 +63,19 @@ final class TicketStats
 
     /**
      * Third place from outside our five, the top 3 and the roughies, in the same races: in how many it did, races; the same by
-     * the chance of it (ExoticChances::forRace()); and in how many of those where it did one of the two runners named took it.
+     * the chance of it (the third place of outside in ExoticChances::forRace()); and in how many of those where it did one of the two runners named took it.
      */
     public const THIRD_PAST = [
         'all'   => [2442, 10483],
         'by'    => ['under 10%' => [31, 1691], '10 to 19%' => [366, 2625], '20 to 29%' => [726, 2745], '30 to 39%' => [751, 2178], '40% or more' => [568, 1244]],
         'named' => [1570, 2442],
     ];
+
+    /**
+     * First, second and third place going outside our five in the same races, and at least one of them, by prices alone: in how many
+     * they went to none of the five shortest, races.
+     */
+    public const OUTSIDE_PAST = ['places' => [[988, 10483], [1702, 10483], [2460, 10483]], 'any' => [4332, 10483]];
 
     /**
      * Our own 3 of UK greyhound races (DogScore) and the first 3 by the odds in the same races of December 2025 to December 2026,
@@ -242,22 +248,29 @@ final class TicketStats
     }
 
     /**
-     * A saved race with every ticket of TICKETS, and with the chance that third place goes outside our five where it has
-     * roughies. Those saved up to 29 December 2026 have three pairs, no trifecta of up to 60 bets and not that chance: they are
-     * worked out from the same saved odds. What was saved stays as it is.
+     * A saved race with every ticket of TICKETS, and with what goes outside our five where it has roughies. Those saved up to
+     * 29 December 2026 have three pairs and no trifecta of up to 60 bets, those up to 2 January 2027 not what goes outside (only the
+     * chance of it for third place): they are worked out from the same saved odds. What was saved stays as it is.
      */
     public static function complete(array $row): array
     {
         $has = static fn (string $key): bool => str_contains($row['tickets'], "\"{$key}\":");
-        if ($has((string) max(ExoticChances::TRIFECTA_BETS)) && ($has('third') || ! $has('roughies'))) {
+        $every   = $has((string) max(ExoticChances::TRIFECTA_BETS));
+        $outside = $has('outside') || ! $has('roughies');
+        if ($every && $outside) {
             return $row;
         }
         $saved = json_decode($row['tickets'], true);
-        $all   = ExoticChances::tickets(self::fromOdds($row), $saved['roughies'] ?? []);
+        $race  = self::fromOdds($row);
 
-        $saved['quinella'] = [...$saved['quinella'], ...array_slice($all['quinella']['pairs'], count($saved['quinella']))];
-        $saved['trifecta'] += $all['trifecta']['tickets'];
-        $saved += array_intersect_key($all, ['third' => 0]);
+        if (! $every) {
+            $all               = ExoticChances::tickets($race);
+            $saved['quinella'] = [...$saved['quinella'], ...array_slice($all['quinella']['pairs'], count($saved['quinella']))];
+            $saved['trifecta'] += $all['trifecta']['tickets'];
+        }
+        if (! $outside) {
+            $saved['outside'] = ExoticChances::outside($race, $saved['roughies']);
+        }
 
         return ['tickets' => json_encode($saved)] + $row;
     }
@@ -266,12 +279,12 @@ final class TicketStats
      * What each ticket of a saved race did, by ticket (TICKETS), and whether it was strong at this bar; and under 'top3' its
      * top 3, which has a bar of its own ($first3, ExoticChances::TOP3_BARS). Null = no result yet, or not counted.
      *
-     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float, placed?: int, finish?: string, fit?: ?string, third?: ?list<int|string>}>|null
+     * @return array<string, array{strong: bool, chance: float, bets: int, hit: bool, back: ?float, placed?: int, finish?: string, fit?: ?string, outside?: ?list<list<int|string>>}>|null
      *     back = what $1 on each of its bets returned; null = the dividends are not known. Of a top 3 only: placed = how many
      *     of them finished in the first three; finish = where every runner finished, likeliest first: "1302" = the 1st choice
-     *     won, the 2nd was third, the 3rd not in the first three; fit = a key of FITS, null = saved without one; third = who took
-     *     third place from outside our five, the top 3 and the roughies (nobody, one, or two after a dead heat), null = saved
-     *     without roughies
+     *     won, the 2nd was third, the 3rd not in the first three; fit = a key of FITS, null = saved without one; outside = who
+     *     took first, second and third place from outside our five, the top 3 and the roughies (nobody, one, or more after a dead
+     *     heat), null = saved without roughies
      */
     public static function score(array $row, int $bar, int $first3): ?array
     {
@@ -303,15 +316,15 @@ final class TicketStats
         $five   = array_column([...array_slice($race['runners'], 0, 3), ...($saved['roughies'] ?? [])], 'number');
 
         return $score + ['top3' => [
-            'strong' => self::reaches($race['top3'], $first3),
-            'chance' => $race['top3'],
-            'bets'   => 0,
-            'hit'    => $placed === 3,
-            'back'   => null,
-            'placed' => $placed,
-            'finish' => rtrim($finish, '0'),
-            'fit'    => $saved['fit']['mark'] ?? null,
-            'third'  => isset($saved['roughies']) ? array_values(array_unique(array_diff(array_column($won['trifecta'], 2), $five))) : null,
+            'strong'  => self::reaches($race['top3'], $first3),
+            'chance'  => $race['top3'],
+            'bets'    => 0,
+            'hit'     => $placed === 3,
+            'back'    => null,
+            'placed'  => $placed,
+            'finish'  => rtrim($finish, '0'),
+            'fit'     => $saved['fit']['mark'] ?? null,
+            'outside' => isset($saved['roughies']) ? array_map(static fn ($i) => array_values(array_unique(array_diff(array_column($won['trifecta'], $i), $five))), [0, 1, 2]) : null,
         ]];
     }
 
@@ -493,7 +506,7 @@ final class TicketStats
         $total['races']++;
         $total['in']   += $in > 0 ? 1 : 0;
         $total['held'] += $top3['placed'] + $in >= 3 ? 1 : 0;
-        self::add($total['third'], ['hit' => $top3['third'] !== [], 'chance' => $saved['third']['chance']]);
+        self::add($total['third'], ['hit' => $top3['outside'][2] !== [], 'chance' => $saved['outside']['places'][2]['chance']]);
     }
 
     /** Counts our own 3 of a race beside its first 3 by the odds. */

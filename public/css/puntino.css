@@ -1624,14 +1624,22 @@ p.tk-info { margin: 0; }
     .tk-bets:has(.tk-trifecta ~ .tk-trifecta) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; }
     .tk-bets:has(.tk-trifecta ~ .tk-trifecta) .tk-set { gap: 4px; } /* six numbers fit on a line */
     .tk-bets:has(.tk-trifecta ~ .tk-trifecta) .tk-trifecta h3 { gap: 6px; letter-spacing: .06em; } /* and so does Strong beside the heading */
-    .tk-bets:has(.tk-trifecta ~ .tk-trifecta) :is(.tk-own, .tk-roughies) { grid-column: 1 / -1; }
+    .tk-bets:has(.tk-trifecta ~ .tk-trifecta) :is(.tk-own, .tk-roughies, .tk-outside) { grid-column: 1 / -1; }
     .tk-trifecta:nth-child(3):has(~ .tk-trifecta) { grid-column: 1; }
 }
-/* Our own 3 and the roughies: under the bets, side by side where there is room, each with what speaks for and against it in words */
-.tk-bets :is(.tk-own, .tk-roughies) { flex: 1 0 100%; }
-:is(.tk-own, .tk-roughies) .tk-lines { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px 24px; }
+/* Our own 3, the roughies and who else: under the bets, side by side where there is room, each with what speaks for and against it in words */
+.tk-bets :is(.tk-own, .tk-roughies, .tk-outside) { flex: 1 0 100%; }
+:is(.tk-own, .tk-roughies, .tk-outside) .tk-lines { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px 24px; }
 .tk-own .tk-lines { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
-:is(.tk-own, .tk-roughies) li { align-content: flex-start; }
+:is(.tk-own, .tk-roughies, .tk-outside) li { align-content: flex-start; }
+/* First, second and third place going outside our five: the chance, and who most likely. Under each other, or all three side by side */
+.tk-outside .tk-out { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1221px) { .fg-tickets .tk-out { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.tk-out b:not(.tk-num) { min-width: 2.6em; color: #fff; }
+.tk-out span { color: var(--text-muted); font-size: .88rem; }
+.tk-out .tk-num { display: inline-block; font-size: .95rem; }
+.tk-out .tk-went { flex: 1 0 100%; padding-left: 2.9em; color: var(--text); }
+.tk-outside .tk-sum { margin-bottom: 12px; }
 .tk-why { flex: 1 0 100%; color: var(--text-muted); font-size: .85rem; }
 .tk-body .tk-bet h3 { gap: 6px; }
 /* In the form guide: one panel over the full width, its heading on top, and the names beside the numbers */

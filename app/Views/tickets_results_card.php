@@ -47,7 +47,7 @@ $marked  = static fn (string $mark, array $names) => '<span class="badge ' . ['g
 $nums    = static fn (array $numbers, array $placed) => implode('', array_map(static fn ($n) => '<b class="tk-num' . (in_array($n, $placed) ? ' is-placed' : '') . '">' . esc($n) . '</b>', $numbers));
 $settled = $score !== null;
 
-// A runner with its chance, set against the result, and what speaks for and against it: one of our own 3, or a roughie
+// A runner with its chance, set against the result, and what speaks for and against it: one of our own 3, a roughie, or one outside our five
 $weighed = static function (array $x, string $label, string $without) use ($places, $settled, $nums, $pct, $mark, $ordinal): string {
     $place = $places[$x['number']] ?? null;
     $in    = $settled ? ($place ?? 99) <= 3 : null;
@@ -131,10 +131,22 @@ $weighed = static function (array $x, string $label, string $without) use ($plac
                 <section class="tk-bet tk-roughies">
                     <h3 class="an-label">Roughies</h3>
                     <ul class="tk-lines"><?php foreach ($saved['roughies'] as $x): ?><?= $weighed($x, $marked($x['mark'], TicketStats::SIGNS), 'without these signs') ?><?php endforeach; ?></ul>
-                    <?php if (! empty($saved['third']['runners'])): $third = $score['top3']['third'] ?? null; /* who took it from outside our five; null = no result yet, or not counted */ ?>
-                        <p class="tk-sum"><b><?= $pct($saved['third']['chance']) ?></b> that 3rd place goes outside our five, most likely to
-                            <?= implode(' or ', array_map(static fn ($x) => $nums([$x['number']], $third ?? []) . ' ' . $pct($x['chance']), $saved['third']['runners'])) ?><?php if ($third !== null): ?>.
-                            <span class="tk-went"><?= $third === [] ? 'It did not.' : 'It did: ' . $nums($third, $third) . (count($third) > 1 ? ' were 3rd.' : ' was 3rd.') ?></span><?php endif; ?></p>
+                </section>
+            <?php endif; ?>
+
+            <?php if (! empty($saved['outside']['places'][0]['runners'])): /* a race of five has none */
+                ['any' => $any, 'places' => $spots] = $saved['outside'];
+                $went  = $score['top3']['outside'] ?? null; // who took each place from outside our five; null = no result yet, or not counted
+                $named = array_merge(...array_map(static fn ($p) => array_column($p['runners'], 'number'), $spots)); ?>
+                <section class="tk-bet tk-outside">
+                    <h3 class="an-label">Outside our five</h3>
+                    <ul class="tk-lines tk-out"><?php foreach ($spots as $i => $p): ?>
+                        <li><span class="tk-place"><?= $ordinal($i + 1) ?></span><b><?= $pct($p['chance']) ?></b><span>most likely <?= implode(' or ', array_map(static fn ($x) => $nums([$x['number']], $went[$i] ?? []) . ' ' . $pct($x['chance']), $p['runners'])) ?></span>
+                            <?php if ($went !== null): ?><span class="tk-went"><?= $went[$i] === [] ? 'Stayed with our five.' : 'Went to ' . $nums($went[$i], $went[$i]) . '.' ?></span><?php endif; ?></li>
+                    <?php endforeach; ?></ul>
+                    <p class="tk-sum"><b><?= $pct($any) ?></b> that at least one of the first three is none of our five: our first 3 and the roughies</p>
+                    <?php if (! empty($saved['outside']['runners'])): /* saved since 2 January 2027 */ ?>
+                        <ul class="tk-lines"><?php foreach ($saved['outside']['runners'] as $x): ?><?= in_array($x['number'], $named, true) ? $weighed($x, $marked($x['mark'], TicketStats::SIGNS), 'without these signs') : '' ?><?php endforeach; ?></ul>
                     <?php endif; ?>
                 </section>
             <?php endif; ?>

@@ -114,15 +114,19 @@ final class TicketServiceTest extends CIUnitTestCase
         unset($r);
         $shown = ExoticChances::forRace($race);
         $this->service()->save('race-1', $race, null, $shown, '');
-        ['roughies' => $saved, 'third' => $third] = json_decode($this->row()['tickets'], true);
+        ['roughies' => $saved, 'outside' => $outside] = json_decode($this->row()['tickets'], true);
 
         $this->assertSame([[5, 'good', ['many 2nds and 3rds'], []], [4, 'poor', [], ['3 runs or fewer', 'first run after a break']]],
             array_map(static fn ($x) => [$x['number'], $x['mark'], $x['for'], $x['against']], $saved));
-        $this->assertEquals(array_map(static fn ($x) => ['chance' => round($x['chance'], 5), 'said' => round($x['said'], 5)] + $x, $shown['roughies']), $saved);
+        $rounded = static fn (array $x) => ['chance' => round($x['chance'], 5), 'said' => round($x['said'], 5)] + $x;
+        $this->assertEquals(array_map($rounded, $shown['roughies']), $saved);
 
-        // And with them the chance that third place goes to none of them nor the first 3, here to 6 or 7
-        $this->assertSame([6, 7], array_column($third['runners'], 'number'));
-        $this->assertSame(array_map(static fn ($p) => round($p, 5), [$shown['third']['chance'], ...array_column($shown['third']['runners'], 'chance')]), [$third['chance'], ...array_column($third['runners'], 'chance')]);
+        // And with them the chances that the first three places go to none of them nor the first 3, here to 6 or 7, and what the card says of those
+        $chances = static fn (array $outside) => [$outside['any'], ...array_merge(...array_map(static fn ($p) => [$p['chance'], ...array_column($p['runners'], 'chance')], $outside['places']))];
+        $this->assertSame([[6, 7], [6, 7], [6, 7]], array_map(static fn ($p) => array_column($p['runners'], 'number'), $outside['places']));
+        $this->assertSame(array_map(static fn ($p) => round($p, 5), $chances($shown['outside'])), $chances($outside));
+        $this->assertSame([6, 7], array_column($outside['runners'], 'number'));
+        $this->assertEquals(array_map($rounded, $shown['outside']['runners']), $outside['runners']);
     }
 
     public function testOurOwnThreeAreSavedWithTheTicketAndNeverCostOne(): void

@@ -132,13 +132,22 @@ Puntino.tickets = (() => {
             <p class="tk-sum"><b>${pct(chance)}</b> with ${bets} bets</p>`, ' tk-trifecta');
     }
 
-    // The two runners outside the first 3 with the best chance of finishing in the first three, by the odds and the signs on
-    // the race card, and what those signs are. With the first 3 they are our five: under them the chance that third place goes
-    // to another runner, and who most likely (in a race of five there is no other)
-    function roughies({ runners, roughies: rows, third }) {
-        return bet('Roughies', [], `
-            <ul class="tk-lines">${rows.map(x => `<li>${nums([x.number])}${who(runners, x.number)}<span class="tk-pct" title="${pct(x.said)} without these signs">${pct(x.chance)}</span>${graded(x.mark, 'signs')}${why(x)}</li>`).join('')}</ul>
-            ${third.runners.length ? `<p class="tk-sum"><b>${pct(third.chance)}</b> that 3rd place goes outside our five, most likely to ${third.runners.map(x => `${nums([x.number])} ${pct(x.chance)}`).join(' or ')}</p>` : ''}`, ' tk-roughies');
+    // Runners outside the first 3, each with its chance of finishing in the first three by the odds and the signs on the race card,
+    // and what those signs are
+    const signed = (runners, rows) => `<ul class="tk-lines">${rows.map(x => `<li>${nums([x.number])}${who(runners, x.number)}<span class="tk-pct" title="${pct(x.said)} without these signs">${pct(x.chance)}</span>${graded(x.mark, 'signs')}${why(x)}</li>`).join('')}</ul>`;
+
+    // The two of them with the best chance
+    const roughies = t => bet('Roughies', [], signed(t.runners, t.roughies), ' tk-roughies');
+
+    // The first 3 and the roughies are our five. Here the chance that first, second and third place go to another runner, who most
+    // likely takes each, and what the race card says of those
+    function outside({ runners, outside: { any, places, runners: others } }) {
+        if (!places[0].runners.length) return ''; // a race of five has no other
+        const named = others.filter(x => places.some(p => p.runners.some(r => r.number === x.number)));
+        return bet('Outside our five', [], `
+            <ul class="tk-lines tk-out">${places.map((p, i) => `<li><span class="tk-place">${['1st', '2nd', '3rd'][i]}</span><b>${pct(p.chance)}</b><span>most likely ${p.runners.map(x => `${nums([x.number])} ${pct(x.chance)}`).join(' or ')}</span></li>`).join('')}</ul>
+            <p class="tk-sum"><b>${pct(any)}</b> that at least one of the first three is none of our five: our first 3 and the roughies</p>
+            ${signed(runners, named)}`, ' tk-outside');
     }
 
     // UK greyhounds: why these are our first 3. They go by the odds and by how each dog ran before; whom the odds alone would have, and
@@ -155,7 +164,7 @@ Puntino.tickets = (() => {
             <p class="tk-sum">${line}</p>`, ' tk-own');
     }
 
-    const draw = t => `<div class="tk-bets">${firstThree(t)}${quinella(theQuinella(t))}${theTrifectas(t).map(trifecta).join('')}${ownThree(t)}${roughies(t)}</div>`;
+    const draw = t => `<div class="tk-bets">${firstThree(t)}${quinella(theQuinella(t))}${theTrifectas(t).map(trifecta).join('')}${ownThree(t)}${roughies(t)}${outside(t)}</div>`;
 
     // --- Times ---
     // How long to wait before a race is read again, from the time left. The server keeps a reply for a minute, so the last read
