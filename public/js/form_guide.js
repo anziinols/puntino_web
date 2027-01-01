@@ -188,8 +188,8 @@
             </section>`;
     }
 
-    // --- The AI's picks: its own top 3, given with its answers in the chat until the race is closed (chat.js, Chat controller) ---
-    const ASK_AI = 'What are your own top 3 picks for this race, and why?';
+    // --- The AI's picks: its own top 3, dangers and roughies, given with its answers in the chat until the race is closed (chat.js, Chat controller) ---
+    const ASK_AI = 'What are your own top 3 picks, dangers and roughies for this race, and why?';
     const numsOf = three => three.map(n => `<b class="tk-num">${esc(n)}</b>`).join('');
 
     // The last ones, and our first 3 to set them against. Null while it gave none
@@ -197,8 +197,9 @@
         const said = Puntino.chat?.messages().findLast(m => m.picks);
         if (!said) return null;
         const ours = (kept || t)?.runners.slice(0, 3).map(x => x.number) ?? [];
+        const named = numbers => (numbers ?? []).map(n => r.runners.find(x => x.number === n) ?? { number: n, name: '' }); // null = from before it was asked for them
         return {
-            ...said, ours, runners: said.picks.map(n => r.runners.find(x => x.number === n) ?? { number: n, name: '' }),
+            ...said, ours, runners: named(said.picks), dangers: named(said.dangers), roughies: named(said.roughies),
             only: said.picks.filter(n => !ours.includes(n)), left: ours.filter(n => !said.picks.includes(n)),
         };
     }
@@ -214,13 +215,13 @@
         const came    = ai?.runners.filter(inThree).length;
         const mark    = x => (!ran ? '' : `<span class="tk-mark ${inThree(x) ? 'is-hit' : 'is-miss'}"><span aria-hidden="true">${inThree(x) ? '✓' : '✕'}</span><span class="sr-only">${inThree(x) ? 'Hit' : 'Miss'}</span></span>
             <span class="tk-place">${x.position ? ordinal(x.position) : x.scratched ? 'Scratched' : 'Unplaced'}</span>`);
+        const part    = (name, list, under = '') => (!list.length ? '' : `<section class="tk-bet"><h3 class="an-label">${name}</h3>
+                    <ul class="tk-lines">${list.map(x => `<li>${numsOf([x.number])}<span class="tk-who">${esc(x.name)}</span>${mark(x)}</li>`).join('')}</ul>${under}</section>`);
         return `<section class="tk-race fg-tickets fg-ai">
                 <header class="tk-head"><h2>AI picks</h2><span class="tk-state">${!ai ? '' : ran ? `<span class="badge ${came === 3 ? 'badge-success' : came ? 'badge-user' : 'badge-error'}">${came} of 3 came in</span>` : ''}
                     ${ai ? `<span class="tk-info">${esc(ai.model)}, ${T.timeOf(ai.at)}</span>` : ''}</span>${ask}</header>
-                ${ai ? `<div class="tk-bets"><div class="tk-bet">
-                    <ul class="tk-lines">${ai.runners.map(x => `<li>${numsOf([x.number])}<span class="tk-who">${esc(x.name)}</span>${mark(x)}</li>`).join('')}</ul>
-                    <p class="tk-sum">${!ai.ours.length ? '' : ai.only.length ? `The AI has ${numsOf(ai.only)} where our first 3 have ${numsOf(ai.left)}` : 'The same three as our first 3'}${ai.ours.length ? '. ' : ''}<a class="link" href="#chatDock">Why: see the chat</a></p>
-                </div></div>` : `<p class="tk-info">${race.asked && !asking ? 'The AI gave no picks. <a class="link" href="#chatDock">See the chat</a>' : 'The AI can give its own top 3 for this race, to set against ours.'}</p>`}
+                ${ai ? `<div class="tk-bets">${part('Top 3', ai.runners, `
+                    <p class="tk-sum">${!ai.ours.length ? '' : ai.only.length ? `The AI has ${numsOf(ai.only)} where our first 3 have ${numsOf(ai.left)}` : 'The same three as our first 3'}${ai.ours.length ? '. ' : ''}<a class="link" href="#chatDock">Why: see the chat</a></p>`)}${part('Dangers', ai.dangers)}${part('Roughies', ai.roughies)}</div>` : `<p class="tk-info">${race.asked && !asking ? 'The AI gave no picks. <a class="link" href="#chatDock">See the chat</a>' : 'The AI can give its own top 3, dangers and roughies for this race, to set against ours.'}</p>`}
             </section>`;
     }
 
@@ -296,7 +297,11 @@
         ours?.runners.slice(0, 3).forEach(x => { picks[x.number] = 'First 3'; });
         ours?.bankers.forEach(x => { picks[x.number] = 'Banker'; });
         ours?.roughies.forEach(x => { picks[x.number] = 'Roughie'; });
-        const ai = Puntino.chat?.messages().findLast(m => m.picks)?.picks ?? [];
+        const said = Puntino.chat?.messages().findLast(m => m.picks);
+        const ai   = {}; // and the AI's
+        said?.picks.forEach(n => { ai[n] = ['AI', "One of the AI's top 3"]; });
+        said?.dangers?.forEach(n => { ai[n] = ['AI danger', 'The AI: could beat its top 3']; });
+        said?.roughies?.forEach(n => { ai[n] = ['AI roughie', 'The AI: long odds, but with a real chance of a place']; });
 
         const byWhat = ours?.runners.some(x => x.said !== undefined) // UK greyhounds
             ? 'Win = its chance to win, by the odds. First 3 = to finish in the first three, by the odds and how it ran before.'
@@ -348,7 +353,7 @@
                     ${ran ? `<td class="num fg-fin">${x.position ? ordinal(x.position) : x.scratched ? 'Scr' : '—'}</td>` : ''}
                     <td class="fg-c-num${pick === 'First 3' || pick === 'Banker' ? ' is-gold' : ''}"><b class="tk-num">${esc(x.number)}</b></td>
                     <td class="fg-c-silk">${silk(x)}</td>
-                    <td class="fg-c-runner"><span class="fg-horse">${nameOf(x, more)}</span>${pick ? ` <span class="badge ${pick === 'Roughie' ? 'badge-user' : 'badge-pending'}">${pick}</span>` : ''}${ai.includes(x.number) ? ' <span class="badge badge-ai" title="One of the AI\'s top 3">AI</span>' : ''}
+                    <td class="fg-c-runner"><span class="fg-horse">${nameOf(x, more)}</span>${pick ? ` <span class="badge ${pick === 'Roughie' ? 'badge-user' : 'badge-pending'}">${pick}</span>` : ''}${ai[x.number] ? ` <span class="badge badge-ai" title="${esc(ai[x.number][1])}">${ai[x.number][0]}</span>` : ''}
                         <div class="fg-sub">${esc(ageOf(x))}</div><div class="fg-meta-sm">${meta}</div></td>
                     ${hasBar ? `<td class="num fg-bar">${bar(x)}</td>` : ''}${wide.map(([, cls, value]) => `<td class="${cls} fg-hide-m">${value(x)}</td>`).join('')}
                     <td class="num fg-odds">${price(x) || '—'}</td>
@@ -400,7 +405,7 @@
             placed.length && ['RESULT', ...placed.map(x => join([`${ordinal(x.position)} ${x.number}. ${x.name}`, x.note, price(x)]))].join('\n'),
             r.dividends.length && ['DIVIDENDS', ...r.dividends.map(d => `${d.label}: ${d.runners} pays ${d.amount}`)].join('\n'),
             [...$('fgTickets').querySelectorAll('.tk-head, h3, li, p')].map(el => (el.matches('.tk-head') ? plain(el).replace(/^Tickets/, 'TICKETS') : `${el.matches('h3') ? '\n' : el.matches('li') ? '- ' : ''}${plain(el)}`)).join('\n'),
-            ai && ['AI PICKS (the AI\'s own top 3 from the chat, likeliest first; not our tickets)', ...ai.runners.map(x => `- ${x.number}. ${x.name}`), `Given at ${T.timeOf(ai.at)} by ${ai.model}`].join('\n'),
+            ai && ['AI PICKS (the AI\'s own, from the chat, best first; not our tickets)', ...[['Top 3', ai.runners], ['Dangers', ai.dangers], ['Roughies', ai.roughies]].filter(([, list]) => list.length).map(([name, list]) => `${name}: ${list.map(x => `${x.number}. ${x.name}`).join(', ')}`), `Given at ${T.timeOf(ai.at)} by ${ai.model}`].join('\n'),
             r.comment && `ABOUT THE RACE\n${r.comment}`,
             [`RUNNERS${ran ? ', in finishing order' : ''}`, ours && byWhat, list.some(x => x.form) && 'Form = its last places, the last run on the right (0 = 10th or worse, x = a break).'].filter(Boolean).join('\n'),
             ...list.map(runner),
