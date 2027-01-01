@@ -339,7 +339,7 @@ final class TicketStatsTest extends CIUnitTestCase
         $this->assertSame(['few', 'same', 'better', 'worse'], [TicketStats::ownVerdict($own(29, .2)), TicketStats::ownVerdict($own(300, .02)), TicketStats::ownVerdict($own(700, .02)), TicketStats::ownVerdict($own(700, -.02))]);
     }
 
-    public function testThePlacesOutsideOurFiveAreFoundAndTheThirdIsCountedAgainstItsChance(): void
+    public function testEachPlaceOutsideOurFiveIsCountedAgainstItsChance(): void
     {
         $with = static fn (array $places) => self::row($places, ['tickets' => json_encode(json_decode(self::tickets(), true) + self::rough())]);
         $rows = [
@@ -353,9 +353,34 @@ final class TicketStatsTest extends CIUnitTestCase
         ];
 
         $this->assertSame([[[], [], [1]], [[], [], []], [[1], [], []], [[], [1], [1]], [[], [], [1]], [[], [], [1]], null], array_map(static fn ($r) => TicketStats::score($r, 60, 30)['top3']['outside'], $rows));
-        $all = TicketStats::build($rows, self::CHOICES)['roughies'];
-        $this->assertSame([6, 6, 4], [$all['races'], $all['third']['races'], $all['third']['hits']]);
-        $this->assertEqualsWithDelta(6 * .3, $all['third']['expected'], 1e-9);
+        ['places' => $places, 'any' => $any] = TicketStats::build($rows, self::CHOICES)['outside'];
+        $this->assertSame([[1, 6], [1, 6], [4, 6], [5, 6]], array_map(static fn ($t) => [$t['hits'], $t['races']], [...$places, $any]));
+        $this->assertEqualsWithDelta([6 * .1, 6 * .2, 6 * .3, 6 * .5], array_column([...$places, $any], 'expected'), 1e-9);
+        $this->assertSame([[1, 0], [1, 0], [4, 1]], array_map(static fn ($t) => [$t['named'], $t['roughie']], $places)); // 1 was named each time; 8, a roughie, was third once
+    }
+
+    public function testTheSignsOfTheRunnersOutsideTheFirst3AreCountedAgainstTheirOdds(): void
+    {
+        // 5 and 8 are the roughies, 1 and 3 the others; 3 has no sign
+        $x    = static fn (int $number, float $said, array $for, array $against) => ['number' => $number, 'chance' => .9, 'said' => $said, 'mark' => 'normal', 'for' => $for, 'against' => $against];
+        $with = static fn (array $places, array $others) => self::row($places, ['tickets' => json_encode(['roughies' => [$x(5, .3, ['trap 1'], []), $x(8, .2, [], ['drawn wide'])], 'outside' => $others + self::rough()['outside']]
+            + json_decode(self::tickets(), true))]);
+        $one  = $with([4 => 1, 1 => 2, 5 => 3], ['runners' => [$x(1, .1, ['trap 1', 'drawn inside'], ['drawn wide']), $x(3, .1, [], [])]]);
+        $old  = $with([4 => 1, 7 => 2, 8 => 3], []); // saved with the roughies only
+        $old['tickets'] = json_encode(['outside' => array_diff_key(self::rough()['outside'], ['runners' => 0])] + json_decode($old['tickets'], true));
+
+        $count = static fn (array $t) => [$t['hits'], $t['races'], round($t['expected'], 9)];
+        $all   = TicketStats::build([$one, $old], self::CHOICES)['outside'];
+        $this->assertSame([3, 6, 1.2], $count($all['runners']));
+        $this->assertEquals(['trap 1' => [2, 3, .7], 'drawn inside' => [1, 1, .1]], array_map($count, $all['for']));
+        $this->assertSame(['drawn wide' => [2, 3, .5]], array_map($count, $all['against']));
+
+        // The sign furthest on its own side first, those with too few runners to judge last, however well they did
+        $many = static fn (string $side, array $signs) => array_keys(TicketStats::build(array_merge(...array_map(static fn ($sign, $did) => array_map(
+            static fn ($i) => $with($i < $did[0] ? [4 => 1, 7 => 2, 1 => 3] : [4 => 1, 7 => 2, 2 => 3], ['runners' => [$x(1, .3, $side === 'for' ? [$sign] : [], $side === 'for' ? [] : [$sign])]]), range(0, $did[1] - 1)), array_keys($signs), $signs)), self::CHOICES)['outside'][$side]);
+        $signs = ['a' => [5, 30], 'b' => [20, 30], 'c' => [10, 30], 'few' => [3, 3]];
+        $this->assertSame(['b', 'c', 'a', 'few'], array_values(array_diff($many('for', $signs), ['trap 1'])));
+        $this->assertSame(['a', 'c', 'b', 'few'], array_values(array_diff($many('against', $signs), ['drawn wide'])));
     }
 
     public function testWithoutItsDividendWhatATicketPaidIsNotKnown(): void
@@ -505,8 +530,8 @@ final class TicketStatsTest extends CIUnitTestCase
 
         $this->assertSame([0, 0, 0], [$stats['waiting'], $stats['left'], $stats['tickets']['t24']['races']]);
         $this->assertSame(['period' => [], 'fit' => []], $stats['groups']);
-        ['races' => $races, 'in' => $in, 'held' => $held, 'signs' => $signs, 'third' => $third] = $stats['roughies'];
-        $this->assertSame([0, 0, 0, [], 0], [$races, $in, $held, $signs, $third['races']]);
+        $this->assertSame(['signs' => [], 'races' => 0, 'in' => 0, 'held' => 0], $stats['roughies']);
+        $this->assertSame([0, 0, 0, 0, 0, [], []], [...array_column($stats['outside']['places'], 'races'), $stats['outside']['any']['races'], $stats['outside']['runners']['races'], $stats['outside']['for'], $stats['outside']['against']]);
         $this->assertSame([0, 0, 'few'], [$stats['own']['all']['races'], $stats['own']['changed']['races'], TicketStats::ownVerdict($stats['own'])]);
         $this->assertSame('few', TicketStats::change(...$stats['halves']['t24']));
     }

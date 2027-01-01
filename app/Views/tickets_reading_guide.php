@@ -22,7 +22,7 @@ $past = static fn (array $p) => ($p[1] < TicketStats::MIN_RACES ? 'Too rare' : r
         Neither changes a pick or a ticket.</p>
     <p class="an-rule"><strong>Outside our five.</strong> Our five are the first 3 and the roughies. For first, second and third place you see how likely it is that another runner takes it, and which two most likely, each with its chance of finishing exactly there.
         These chances tell well in which races it happens, but hardly which runner it will be: the two named are mostly the next two in the odds. Under them stands what the race card says for and against them.
-        After the race each place says whether it happened.</p>
+        After the race each place says whether it happened. The <a class="link" href="<?= site_url('analysis') ?>#outside">Analysis page</a> counts it for every place, and how often runners with each sign come in, to find signs that could improve our picks.</p>
     <p class="an-rule"><strong>UK greyhounds: odds and our own formula.</strong> The odds are right about the winner, but less so about second and third place. So for those places our own formula adds how each dog ran before:
         whether it finishes better than it starts, how often it was 2nd or 3rd, how many runs it has, how steady its times are, how long ago it last ran, and how its trap does on this course.
         The first 3, the bankers, the quinella and the trifecta all go by both. <strong>Why these 3</strong> says what counted; <strong>New</strong> marks a dog that the odds alone do not have in the first 3.

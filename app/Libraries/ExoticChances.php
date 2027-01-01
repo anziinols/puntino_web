@@ -286,7 +286,7 @@ final class ExoticChances
 
     /**
      * The any and the places of outside in forRace(). The odds tell well in which races a place goes outside our five, but hardly
-     * to whom: dev_guide/quinella-trifecta-review.md, section 16.
+     * to whom: dev_guide/quinella-trifecta-review.md, sections 16 and 17.
      */
     private static function places(array $model, array $roughies): array
     {

@@ -291,8 +291,7 @@ $changes = [
             <p class="muted-cell">No race with roughies has a result here yet.</p>
         <?php else: $pastRate = static fn (string $what) => $pct(100 * TicketStats::ROUGHIES_PAST[$what][0] / TicketStats::ROUGHIES_PAST[$what][1]); ?>
             <p class="an-sub tk-change">In <strong><?= $count($rough['races'], 'race') ?></strong> one or both came in <strong><?= $pct(100 * $rough['in'] / $rough['races']) ?></strong> of the time (past test <?= $pastRate('in') ?>).
-                Our first 3 and the roughies together held the whole first three <strong><?= $pct(100 * $rough['held'] / $rough['races']) ?></strong> of the time (past test <?= $pastRate('held') ?>).
-                Third place went outside these five <strong><?= $pct($rate($rough['third'])) ?></strong> of the time (said <?= $pct($said($rough['third'])) ?>, past test <?= $pct(100 * TicketStats::THIRD_PAST['all'][0] / TicketStats::THIRD_PAST['all'][1]) ?>).</p>
+                Our first 3 and the roughies together held the whole first three <strong><?= $pct(100 * $rough['held'] / $rough['races']) ?></strong> of the time (past test <?= $pastRate('held') ?>).</p>
             <div class="table-wrap"><table class="table an-group tk-split">
                 <thead><tr><th>Signs</th><th>Came in</th><th>Past test</th></tr></thead>
                 <tbody>
@@ -308,6 +307,8 @@ $changes = [
         <?php endif; ?>
     </section>
     </div>
+
+    <?= view('tickets_analysis_outside', ['outside' => $stats['outside'], 'races' => $rough['races'], 'strong' => $strong, 'verdicts' => $verdicts, 'cell' => $cell, 'pct' => $pct, 'count' => $count]) ?>
     <?php endif; ?>
 </section>
 

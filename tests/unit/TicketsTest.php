@@ -338,6 +338,7 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertStringContainsString('data-pending="' . (time() > 1798340520 + 600 ? 1 : 0) . '"', $waiting = $this->page('analysis'));
         $this->assertStringNotContainsString('How the tickets and the first 3 did', $waiting);
         $this->assertStringNotContainsString('Roughies by their signs', $waiting);
+        $this->assertStringNotContainsString('Outside our five', $waiting);
         $waiting = $this->saved();
         $this->assertStringContainsString('Waiting…', $waiting);
         $this->assertStringContainsString('<b class="tk-num">1</b><span class="tk-pct">90%</span>', $waiting);
@@ -443,19 +444,25 @@ final class TicketsTest extends CIUnitTestCase
         $this->assertSame([...$said, $sum, "{$six} Normal signs", "{$seven} Normal signs"], $lines()); // no result yet
 
         $result = static fn (string $places) => (new RaceTicketModel())->where('race_id', self::RACE)->set(['status' => 'resulted', 'result' => '{"places":' . $places . ',"scratched":[]}'])->update();
+        $counts = function (): array { // on the analysis page: the three places and at least one of them
+            preg_match('~id="outside">.*?<tbody>(.*?)</tbody>~s', $this->page('analysis'), $m);
+            preg_match_all('~([\d,]+) of 1, said~', $m[1], $found);
+
+            return array_map('intval', $found[1]);
+        };
         $result('{"1":1,"3":2,"5":3,"7":4}');
         $this->assertSame(array_map(static fn ($line) => "{$line} Stayed with our five.", $said), array_slice($lines(), 0, 3));
-        $this->assertMatchesRegularExpression('~Third place went outside these five <strong>0%</strong> of the time \(said \d+%, past test 23%\)~', $this->page('analysis'));
+        $this->assertSame([0, 0, 0, 0], $counts());
         $result('{"6":1,"3":2,"7":3,"5":4}');
         $this->assertSame(["{$said[0]} Went to 6.", "{$said[1]} Stayed with our five.", "{$said[2]} Went to 7."], array_slice($lines(), 0, 3));
-        $this->assertStringContainsString('Third place went outside these five <strong>100%</strong> of the time', $this->page('analysis'));
+        $this->assertSame([1, 0, 1, 1], $counts());
         $this->assertMatchesRegularExpression('~^6 \d+% ✓ Hit 1st Normal signs$~', $lines()[4]);
 
         // A race that was saved before these chances were: worked out from its odds, without what the race card said of the others
         $row = (new RaceTicketModel())->where('race_id', self::RACE)->first();
         (new RaceTicketModel())->update($row['id'], ['tickets' => json_encode(array_diff_key(json_decode($row['tickets'], true), ['outside' => 0]))]);
         $this->assertSame(["{$said[0]} Went to 6.", "{$said[1]} Stayed with our five.", "{$said[2]} Went to 7.", $sum], $lines());
-        $this->assertStringContainsString('Third place went outside these five <strong>100%</strong> of the time', $this->page('analysis'));
+        $this->assertSame([1, 0, 1, 1], $counts());
 
         // In a race of five there is no other, so there is nothing to say
         (new RaceTicketModel())->where('race_id', self::RACE)->delete();

@@ -113,14 +113,18 @@ final class TicketStats
      *
      * @return array{
      *     waiting: int, left: int, tickets: array<string, array>, halves: array<string, array{0: array, 1: array}>,
-     *     groups: array<string, list<array<string, string|array>>>, roughies: array{races: int, in: int, held: int, signs: array<string, array>, third: array},
+     *     groups: array<string, list<array<string, string|array>>>, roughies: array{races: int, in: int, held: int, signs: array<string, array>},
+     *     outside: array{places: list<array>, any: array, runners: array, for: array<string, array>, against: array<string, array>},
      *     own: array{all: array, changed: array, surer: float, spread: float}, counted: list<array{0: array, 1: array}>
      * } waiting and left = the races listed() with these choices that have no result yet, or are not counted; tickets = by
      *     ticket (TICKETS), and 'top3'; halves = the earlier and the later half of the races, by ticket shown(); groups = by
      *     period (newest first), each with its label and a total by ticket shown(), and for 'top3' by fit (best first); roughies =
      *     of the races listed() that were saved with them: how many had one in the first three (in), in how many the top 3 and
-     *     the roughies held the whole first three (held), by their signs (SIGNS) a total that counts every roughie, and a total of
-     *     third place going outside our five (third); own = of the races listed() that were saved with our own 3: as OWN_PAST, surer
+     *     the roughies held the whole first three (held), and by their signs (SIGNS) a total that counts every roughie; outside = of the
+     *     same races: for first, second and third place a total of it going outside our five, with in how many of those one of the runners
+     *     named for it took it (named) and in how many races a roughie did (roughie), and a total of at least one place doing so (any). Then
+     *     totals that count every runner outside our first 3 that was saved with its signs, when it finished in the first three: all of them
+     *     (runners), and by each sign that spoke for or against them, the one furthest on its own side first (bySign()); own = of the races listed() that were saved with our own 3: as OWN_PAST, surer
      *     and spread being the sums of that of ownResult() and of its squares; counted = every race with a result that counts, whatever the
      *     choices, and its score(), for TicketPatterns
      */
@@ -132,7 +136,8 @@ final class TicketStats
         $groups  = ['period' => [], 'fit' => []];
         $counted = [];
         $waiting = $left = 0;
-        $rough   = ['races' => 0, 'in' => 0, 'held' => 0, 'signs' => [], 'third' => self::NOTHING];
+        $rough   = ['races' => 0, 'in' => 0, 'held' => 0, 'signs' => []];
+        $outside = ['places' => array_fill(0, 3, self::NOTHING + ['named' => 0, 'roughie' => 0]), 'any' => self::NOTHING, 'runners' => self::NOTHING, 'for' => [], 'against' => []];
         $own     = self::noOwn();
         $dates   = array_column($rows, 'race_date');
         $days    = $dates === [] ? 0 : (strtotime(max($dates)) - strtotime(min($dates))) / DAY;
@@ -163,7 +168,8 @@ final class TicketStats
             }
             $saved = json_decode($row['tickets'], true);
             if (! empty($saved['roughies']) && self::listed($row, $f)) { // none = saved without them
-                self::addRoughies($rough, $saved, self::result($row)['places'], $score['top3']);
+                self::addRoughies($rough, $saved, self::result($row)['places'], $score['top3']['placed']);
+                self::addOutside($outside, $saved, self::result($row)['places'], $score['top3']['outside']);
             }
             if (isset($saved['own']) && self::listed($row, $f)) { // UK greyhounds
                 self::addOwn($own, self::ownResult(self::fromOdds($row), $saved['own'], self::result($row)['places']));
@@ -180,6 +186,7 @@ final class TicketStats
             'halves'   => array_map(self::halves(...), $scores),
             'groups'   => array_map(array_values(...), $groups),
             'roughies' => ['signs' => array_intersect_key(array_replace(self::SIGNS, $rough['signs']), $rough['signs'])] + $rough,
+            'outside'  => ['for' => self::bySign($outside['for'], 1), 'against' => self::bySign($outside['against'], -1)] + $outside,
             'own'      => $own,
             'counted'  => $counted,
         ];
@@ -487,14 +494,13 @@ final class TicketStats
     }
 
     /**
-     * Counts the roughies of a race, each against the chance its odds alone gave it, and whether third place went outside our
-     * five, against the chance of that.
+     * Counts the roughies of a race, each against the chance its odds alone gave it.
      *
      * @param array                  $saved  the row's tickets, decoded
      * @param array<int|string, int> $places the finishing places
-     * @param array                  $top3   what its top 3 did: score()
+     * @param int                    $placed how many of its top 3 finished in the first three
      */
-    private static function addRoughies(array &$total, array $saved, array $places, array $top3): void
+    private static function addRoughies(array &$total, array $saved, array $places, int $placed): void
     {
         $in = 0;
         foreach ($saved['roughies'] as ['number' => $number, 'said' => $said, 'mark' => $mark]) {
@@ -505,8 +511,54 @@ final class TicketStats
         }
         $total['races']++;
         $total['in']   += $in > 0 ? 1 : 0;
-        $total['held'] += $top3['placed'] + $in >= 3 ? 1 : 0;
-        self::add($total['third'], ['hit' => $top3['outside'][2] !== [], 'chance' => $saved['outside']['places'][2]['chance']]);
+        $total['held'] += $placed + $in >= 3 ? 1 : 0;
+    }
+
+    /**
+     * Counts which of the first three places of a race went outside our five, against the chance of that; and the runners outside its
+     * first 3, each against the chance its odds alone gave it, by the signs that spoke for and against it. A race saved before
+     * 2 January 2027 has the signs of its roughies only.
+     *
+     * @param array                  $saved  the row's tickets, decoded
+     * @param array<int|string, int> $places the finishing places
+     * @param list<list<int|string>> $went   who took each place from outside our five: score()
+     */
+    private static function addOutside(array &$total, array $saved, array $places, array $went): void
+    {
+        $orders   = self::winners($places)['trifecta']; // more than one after a dead heat
+        $roughies = array_column($saved['roughies'], 'number');
+        foreach ($saved['outside']['places'] as $i => $said) {
+            self::add($total['places'][$i], ['hit' => $went[$i] !== [], 'chance' => $said['chance']]);
+            $total['places'][$i]['named']   += array_intersect($went[$i], array_column($said['runners'], 'number')) === [] ? 0 : 1;
+            $total['places'][$i]['roughie'] += $went[$i] !== [] || array_intersect(array_column($orders, $i), $roughies) === [] ? 0 : 1;
+        }
+        self::add($total['any'], ['hit' => array_filter($went) !== [], 'chance' => $saved['outside']['any']]);
+
+        foreach ([...$saved['roughies'], ...$saved['outside']['runners'] ?? []] as $x) {
+            $did = ['hit' => ($places[$x['number']] ?? 99) <= 3, 'chance' => $x['said']];
+            self::add($total['runners'], $did);
+            foreach (['for', 'against'] as $side) {
+                foreach ($x[$side] as $sign) {
+                    $total[$side][$sign] ??= self::NOTHING;
+                    self::add($total[$side][$sign], $did);
+                }
+            }
+        }
+    }
+
+    /**
+     * The totals of the signs, the one furthest on its own side of the chances given first, as far as luck allows for; those with too few
+     * runners to judge come last.
+     *
+     * @param array<string, array> $signs
+     * @param int                  $side  1 = they speak for a runner, so they should come in more often than said; -1 = against it
+     */
+    private static function bySign(array $signs, int $side): array
+    {
+        $far = static fn (array $t) => $side * ($t['hits'] - $t['expected']) / sqrt($t['variance']);
+        uasort($signs, static fn ($a, $b) => ($b['races'] >= self::MIN_RACES) <=> ($a['races'] >= self::MIN_RACES) ?: $far($b) <=> $far($a));
+
+        return $signs;
     }
 
     /** Counts our own 3 of a race beside its first 3 by the odds. */
