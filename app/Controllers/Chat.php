@@ -5,12 +5,15 @@ namespace App\Controllers;
 use App\Libraries\ChatService;
 use App\Libraries\ChatTools;
 use App\Models\AuditLogModel;
+use App\Models\RaceChatModel;
 use InvalidArgumentException;
 use Throwable;
 
 /**
  * The AI chat on every page (ChatService). Racing data only.
- * POST chat         ask a question (JSON: question, history, page {url, title, text})
+ * POST chat            ask a question (JSON: question, history, page {url, title, text}). On the form guide also race, the id of the
+ *                      race: its chat is saved with it, and what was said before is taken from there instead of from the browser
+ * GET chat/race?id=    the saved chat of a race (JSON)
  */
 class Chat extends BaseController
 {
@@ -24,12 +27,18 @@ class Chat extends BaseController
 
         $body  = (array) ($this->request->getJSON(true) ?? []);
         $audit = new AuditLogModel();
+        $chats = new RaceChatModel();
+        $race  = isset($body['race']) ? self::raceId($body['race']) : '';
+        if ($race === null) {
+            return $this->reply(422, ['error' => 'Invalid race id.']);
+        }
+        $saving = $race !== '' && $chats->ready();
 
         try {
             $result = (new ChatService())->ask(
                 new ChatTools(),
-                self::page((array) ($body['page'] ?? [])),
-                (array) ($body['history'] ?? []),
+                self::page((array) ($body['page'] ?? [])) + ['race' => $race],
+                $saving ? $chats->messages($race) : (array) ($body['history'] ?? []),
                 (string) ($body['question'] ?? ''),
             );
         } catch (InvalidArgumentException $e) {
@@ -45,7 +54,21 @@ class Chat extends BaseController
             . ($result['cost'] !== null ? ', $' . round($result['cost'], 6) : '')
             . ($result['tools'] ? ', data read: ' . implode(', ', array_unique($result['tools'])) : '') . '.');
 
-        return $this->reply(200, ['answer' => $result['answer'], 'model' => $result['model']]);
+        return $this->reply(200, ['answer' => $result['answer'], 'model' => $result['model']]
+            + ($saving ? ['saved' => $this->save($race, trim((string) $body['question']), $result)] : []));
+    }
+
+    public function race()
+    {
+        session()->close(); // as in ask()
+        $race = self::raceId($this->request->getGet('id'));
+        if ($race === null) {
+            return $this->reply(422, ['error' => 'Invalid race id.']);
+        }
+        $chats = new RaceChatModel();
+        $ready = $chats->ready();
+
+        return $this->reply(200, ['saving' => $ready, 'messages' => $ready ? $chats->messages($race) : []]);
     }
 
     /**
@@ -66,6 +89,32 @@ class Chat extends BaseController
             'title' => $str($page['title'] ?? '', 150),
             'text'  => preg_match('#^admin(/|$)#', $path) ? '' : $str($page['text'] ?? ''),
         ];
+    }
+
+    /** The feed's id of a race (a UUID); null = it is none. */
+    private static function raceId(mixed $id): ?string
+    {
+        return is_string($id) && preg_match('/^[0-9a-f-]{36}$/i', $id) ? strtolower($id) : null;
+    }
+
+    /** @return array{by: ?string, at: string}|null who asked and when; null = it could not be saved: the page still shows the answer */
+    private function save(string $race, string $question, array $result): ?array
+    {
+        try {
+            (new RaceChatModel())->insert([
+                'race_id'  => $race,
+                'user_id'  => session()->get('user_id'),
+                'question' => $question,
+                'answer'   => $result['answer'],
+                'model'    => mb_substr($result['model'], 0, 150),
+            ]);
+
+            return ['by' => session()->get('name'), 'at' => gmdate('c')];
+        } catch (Throwable $e) {
+            log_message('error', 'AI chat: an answer about race {race} was not saved: {msg}', ['race' => $race, 'msg' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     private function reply(int $status, array $body)

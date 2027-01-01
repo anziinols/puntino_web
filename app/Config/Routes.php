@@ -27,6 +27,7 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->addRedirect('tickets', 'dashboard');
     $routes->addRedirect('tickets/results', 'analysis');
     $routes->post('chat', 'Chat::ask');
+    $routes->get('chat/race', 'Chat::race');
     $routes->get('profile', 'Profile::index');
     $routes->put('profile', 'Profile::update');
     $routes->put('profile/password', 'Profile::password');

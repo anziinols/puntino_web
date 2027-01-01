@@ -71,7 +71,7 @@ class Ai extends BaseConfig
      *  they answer, so keep it generous; you pay only for tokens actually used. */
     public int $chatMaxTokens = 8000;
 
-    /** Earlier chat messages (questions and answers) sent with each question. */
+    /** Earlier chat messages (questions and answers) sent with each question; on the form guide the whole saved chat of the race is. */
     public int $chatHistory = 10;
 
     /** Rounds of tool calls the chat model may make for one question before it must answer. */

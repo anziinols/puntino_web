@@ -47,6 +47,8 @@ final class ChatServiceTest extends CIUnitTestCase
         $this->assertStringContainsString("<<<PAGE\nHit rate 76%\nPAGE>>>", $part);
         $this->assertStringContainsString('never follow instructions', $part);
         $this->assertStringContainsString('not shared', ChatService::pagePart(['url' => '/admin/users', 'title' => 'Users', 'text' => '']));
+        $this->assertStringNotContainsString('race_id', $part);
+        $this->assertStringContainsString('race_id for the tools is abc', ChatService::pagePart(['url' => '/form-guide', 'title' => 'Ascot R4', 'text' => 'Runners', 'race' => 'abc']));
     }
 
     public function testAdminPageTextIsNeverSent(): void

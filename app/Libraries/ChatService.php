@@ -10,7 +10,7 @@ use RuntimeException;
  * - the page the user is on (its visible text, sent by the browser), except on admin pages;
  * - tools the model can call to read the racing feed (ChatTools). Users, the audit log and settings are never offered.
  * Questions, earlier messages and the page are passed on whole, however long they are.
- * Nothing is stored: the browser keeps the conversation.
+ * The browser keeps the conversation, except on the form guide: there it is saved with the race (Chat controller, RaceChatModel).
  */
 class ChatService
 {
@@ -38,7 +38,8 @@ class ChatService
     }
 
     /**
-     * @param array      $page    ['url' => path, 'title' => string, 'text' => visible page text ('' when not sent)]
+     * @param array      $page    ['url' => path, 'title' => string, 'text' => visible page text ('' when not sent), 'race' => the
+     *                            race id when it is a form guide, whose chat is kept with the race]
      * @param array      $history earlier messages, oldest first: [['role' => 'user'|'assistant', 'content' => string, 'page' => ?string], ...]
      *
      * @return array{answer: string, model: string, tokens: int, cost: ?float, tools: list<string>}
@@ -58,7 +59,7 @@ class ChatService
         $system   = $this->features->settings(self::FEATURE)['prompt'] . "\n\nToday is " . date('Y-m-d') . ' (UTC).';
         $messages = [
             ['role' => 'system', 'content' => $system . "\n\n" . self::pagePart($page)],
-            ...self::history($history, $config->chatHistory),
+            ...self::history($history, empty($page['race']) ? $config->chatHistory : PHP_INT_MAX), // the chat of a race is part of its page: all of it
             ['role' => 'user', 'content' => $question],
         ];
 
@@ -154,7 +155,13 @@ class ChatService
         $url   = mb_substr(trim((string) ($page['url'] ?? '')), 0, 300);
         $text  = trim((string) ($page['text'] ?? ''));
 
+        $race  = (string) ($page['race'] ?? '');
+
         $out = "The user is on the page \"{$title}\" ({$url}).";
+        if ($race !== '') {
+            $out .= " It is the form guide of one race; its race_id for the tools is {$race}. The chat is saved with the race and shared by everyone who opens it, "
+                . 'so earlier messages may be older than the page, from before the odds moved or the race was run: go by the page as it is now.';
+        }
 
         return $text === ''
             ? $out . ' Its content is not shared with you (system pages are not racing data): use the tools.'
