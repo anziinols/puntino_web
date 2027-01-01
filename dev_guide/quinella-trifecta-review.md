@@ -601,8 +601,36 @@ in 37% of them against 17% (saved races: 38% against 16%).
 
 - **The two named** took it in 64% of the races where it happened: they are third in 15.0% of all races, said 14.4%. They are nearly always the next two in the
   odds, so they are no tip, only the likeliest of the rest.
-- **Saved** in `race_tickets`, field `tickets`, as `third`: its `chance` and the `runners` named. No migration. For races saved with roughies before that
-  `TicketStats::complete()` works it out from the saved odds and roughies when they are read.
-- **Judged** on the analysis page, *Roughies by their signs*: how often third place went outside our five, and how often it was said to. On the Results tab the
-  card adds *It did: 9 was 3rd* or *It did not*. It is no bet, so it counts for no hit. The first 112 saved races: 26 = 23%, said 24%.
+- **Saved** in `race_tickets`, field `tickets`, as `third` until 2 January 2027; since then as part of `outside` (section 17).
+- It is no bet, so it counts for no hit. The first 112 saved races: 26 = 23%, said 24%.
 - It changes no pick and no ticket.
+
+## 17. First, second and third place outside our five (2 January 2027)
+
+The user asked for the line of section 16 for the whole top 3, to measure how our picks are made and to find signs that could improve them.
+
+**On every race card** stands *Outside our five*: for 1st, 2nd and 3rd place the chance that a runner takes it that is neither in our first 3 nor a roughie, and the two
+most likely, each with its chance of finishing exactly there; the chance that at least one of the three places goes that way; and under it those runners with what the race card
+says for and against them, as for the roughies. After the race each place says *Went to 9* or *Stayed with our five*.
+
+- **Formula** (`ExoticChances::places()`): the chances of all orders of the ticket formula (section 8), added up by who is first, second and third. Third place comes out
+  as in section 16 (the same in all 701 races saved with it). It changes no pick and no ticket.
+- **Check** on the 826 races saved from 29 December 2026 to 1 January 2027 that have roughies and a result:
+
+| | It happened | The card says | To one of the two named | Past races, five shortest prices |
+|---|---|---|---|---|
+| 1st | 10.9% | 9.8% | 61 of 90 | 9.4% |
+| 2nd | 15.7% | 16.5% | 87 of 130 | 16.2% |
+| 3rd | 23.5% | 23.1% | 115 of 194 | 23.5% |
+| at least one | 40.8% | 41.7% | | 41.3% |
+
+  The chance of at least one place tells the races apart: said under 30%, 35 of 261; 60% or more, 155 of 211. In the past races: greyhounds 23%, thoroughbreds 51%, harness 54%.
+- **Saved** in `race_tickets`, field `tickets`, as `outside`: `any`, the three `places` (`chance` and the `runners` named) and `runners`, every runner outside our five with its
+  chance, what the odds alone said, and its signs. No migration. For races saved before, `TicketStats::complete()` works out `any` and `places` from the saved odds
+  and roughies; what the race card said of the others was not saved, so there the signs are those of the roughies only.
+- **Judged** on the analysis page, *Outside our five*: each place against the chance given, who took it (one we named, a roughie, one of our first 3), and *Which signs bring a
+  runner in*: every runner outside our first 3 by each sign of `Roughies`, how often it came in against what its odds said. Better or worse only beyond three standard
+  deviations and from 30 runners on.
+- **So far no sign stands out** (1,652 roughies). Furthest from what was said: trap 1, which should speak for a greyhound, 21 of 72 = 29%, said 44%; runners that settle behind the
+  leaders 41%, said 35%; runners near the lead 31%, said 39%. With 27 signs, gaps like these come by luck too. Look again after a few thousand races, and test a sign
+  on races after the ones it was found in before it changes a pick: section 16 found that signs chosen on half of the days did nothing on the other half.
