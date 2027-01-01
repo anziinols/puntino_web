@@ -7,6 +7,8 @@
  * The form guide has a chat of its own for every race, saved on the server with the race. There the panel is part of the page
  * (#chatDock) until the button opens it beside the page, form_guide.js says which race is shown (Puntino.chat.load()), and the
  * assistant gets everything about it, also what is folded in (Puntino.formGuide.text()).
+ * A question goes on when the page is left or another app comes to the front: the server finishes it and keeps the reply, which
+ * is fetched once the page is back (reply()).
  * Answers are Markdown, shown as HTML with marked and DOMPurify (public/js/lib).
  */
 (() => {
@@ -21,15 +23,31 @@
     const suggest = document.getElementById('chatSuggest');
     const about   = document.getElementById('chatAbout');
     const dock    = document.getElementById('chatDock'); // only on the form guide
-    const { chatUrl: CHAT_URL, raceUrl: RACE_URL } = box.dataset;
+    const { chatUrl: CHAT_URL, raceUrl: RACE_URL, answerUrl: ANSWER_URL } = box.dataset;
     const SHARE   = box.dataset.sharePage === '1';
     const KEY     = 'puntino.chat';
     const HISTORY = 10;
+    const LONGEST = 10 * 60000; // after this no answer is expected any more (Chat::LONGEST)
 
     let race    = null; // on the form guide: the id of the race whose chat is shown
     let history = [];
     if (!dock) { try { history = JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch { history = []; } }
     const save = () => { if (dock) return; try { sessionStorage.setItem(KEY, JSON.stringify(history.slice(-40))); } catch { /* storage full or off */ } };
+
+    // The question that is being answered, so that the page knows of it when it is opened again. That of a race also when the phone
+    // has closed the app meanwhile
+    const WAITING = dock ? localStorage : sessionStorage;
+    const waiting = {
+        key: () => `${KEY}.waiting${race ? `.${race}` : ''}`,
+        get() { // the server keeps its reply for an hour (Chat::KEPT)
+            try {
+                const asked = JSON.parse(WAITING.getItem(this.key()));
+                return asked && Date.now() - Date.parse(asked.at) < 60 * 60000 ? asked : null;
+            } catch { return null; }
+        },
+        set(asked) { try { WAITING.setItem(this.key(), JSON.stringify(asked)); } catch { /* storage full or off */ } },
+        clear: key => { try { WAITING.removeItem(key); } catch { /* off */ } },
+    };
 
     // --- Drawing ---
     // Answers are Markdown: marked converts them, DOMPurify keeps only text formatting. No images: loading
@@ -163,8 +181,53 @@
         const res = await fetch(url, { ...options, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...options.headers } });
         let data = {};
         try { data = await res.json(); } catch { /* not JSON */ }
-        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        if (data.error) throw Object.assign(new Error(data.error), { said: true }); // by the app, so this is the reply
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return data;
+    }
+    const replyTo = asked => request(`${ANSWER_URL}?${new URLSearchParams({ id: asked.id })}`);
+
+    // The reply to a question. A phone cuts the connection when another app is in front, but the server goes on and keeps its reply:
+    // it is asked for when the connection broke, when the page is in view again, and when the page was opened anew (sent = null)
+    function reply(asked, sent) {
+        return new Promise((resolve, reject) => {
+            let timer, looking = false, ended = false, unknown = 0;
+            const end = (how, what) => {
+                ended = true;
+                clearTimeout(timer);
+                document.removeEventListener('visibilitychange', back);
+                how(what);
+            };
+            async function look() {
+                if (looking || ended) return;
+                looking = true;
+                clearTimeout(timer);
+                try {
+                    const data = await replyTo(asked);
+                    if (ended) return;
+                    if (data.answer !== undefined) return end(resolve, data);
+                    unknown = data.running ? 0 : unknown + 1;
+                } catch (err) {
+                    if (ended) return;
+                    if (err.said) return end(reject, err);
+                    // no connection yet: try again
+                } finally {
+                    looking = false;
+                }
+                if (unknown >= (sent ? 15 : 3)) return end(reject, new Error('The question did not reach the server. Ask it again.')); // while it is being sent it may still get there
+                if (Date.now() - Date.parse(asked.at) > LONGEST) return end(reject, new Error('No answer came. Ask it again.'));
+                timer = setTimeout(look, 2000);
+            }
+            const back = () => { if (!document.hidden) look(); };
+            document.addEventListener('visibilitychange', back);
+            if (!sent) return look();
+            sent.then(data => { if (!ended) end(resolve, data); }, err => {
+                if (ended) return;
+                if (err.said) return end(reject, err);
+                sent = null;
+                look();
+            });
+        });
     }
 
     // --- The panel ---
@@ -187,6 +250,7 @@
     panel.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { toggle(false); openBtn.focus(); } });
     document.getElementById('chatClear')?.addEventListener('click', () => {
         stop(busy);
+        waiting.clear(waiting.key());
         history = [];
         save();
         render();
@@ -202,11 +266,16 @@
         } else if (busy) return;
         const mine = start();
         try {
-            const data = await request(`${RACE_URL}?${new URLSearchParams({ id })}`);
+            // A question that was being answered when the page was left. Once it is done the chat below has it
+            const asked = waiting.get();
+            const state = asked && await replyTo(asked).then(data => (data.answer === undefined ? 'open' : 'done'), err => (err.said ? 'failed' : 'open'));
+            const data  = await request(`${RACE_URL}?${new URLSearchParams({ id })}`);
             if (mine !== busy) return;
             history = data.messages;
             if (!data.saving) about.textContent = 'Not saved yet: an admin needs to run the new migrations under System → Migrations';
             render();
+            if (state === 'done' && data.saving) waiting.clear(waiting.key());
+            else if (asked) return follow(asked, null);
         } catch (err) {
             console.error('[Chat Error]', err);
             if (mine === busy) addError(`The saved chat could not be loaded: ${err.message}`);
@@ -243,43 +312,55 @@
         question = question.trim();
         if (!question || busy || !form) return;
         if (dock && !race) return addError('Open a race first.');
-        const mine = start(), asked = race;
-        if (suggest) suggest.hidden = true;
 
-        const earlier = history.slice(-HISTORY);
-        const page    = pageInfo();
-        const said    = { role: 'user', content: question, page: page.title, at: new Date().toISOString() };
-        const bubble  = add(said);
-        const wait    = addNote('', 'chat-msg-wait');
+        const page  = pageInfo();
+        const asked = { // its id: letters and digits, made here because crypto.randomUUID() needs https
+            id: Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(12)), n => (n % 36).toString(36)).join(''),
+            question, page: page.title, at: new Date().toISOString(),
+        };
+        waiting.set(asked);
+        await follow(asked, request(CHAT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...Puntino.csrfHeaders() },
+            body: JSON.stringify({ id: asked.id, question, history: history.slice(-HISTORY), page, ...(race && { race }) }),
+        }));
+    }
+
+    // Shows a question and waits for its answer. sent = the request it went with; null = it was asked before the page was opened
+    async function follow(asked, sent) {
+        const mine = start(), key = waiting.key();
+        if (suggest) suggest.hidden = true;
+        const question = { role: 'user', content: asked.question, page: asked.page, at: asked.at };
+        const bubble   = add(question);
+        const wait     = addNote('', 'chat-msg-wait');
         wait.innerHTML = '<span class="chat-dots"><i></i><i></i><i></i></span>';
         showNewest();
 
         try {
-            const data = await request(CHAT_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...Puntino.csrfHeaders() },
-                body: JSON.stringify({ question, history: earlier, page, ...(asked && { race: asked }) }),
-            });
-            if (mine !== busy) {
-                if (asked && asked === race) load(asked); // left and opened again meanwhile: it is saved there now
-                return;
+            const data = await reply(asked, sent);
+            waiting.clear(key);
+            if (mine !== busy) return; // another race is shown: this one has it saved
+            if (!sent && data.saved) { // as it was saved, with what others asked meanwhile
+                stop(mine);
+                return load(race);
             }
             wait.remove();
-            if (data.saved) said.by = data.saved.by;
-            footOfQuestion(bubble, said);
+            if (data.saved) question.by = data.saved.by;
+            footOfQuestion(bubble, question);
             const answer = { role: 'assistant', content: data.answer, model: data.model, took: data.took, at: data.at };
             add(answer);
-            history.push(said, answer); // an unanswered question is not sent again as context
+            history.push(question, answer);
             save();
             if (data.saved === null) addError('This answer could not be saved: it is gone once you leave the page.');
         } catch (err) {
             console.error('[Chat Error]', err);
+            waiting.clear(key);
             if (mine !== busy) return;
             wait.remove();
             bubble.classList.add('is-failed');
             addError(err.message);
         } finally {
-            const here = mine === busy && (isOpen() || panel.contains(document.activeElement)); // not when the user went on reading the page
+            const here = mine === busy && sent && (isOpen() || panel.contains(document.activeElement)); // not when the user went on reading the page
             stop(mine);
             if (here) input?.focus({ preventScroll: true });
         }
@@ -309,4 +390,5 @@
     if (dock) toggle(false);
     render();
     if (dock && Puntino.formGuide?.raceId()) load(Puntino.formGuide.raceId()); // opened before this script was here
+    else if (!dock && waiting.get()) follow(waiting.get(), null); // asked on the page before this one
 })();

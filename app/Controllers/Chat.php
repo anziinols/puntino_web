@@ -12,11 +12,19 @@ use Throwable;
 /**
  * The AI chat on every page (ChatService). Racing data only.
  * POST chat            ask a question (JSON: question, history, page {url, title, text}). On the form guide also race, the id of the
- *                      race: its chat is saved with it, and what was said before is taken from there instead of from the browser
+ *                      race: its chat is saved with it, and what was said before is taken from there instead of from the browser.
+ *                      With id, a name the browser makes up for the question, the reply is kept for an hour, and it is finished even
+ *                      when the browser is gone: phones cut the connection when another app comes to the front
+ * GET chat/answer?id=  the reply to that question: the same as POST chat gave, or running = it is still being answered (JSON)
  * GET chat/race?id=    the saved chat of a race (JSON)
  */
 class Chat extends BaseController
 {
+    /** How long a reply is kept for a browser that lost its connection, and the longest the AI may take, in seconds. */
+    private const KEPT = HOUR;
+
+    private const LONGEST = 600;
+
     public function ask()
     {
         if ($this->throttled('chat', 10)) {
@@ -24,40 +32,30 @@ class Chat extends BaseController
         }
 
         session()->close(); // the model and its tools can be slow: do not hold the session lock
+        ignore_user_abort(true);
+        set_time_limit(self::LONGEST);
 
-        $body  = (array) ($this->request->getJSON(true) ?? []);
-        $audit = new AuditLogModel();
-        $chats = new RaceChatModel();
-        $race  = isset($body['race']) ? self::raceId($body['race']) : '';
-        if ($race === null) {
-            return $this->reply(422, ['error' => 'Invalid race id.']);
-        }
-        $saving = $race !== '' && $chats->ready();
-
-        try {
-            $started = hrtime(true);
-            $result  = (new ChatService())->ask(
-                new ChatTools(),
-                self::page((array) ($body['page'] ?? [])) + ['race' => $race],
-                $saving ? $chats->messages($race) : (array) ($body['history'] ?? []),
-                (string) ($body['question'] ?? ''),
-            );
-            $took = intdiv(hrtime(true) - $started, 1_000_000);
-        } catch (InvalidArgumentException $e) {
-            return $this->reply(422, ['error' => $e->getMessage()]);
-        } catch (Throwable $e) {
-            log_message('error', 'AI chat failed: {msg}', ['msg' => $e->getMessage()]);
-            $audit->record('ai_chat', false, 'AI chat failed: ' . mb_substr($e->getMessage(), 0, 300));
-
-            return $this->reply(502, ['error' => 'The AI could not answer: ' . mb_substr($e->getMessage(), 0, 300)]);
+        $body = (array) ($this->request->getJSON(true) ?? []);
+        $key  = self::replyKey($body['id'] ?? null);
+        if ($key !== null) {
+            self::forgetOldReplies();
+            cache()->save($key, [200, ['running' => true]], self::KEPT);
         }
 
-        $audit->record('ai_chat', true, "AI chat · {$result['model']}, {$result['tokens']} tokens"
-            . ($result['cost'] !== null ? ', $' . round($result['cost'], 6) : '')
-            . ($result['tools'] ? ', data read: ' . implode(', ', array_unique($result['tools'])) : '') . '.');
+        $reply = $this->answered($body);
+        if ($key !== null) {
+            cache()->save($key, $reply, self::KEPT);
+        }
 
-        return $this->reply(200, ['answer' => $result['answer'], 'model' => $result['model'], 'at' => gmdate('c'), 'took' => $took]
-            + ($saving ? ['saved' => $this->save($race, trim((string) $body['question']), $result, $took)] : []));
+        return $this->reply(...$reply);
+    }
+
+    public function answer()
+    {
+        session()->close(); // as in ask()
+        $key = self::replyKey($this->request->getGet('id'));
+
+        return $this->reply(...(($key === null ? null : cache($key)) ?? [200, ['running' => false]])); // not known: it never came here
     }
 
     public function race()
@@ -93,6 +91,48 @@ class Chat extends BaseController
         ];
     }
 
+    /**
+     * Asks the AI and saves the chat of a race.
+     *
+     * @return array{0: int, 1: array} the status and the body of the reply: error, or answer, model, at (when it came), took
+     *     (milliseconds), and on the form guide saved: who asked; null = it could not be saved
+     */
+    private function answered(array $body): array
+    {
+        $audit = new AuditLogModel();
+
+        try {
+            $race = isset($body['race']) ? self::raceId($body['race']) : '';
+            if ($race === null) {
+                throw new InvalidArgumentException('Invalid race id.');
+            }
+            $chats   = new RaceChatModel();
+            $saving  = $race !== '' && $chats->ready();
+            $started = hrtime(true);
+            $result  = (new ChatService())->ask(
+                new ChatTools(),
+                self::page((array) ($body['page'] ?? [])) + ['race' => $race],
+                $saving ? $chats->messages($race) : (array) ($body['history'] ?? []),
+                (string) ($body['question'] ?? ''),
+            );
+            $took = intdiv(hrtime(true) - $started, 1_000_000);
+        } catch (InvalidArgumentException $e) {
+            return [422, ['error' => $e->getMessage()]];
+        } catch (Throwable $e) {
+            log_message('error', 'AI chat failed: {msg}', ['msg' => $e->getMessage()]);
+            $audit->record('ai_chat', false, 'AI chat failed: ' . mb_substr($e->getMessage(), 0, 300));
+
+            return [502, ['error' => 'The AI could not answer: ' . mb_substr($e->getMessage(), 0, 300)]];
+        }
+
+        $audit->record('ai_chat', true, "AI chat · {$result['model']}, {$result['tokens']} tokens"
+            . ($result['cost'] !== null ? ', $' . round($result['cost'], 6) : '')
+            . ($result['tools'] ? ', data read: ' . implode(', ', array_unique($result['tools'])) : '') . '.');
+
+        return [200, ['answer' => $result['answer'], 'model' => $result['model'], 'at' => gmdate('c'), 'took' => $took]
+            + ($saving ? ['saved' => $this->save($race, trim((string) $body['question']), $result, $took)] : [])];
+    }
+
     /** The feed's id of a race (a UUID); null = it is none. */
     private static function raceId(mixed $id): ?string
     {
@@ -117,6 +157,22 @@ class Chat extends BaseController
             log_message('error', 'AI chat: an answer about race {race} was not saved: {msg}', ['race' => $race, 'msg' => $e->getMessage()]);
 
             return null;
+        }
+    }
+
+    /** Where the reply to a question is kept: for the user who asked only. Null = the browser gave it no usable name. */
+    private static function replyKey(mixed $id): ?string
+    {
+        return is_string($id) && preg_match('/^[a-z0-9]{10,40}$/', $id) ? 'chat_reply_' . session()->get('user_id') . "_{$id}" : null;
+    }
+
+    /** A kept reply stays on disk after its hour, unless it is asked for again. */
+    private static function forgetOldReplies(): void
+    {
+        foreach ((array) cache()->getCacheInfo() as $name => $file) {
+            if (str_starts_with((string) $name, 'chat_reply_') && ($file['date'] ?? time()) < time() - self::KEPT) {
+                cache()->delete($name);
+            }
         }
     }
 

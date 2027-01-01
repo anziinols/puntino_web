@@ -79,11 +79,11 @@ final class RaceChatTest extends CIUnitTestCase
         db_connect()->resetDataCache(); // the tests share one connection, which remembers its tables
     }
 
-    private function ask(string $question, ?string $race = self::RACE, string $user = self::ANN, array $history = []): array
+    private function ask(string $question, ?string $race = self::RACE, string $user = self::ANN, array $history = [], array $more = []): array
     {
         session()->set(['user_id' => $user, 'name' => $user === self::ANN ? 'Ann' : 'Ben']);
         $this->response->setBody('');
-        $body = ['question' => $question, 'history' => $history, 'page' => ['url' => '/form-guide', 'title' => 'Ascot R4', 'text' => 'The runners']] + ($race === null ? [] : ['race' => $race]);
+        $body = ['question' => $question, 'history' => $history, 'page' => ['url' => '/form-guide', 'title' => 'Ascot R4', 'text' => 'The runners']] + ($race === null ? [] : ['race' => $race]) + $more;
 
         return json_decode($this->withBody(json_encode($body))->controller(Chat::class)->execute('ask')->response()->getBody(), true);
     }
@@ -151,6 +151,28 @@ final class RaceChatTest extends CIUnitTestCase
         $this->assertArrayHasKey('error', $this->ask('Hello', 'x'));
         $this->assertArrayHasKey('error', $this->open('x'));
         $this->assertSame([], $this->sent);
+    }
+
+    public function testAReplyIsKeptForTheOneWhoAsked(): void
+    {
+        $id  = 'm5x0abcdef12345';
+        $get = function (string $id, string $user): array {
+            session()->set('user_id', $user);
+            $this->request->setGlobal('get', ['id' => $id]);
+            $this->response->setBody('');
+            $response = $this->controller(Chat::class)->execute('answer')->response();
+
+            return [$response->getStatusCode(), array_diff_key(json_decode($response->getBody(), true), ['csrf_token' => 0])];
+        };
+        $this->assertSame([200, ['running' => false]], $get($id, self::ANN));
+
+        $reply = $this->ask('Hello', more: ['id' => $id]);
+        $this->assertSame([200, array_diff_key($reply, ['csrf_token' => 0])], $get($id, self::ANN));
+        $this->assertSame([200, ['running' => false]], $get($id, self::BEN));
+        $this->assertSame([200, ['running' => false]], $get('../../etc', self::ANN));
+
+        $this->ask('', more: ['id' => $id . 'x']); // an error is a reply too
+        $this->assertSame([422, ['error' => 'Type a question first.']], $get($id . 'x', self::ANN));
     }
 
     public function testWithoutItsTableTheChatStillAnswers(): void
